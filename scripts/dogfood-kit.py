@@ -13,7 +13,10 @@ records, which is what a worker response cap counts.
 
 Refuses: a root inside default operator storage, inside your HOME's data folders or inside a
 Git repository. Never writes outside the new root, starts nothing and makes no model calls.
-It copies no login and sets no check timeout: both stay your step, see docs/terminal-setup.md#dogfood-kit.
+It copies no login. When `~/.pi/agent` exists, `env.sh` points Pi at it through
+PI_CODING_AGENT_DIR, so workers use your Pi sign-in, skills and settings in place, and Pi can
+update them (operator's choice, 2026-11-28). It sets no check timeout and no GitHub login: both
+stay your step, see docs/terminal-setup.md#dogfood-kit.
 """
 import argparse
 import json
@@ -67,6 +70,9 @@ def new(args):
                                  os.environ.get('PATH', '')]),
         'GIT_CONFIG_NOSYSTEM': '1',
     }
+    pi = home / '.pi/agent'
+    if pi.is_dir():
+        env['PI_CODING_AGENT_DIR'] = str(pi.resolve())
     cache = next((home / c for c in PLAYWRIGHT if (home / c).is_dir()), None)
     if cache:
         env['PLAYWRIGHT_BROWSERS_PATH'] = str(cache.resolve())
@@ -77,6 +83,7 @@ def new(args):
         **{name: str(path) for name, path in paths.items()},
         'copied': [relative for relative, _ in copies],
         'playwright_cache': env.get('PLAYWRIGHT_BROWSERS_PATH'),
+        'pi_agent_dir': env.get('PI_CODING_AGENT_DIR'),
         'tinkery_options': ['--seed-session-root', str(paths['sessions']),
                             '--record-root', str(paths['records']), '--link-root', str(paths['links'])],
     }, indent=2))
