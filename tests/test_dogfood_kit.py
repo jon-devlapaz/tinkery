@@ -65,6 +65,8 @@ def a_root_runs_seed_new_and_seed_start():
         env = exported(made)
         assert env['HOME'] == made['home'] and env['TMPDIR'] == made['tmp'], env
         assert env['PATH'].split(':')[0] == str(operator / '.local/bin'), env['PATH']
+        # The operator's choice: workers use the operator's Pi sign-in in place, never a copy.
+        assert env['PI_CODING_AGENT_DIR'] == str(operator / '.pi/agent') == made['pi_agent_dir'], env
         identity = subprocess.run(['git', 'config', 'user.email'], env=subprocess.environment(
             {**ENV, **env}, home=Path(made['home'])), capture_output=True, text=True)
         assert identity.stdout.strip() == 'dogfood-driver@example.invalid', identity

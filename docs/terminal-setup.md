@@ -267,9 +267,9 @@ python3 scripts/dogfood-kit.py new
 It prints the new TEST root as JSON, with copies of your tink library and Pi Durable install.
 Source its `env.sh`, then pass `tinkery_options` before `seed`.
 `python3 scripts/dogfood-kit.py count SESSION.jsonl` counts a worker's responses.
-The kit copies no login and never reads your Pi data. Before a run, the operator logs in to Pi
-with the kit's `env.sh` sourced. Before a run that publishes, the operator runs `gh auth login`
-the same way or gives `GH_TOKEN` for that run.
+The kit copies no login. Its `env.sh` sets `PI_CODING_AGENT_DIR` to your `~/.pi/agent`, so
+workers use your Pi sign-in, skills and settings in place, and Pi can update them. Before a run
+that publishes, the operator runs `gh auth login` with `env.sh` sourced or gives `GH_TOKEN`.
 The kit sets no check timeout, because the project's committed `_system/verification.json` owns it.
 If a project check needs more time, raise its `timeout_seconds` or `seed_timeout_seconds`
 in a reviewed change to that project.
