@@ -60,8 +60,7 @@ def a_root_runs_seed_new_and_seed_start():
             assert Path(made[key]).resolve() == Path(made[key]), f'{key} is not a real path'
         assert (root / 'home/.tink/library/skill.md').read_text() == 'TEST skill\n'
         assert not (root / 'home/.tink').is_symlink(), 'the tink library was linked, not copied'
-        linked = root / 'home/.tink/library/linked.md'
-        assert not linked.is_symlink() and linked.read_text() == 'TEST outside\n', 'a copied link points into HOME'
+        assert not (root / 'home/.tink/library/linked.md').exists(), 'a link in the tink library was copied'
         assert not list(root.rglob('auth.json')), 'the kit copied a Pi login'
         env = exported(made)
         assert env['HOME'] == made['home'] and env['TMPDIR'] == made['tmp'], env

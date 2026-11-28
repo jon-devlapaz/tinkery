@@ -4,8 +4,8 @@
 `dogfood-kit.py new [--parent DIR]` creates a fresh TEST root under a real temporary folder and
 prints it as JSON. Inside it: a HOME with a Git identity, a real TMPDIR, and Tinkery's session,
 record and link roots. It copies, never links, the tink library and the Pi Durable install
-(COPIED) from your HOME when they exist, and nothing else. `env.sh` in the root exports
-HOME, TMPDIR and PATH with your `~/.local/bin` first, and points Playwright at your existing
+(COPIED) from your HOME when they exist, without the links inside them, and nothing else.
+`env.sh` in the root exports HOME, TMPDIR and PATH with your `~/.local/bin` first, and points Playwright at your existing
 browser cache when there is one. Source it, then pass `tinkery_options` before `seed`.
 
 `dogfood-kit.py count SESSION.jsonl...` prints the assistant responses each Pi session file
@@ -58,7 +58,8 @@ def new(args):
     for relative, source in copies:
         target = test_home / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(source, target)  # A link is copied as its target, so nothing points back.
+        # Links are left out: one could point at a login or back into HOME.
+        shutil.copytree(source, target, ignore=lambda d, names: [n for n in names if (Path(d) / n).is_symlink()])
     env = {
         'HOME': str(test_home),
         'TMPDIR': str(paths['tmp']),
