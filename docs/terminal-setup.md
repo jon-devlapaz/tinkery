@@ -247,3 +247,17 @@ HOME="$test_root/home" "$tinkery" --operator agent --seed-session-root "$test_ro
 
 A real `look`, `answer` or `delegate` sends the goal to a model and can cost money. Run it
 only with an explicit budget from the operator, as in the [trial above](#launch).
+
+### Dogfood kit
+
+An agent driver sets up each isolated dogfood run with
+[scripts/dogfood-kit.py](../scripts/dogfood-kit.py), not a hand-built kit:
+
+```sh
+python3 scripts/dogfood-kit.py new --copy-home .tink --copy-home .local/share/tink-sdlc/pi-durable
+```
+
+It prints the new TEST root as JSON. Source its `env.sh`, then pass `tinkery_options` before `seed`.
+`python3 scripts/dogfood-kit.py count SESSION.jsonl` counts a worker's responses. The kit copies
+no login. Before a run that publishes, the operator runs `gh auth login` in the kit's HOME, or
+gives `GH_TOKEN` for that run.
