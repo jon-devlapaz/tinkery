@@ -5,8 +5,8 @@
 prints it as JSON. Inside it: a HOME with a Git identity, a real TMPDIR, and Tinkery's session,
 record and link roots. It copies, never links, the tink library and the Pi Durable install
 (COPIED) from your HOME when they exist, without the links inside them, and nothing else.
-`env.sh` in the root exports HOME, TMPDIR and PATH with your `~/.local/bin` first, and points Playwright at your existing
-browser cache when there is one. Source it, then pass `tinkery_options` before `seed`.
+`env.sh` in the root exports HOME, TMPDIR and PATH with your `~/.local/bin` first, and points
+Playwright at your existing browser cache when there is one. Source it, then pass `tinkery_options` before `seed`.
 
 `dogfood-kit.py count SESSION.jsonl...` prints the assistant responses each Pi session file
 records, which is what a worker response cap counts.
