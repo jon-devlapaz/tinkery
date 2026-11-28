@@ -48,14 +48,17 @@ def a_root_runs_seed_new_and_seed_start():
         (operator / '.pi/agent/auth.json').write_text('{"TEST": "secret"}\n')
         parent = base / 'TEST-parent'
         parent.mkdir()
-        made = kit(operator, 'new', '--parent', str(parent), '--copy-home', '.tink')
+        (operator / '.local/share/tink-sdlc/pi-durable/TEST-digest').mkdir(parents=True)
+        made = kit(operator, 'new', '--parent', str(parent))
+        assert made['copied'] == ['.tink', '.local/share/tink-sdlc/pi-durable'], made
         root = Path(made['root'])
+        assert (root / 'home/.local/share/tink-sdlc/pi-durable/TEST-digest').is_dir(), made
         assert root.parent == parent and 'TEST' in root.name, made
         for key in ('root', 'env', 'home', 'tmp', 'sessions', 'records', 'links'):
             assert Path(made[key]).resolve() == Path(made[key]), f'{key} is not a real path'
         assert (root / 'home/.tink/library/skill.md').read_text() == 'TEST skill\n'
         assert not (root / 'home/.tink').is_symlink(), 'the tink library was linked, not copied'
-        assert not list(root.rglob('auth.json')), 'the kit copied what --copy-home did not name'
+        assert not list(root.rglob('auth.json')), 'the kit copied a Pi login'
         env = exported(made)
         assert env['HOME'] == made['home'] and env['TMPDIR'] == made['tmp'], env
         assert env['PATH'].split(':')[0] == str(operator / '.local/bin'), env['PATH']
@@ -85,7 +88,7 @@ def a_root_runs_seed_new_and_seed_start():
             capture_output=True, text=True, timeout=120)
         assert started.returncode == 0 and json.loads(started.stdout)['run'] == 'test-worker', started
         assert len(fixture.admissions()) == 1 and not (fixture.root / 'unexpected-provider').exists()
-        assert not (operator / '.local').exists(), 'the kit wrote into the operator HOME'
+        assert not (operator / '.local/bin').exists(), 'the kit wrote into the operator HOME'
 
         mirror = root / 'tmp/TEST-session.jsonl'
         mirror.write_text('\n'.join(json.dumps(row) for row in [
@@ -109,13 +112,14 @@ def refusals():
         repo.mkdir()
         subprocess.run(['git', 'init', '-q', str(repo)], env=ENV, check=True)
         assert 'Git repository' in kit(operator, 'new', '--parent', str(repo), ok=False)
-        assert 'inside your HOME' in kit(operator, 'new', '--parent', str(base), '--copy-home', '../x', ok=False)
+        # Nothing else in HOME can be copied in, so no login reaches a TEST root.
+        assert 'unrecognized arguments' in kit(operator, 'new', '--parent', str(base), '--copy-home', '.pi', ok=False)
         assert not [p for p in base.iterdir() if p.name.startswith('tinkery-TEST-dogfood-')], 'a refusal created a root'
         # A parent reached through a link gives a root on its real path.
         (base / 'TEST-link').symlink_to(base / 'TEST-repo/..')
         made = kit(operator, 'new', '--parent', str(base / 'TEST-link'))
         assert Path(made['root']).parent == base and Path(made['root']).resolve() == Path(made['root']), made
-    print('PASS the kit refuses operator storage, a repository and paths outside HOME')
+    print('PASS the kit refuses operator storage, a repository and any --copy-home')
 
 
 if __name__ == '__main__':

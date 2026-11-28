@@ -254,10 +254,12 @@ An agent driver sets up each isolated dogfood run with
 [scripts/dogfood-kit.py](../scripts/dogfood-kit.py), not a hand-built kit:
 
 ```sh
-python3 scripts/dogfood-kit.py new --copy-home .tink --copy-home .local/share/tink-sdlc/pi-durable
+python3 scripts/dogfood-kit.py new
 ```
 
-It prints the new TEST root as JSON. Source its `env.sh`, then pass `tinkery_options` before `seed`.
-`python3 scripts/dogfood-kit.py count SESSION.jsonl` counts a worker's responses. The kit copies
-no login. Before a run that publishes, the operator runs `gh auth login` in the kit's HOME, or
-gives `GH_TOKEN` for that run.
+It prints the new TEST root as JSON, with copies of your tink library and Pi Durable install.
+Source its `env.sh`, then pass `tinkery_options` before `seed`.
+`python3 scripts/dogfood-kit.py count SESSION.jsonl` counts a worker's responses.
+The kit copies no login. The operator's step: export `PI_CODING_AGENT_DIR` as the real path of
+`~/.pi/agent` so the worker reads the Pi login in place, and, before a run that publishes, run
+`gh auth login` in the kit's HOME or give `GH_TOKEN` for that run.
