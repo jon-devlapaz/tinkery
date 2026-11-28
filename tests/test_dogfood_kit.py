@@ -44,6 +44,8 @@ def a_root_runs_seed_new_and_seed_start():
         operator = base / 'TEST-operator-home'
         (operator / '.tink/library').mkdir(parents=True)
         (operator / '.tink/library/skill.md').write_text('TEST skill\n')
+        (operator / 'TEST-outside.md').write_text('TEST outside\n')
+        (operator / '.tink/library/linked.md').symlink_to(operator / 'TEST-outside.md')
         (operator / '.pi/agent').mkdir(parents=True)
         (operator / '.pi/agent/auth.json').write_text('{"TEST": "secret"}\n')
         parent = base / 'TEST-parent'
@@ -58,6 +60,8 @@ def a_root_runs_seed_new_and_seed_start():
             assert Path(made[key]).resolve() == Path(made[key]), f'{key} is not a real path'
         assert (root / 'home/.tink/library/skill.md').read_text() == 'TEST skill\n'
         assert not (root / 'home/.tink').is_symlink(), 'the tink library was linked, not copied'
+        linked = root / 'home/.tink/library/linked.md'
+        assert not linked.is_symlink() and linked.read_text() == 'TEST outside\n', 'a copied link points into HOME'
         assert not list(root.rglob('auth.json')), 'the kit copied a Pi login'
         env = exported(made)
         assert env['HOME'] == made['home'] and env['TMPDIR'] == made['tmp'], env

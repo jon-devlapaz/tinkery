@@ -13,7 +13,7 @@ records, which is what a worker response cap counts.
 
 Refuses: a root inside default operator storage, inside your HOME's data folders or inside a
 Git repository. Never writes outside the new root, starts nothing and makes no model calls.
-It copies no login, so Pi and GitHub logins stay your step: see docs/terminal-setup.md#dogfood-kit.
+It copies no login and sets no check timeout: both stay your step, see docs/terminal-setup.md#dogfood-kit.
 """
 import argparse
 import json
@@ -58,7 +58,7 @@ def new(args):
     for relative, source in copies:
         target = test_home / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(source, target, symlinks=True)
+        shutil.copytree(source, target)  # A link is copied as its target, so nothing points back.
     env = {
         'HOME': str(test_home),
         'TMPDIR': str(paths['tmp']),
@@ -70,9 +70,6 @@ def new(args):
     if cache:
         env['PLAYWRIGHT_BROWSERS_PATH'] = str(cache.resolve())
     (root / 'env.sh').write_text(''.join(f'export {k}={shlex.quote(v)}\n' for k, v in env.items()))
-    for path in [root, *paths.values()]:
-        if path.resolve() != path:
-            refuse(f'{path} is not a real path.')
     print(json.dumps({
         'root': str(root),
         'env': str(root / 'env.sh'),
