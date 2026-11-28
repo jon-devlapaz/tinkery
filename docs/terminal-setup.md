@@ -254,3 +254,22 @@ HOME="$test_root/home" "$tinkery" --operator agent --seed-session-root "$test_ro
 
 A real `look`, `answer` or `delegate` sends the goal to a model and can cost money. Run it
 only with an explicit budget from the operator, as in the [trial above](#launch).
+
+### Dogfood kit
+
+An agent driver sets up each isolated dogfood run with
+[scripts/dogfood-kit.py](../scripts/dogfood-kit.py), not a hand-built kit:
+
+```sh
+python3 scripts/dogfood-kit.py new
+```
+
+It prints the new TEST root as JSON, with copies of your tink library and Pi Durable install.
+Source its `env.sh`, then pass `tinkery_options` before `seed`.
+`python3 scripts/dogfood-kit.py count SESSION.jsonl` counts a worker's responses.
+The kit copies no login and never reads your Pi data. Before a run, the operator logs in to Pi
+with the kit's `env.sh` sourced. Before a run that publishes, the operator runs `gh auth login`
+the same way or gives `GH_TOKEN` for that run.
+The kit sets no check timeout, because the project's committed `_system/verification.json` owns it.
+If a project check needs more time, raise its `timeout_seconds` or `seed_timeout_seconds`
+in a reviewed change to that project.
