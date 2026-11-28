@@ -800,7 +800,7 @@ fn look(
     if answering::promote(session, expected)
         .map_err(refused(answer_saved))?
         .is_some()
-        || answering::probe(session, expected)
+        || answering::probe(session, expected, folder)
             .map_err(refused(answer_saved))?
             .is_some()
     {

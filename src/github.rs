@@ -1,5 +1,5 @@
 //! Tinkery's only GitHub reads, all through the `gh` CLI and the operator's login: one PR, one
-//! PR list, one file at a commit, and a PR sent to the browser. Every read is bounded at 30
+//! PR list, one file at a commit, the PRs that reference one issue, and a PR sent to the browser. Every read is bounded at 30
 //! seconds and cancellable. It accepts only canonical PR URLs, reads each reported check one
 //! way, never shows `gh` stderr, never writes to GitHub and never retries on its own.
 
@@ -186,6 +186,45 @@ pub(crate) fn view(root: &Path, url: &PrUrl, stop: &AtomicBool) -> Option<Value>
     );
     let out = process::text(root, command, "gh", stop, DEADLINE).ok()?;
     serde_json::from_str(&out).ok()
+}
+
+/// The open and merged PRs whose text references issue `number` of `repo` (`OWNER/REPO`, or
+/// `{owner}/{repo}` for the checkout's own), from the issue's first 100 timeline events, as
+/// `(state, number, title, url)`. Any failure is Err, with no `gh` words.
+pub(crate) fn referencing(
+    root: &Path,
+    repo: &str,
+    number: u64,
+    stop: &AtomicBool,
+) -> Result<Vec<(&'static str, u64, String, String)>, ()> {
+    let address = format!("repos/{repo}/issues/{number}/timeline?per_page=100");
+    let out =
+        process::text(root, gh(root, &["api", &address]), "gh", stop, DEADLINE).map_err(|_| ())?;
+    let events: Vec<Value> = serde_json::from_str(&out).map_err(|_| ())?;
+    let mut found: Vec<_> = events
+        .iter()
+        .filter(|e| e["event"] == "cross-referenced")
+        .map(|e| &e["source"]["issue"])
+        .filter(|pr| pr["pull_request"].is_object())
+        .filter_map(|pr| {
+            let state = if pr["pull_request"]["merged_at"].is_string() {
+                "merged"
+            } else if pr["state"] == "open" {
+                "open"
+            } else {
+                return None;
+            };
+            Some((
+                state,
+                pr["number"].as_u64()?,
+                pr["title"].as_str()?.into(),
+                pr["html_url"].as_str()?.into(),
+            ))
+        })
+        .collect();
+    found.sort_by_key(|pr| pr.1);
+    found.dedup_by_key(|pr| pr.1);
+    Ok(found)
 }
 
 /// Ask `gh` to open the PR in the browser. It reads nothing back.

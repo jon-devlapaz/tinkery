@@ -2,12 +2,17 @@
 //! a real sample of the input, then the pre-mortem. A "no sample" answer adds one more fixed
 //! question, who needs this, since then nobody has observed the need (#952). Each is asked once,
 //! never displaces a current question, and is answered only in the operator's words; refuses a
-//! stale version.
+//! stale version. With the first probe, when the goal names issues, Shape records the open and
+//! merged PRs that reference them as a finding (#1054): facts only, read with the operator's `gh`
+//! login, never a block. A goal that names no issue gets no search.
 
 use super::{Refusal, nodes, publish, read};
-use crate::seed_me::ledger;
-use serde_json::json;
-use std::path::Path;
+use crate::{github, seed_me::ledger};
+use serde_json::{Value, json};
+use std::{path::Path, sync::atomic::AtomicBool};
+
+/// The finding's ledger id.
+const RELATED: &str = "related-prs";
 
 /// The probe the interview requires the operator to answer before the seed: its ledger id and wording.
 pub const PROBE: (&str, &str) = (
@@ -33,8 +38,9 @@ pub const UNOBSERVED: (&str, &str) = (
 /// the real sample, the unobserved need after a "no sample" answer, then the pre-mortem. Each must
 /// be answered in the operator's words before any seed. The pre-mortem says so plainly when
 /// findings were already shown, since the answer is then not independent of them. Returns the new
-/// version, or `None` when all were asked or a question is current.
-pub fn probe(session: &Path, expected: u64) -> Result<Option<u64>, Refusal> {
+/// version, or `None` when all were asked or a question is current. `folder` is the repository
+/// whose `gh` login reads the issues the goal names.
+pub fn probe(session: &Path, expected: u64, folder: &Path) -> Result<Option<u64>, Refusal> {
     let mut ledger = read(session)?;
     if ledger.version != expected {
         return Err(Refusal::Stale);
@@ -51,6 +57,15 @@ pub fn probe(session: &Path, expected: u64) -> Result<Option<u64>, Refusal> {
             "gate": "A real example to check against, or your word that there is none",
             "label": "Probe: real sample", "question": question, "choices": null,
         });
+        let mut node = node;
+        if let Some(fact) = related(ledger.state["goal"].as_str().unwrap_or(""), folder) {
+            // The question shows the finding beside it; the finding never gates it.
+            node["supported_by"] = json!([RELATED]);
+            ledger.state["nodes"]
+                .as_array_mut()
+                .ok_or_else(|| Refusal::Refused("The session has no decisions list.".into()))?
+                .push(fact);
+        }
         (node, "Shape asks the operator for a real sample.")
     } else if !asked(UNOBSERVED.0)
         && nodes(&ledger.state).iter().any(|n| {
@@ -94,4 +109,62 @@ pub fn probe(session: &Path, expected: u64) -> Result<Option<u64>, Refusal> {
         .push(node);
     ledger.state["current_question"] = id;
     publish(session, expected, reason, &ledger.state).map(Some)
+}
+
+/// The finding for the issues `goal` names, as `#N` or a GitHub issue URL, at most three; `None`
+/// when it names none. A failed read is recorded as failed, never as "no PRs".
+fn related(goal: &str, folder: &Path) -> Option<Value> {
+    let issue = regex::Regex::new(
+        r"(?:https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)/issues/|(?:^|[\s(])#)([1-9][0-9]{0,6})\b",
+    )
+    .expect("issue pattern");
+    let mut named: Vec<(String, u64)> = issue
+        .captures_iter(goal)
+        .map(|c| {
+            let repo = c.get(1).map_or("{owner}/{repo}", |m| m.as_str());
+            (repo.to_owned(), c[2].parse().expect("digits"))
+        })
+        .collect();
+    named.dedup();
+    named.truncate(3);
+    if named.is_empty() {
+        return None;
+    }
+    let lines: Vec<String> = named
+        .iter()
+        .map(|(repo, number)| {
+            let issue = if repo.starts_with('{') {
+                format!("#{number}")
+            } else {
+                format!("{repo}#{number}")
+            };
+            match github::referencing(folder, repo, *number, &AtomicBool::new(false)) {
+                Err(()) => {
+                    format!("{issue}: gh could not read its pull requests, so they are unknown.")
+                }
+                Ok(prs) if prs.is_empty() => {
+                    format!("{issue}: no open or merged pull request references it.")
+                }
+                Ok(prs) => format!(
+                    "{issue}: {}.",
+                    prs.iter()
+                        .map(|(state, n, title, url)| format!("{state} PR #{n} \"{title}\" {url}"))
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                ),
+            }
+        })
+        .collect();
+    let observed = lines.join(" ");
+    Some(json!({
+        "id": RELATED, "kind": "fact", "status": "settled", "prerequisites": [],
+        "claim": {"type": "observation", "scope": "GitHub's cross-references to the issues the goal names"},
+        "answer": observed, "authority": "evidence",
+        "authority_source": "read-only gh read in Tinkery Shape",
+        "evidence": [{
+            "checked": "gh api repos/OWNER/REPO/issues/N/timeline for each named issue",
+            "at": crate::calendar::now(), "observed": observed,
+            "check": format!("read-only gh in {}", folder.display()),
+        }],
+    }))
 }

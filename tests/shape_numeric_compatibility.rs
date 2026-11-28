@@ -72,7 +72,10 @@ fn publication_preserves_supported_numbers_order_and_stale_refusal() {
             .unwrap()
             .context_without_findings()["nodes"][0]["label"]
             .clone();
-        assert_eq!(answering::probe(&session, 1).unwrap(), Some(2));
+        assert_eq!(
+            answering::probe(&session, 1, std::path::Path::new(".")).unwrap(),
+            Some(2)
+        );
         let saved = ledger::load(&session).unwrap().to_json().unwrap();
         assert_eq!(saved["nodes"][0]["label"], before);
         let path = session.join("ledger.json");
@@ -87,7 +90,10 @@ fn publication_preserves_supported_numbers_order_and_stale_refusal() {
         if raw.starts_with('{') {
             assert!(text.find("\"a\":").unwrap() < text.find("\"z\":").unwrap());
         }
-        assert_eq!(answering::probe(&session, 1), Err(Refusal::Stale));
+        assert_eq!(
+            answering::probe(&session, 1, std::path::Path::new(".")),
+            Err(Refusal::Stale)
+        );
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
 }
@@ -114,7 +120,7 @@ fn unsupported_numbers_keep_exact_read_and_action_refusals_without_saving() {
         let before = fs::read(&path).unwrap();
         assert_eq!(answering::read(&session).unwrap_err().to_string(), reason);
         assert_eq!(
-            answering::probe(&session, 1),
+            answering::probe(&session, 1, std::path::Path::new(".")),
             Err(Refusal::Refused(reason.into()))
         );
         assert_eq!(fs::read(path).unwrap(), before);

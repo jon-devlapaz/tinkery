@@ -3937,7 +3937,9 @@ fn answered_probe(session: &Path) -> u64 {
         (answering::SAMPLE.0, "TEST sample: one pasted line"),
         (answering::PROBE.0, "TEST pre-mortem answer"),
     ] {
-        version = answering::probe(session, version).unwrap().unwrap();
+        version = answering::probe(session, version, std::path::Path::new("."))
+            .unwrap()
+            .unwrap();
         version = answering::answer(session, version, id, words, Actor::OPERATOR).unwrap();
     }
     version
@@ -4026,7 +4028,10 @@ fn the_first_steps_put_the_sample_and_pre_mortem_to_the_operator_without_a_model
     assert_eq!((id.as_str(), question.ask.as_str()), answering::SAMPLE);
     assert!(found.is_empty());
     let version = answering::read(&session).unwrap().version();
-    assert_eq!(answering::probe(&session, version).unwrap(), None);
+    assert_eq!(
+        answering::probe(&session, version, std::path::Path::new(".")).unwrap(),
+        None
+    );
     let version = answering::answer(
         &session,
         version,
@@ -4036,7 +4041,9 @@ fn the_first_steps_put_the_sample_and_pre_mortem_to_the_operator_without_a_model
     )
     .unwrap();
     // Then the pre-mortem, still without a model.
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let Shaped::Question {
         id,
         question,
@@ -4057,7 +4064,10 @@ fn the_first_steps_put_the_sample_and_pre_mortem_to_the_operator_without_a_model
         Actor::OPERATOR,
     )
     .unwrap();
-    assert_eq!(answering::probe(&session, version).unwrap(), None);
+    assert_eq!(
+        answering::probe(&session, version, std::path::Path::new(".")).unwrap(),
+        None
+    );
 
     // Asked after findings were shown, it says its answer isn't independent of them.
     let session = save();
@@ -4085,10 +4095,15 @@ fn the_first_steps_put_the_sample_and_pre_mortem_to_the_operator_without_a_model
     fs::write(temp.path().join("TEST-read.md"), "TEST local only\n").unwrap();
     let version = answering::ask(&session, version, &ask, temp.path()).unwrap();
     // A current question is never displaced.
-    assert_eq!(answering::probe(&session, version).unwrap(), None);
+    assert_eq!(
+        answering::probe(&session, version, std::path::Path::new(".")).unwrap(),
+        None
+    );
     let version =
         answering::answer(&session, version, "storage", "TEST local", Actor::OPERATOR).unwrap();
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let version = answering::answer(
         &session,
         version,
@@ -4097,7 +4112,9 @@ fn the_first_steps_put_the_sample_and_pre_mortem_to_the_operator_without_a_model
         Actor::OPERATOR,
     )
     .unwrap();
-    answering::probe(&session, version).unwrap().unwrap();
+    answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let Shaped::Question { question, .. } = shaping::read(&session).unwrap().stage else {
         panic!("the pre-mortem isn't the current question")
     };

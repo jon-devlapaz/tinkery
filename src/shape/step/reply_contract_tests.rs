@@ -174,7 +174,9 @@ fn captured_missing_source_preserves_the_answer_and_recovers_on_next_look() {
         .unwrap()
         .session;
     let version = answering::read(&session).unwrap().version();
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let version = answering::answer(
         &session,
         version,
@@ -183,7 +185,9 @@ fn captured_missing_source_preserves_the_answer_and_recovers_on_next_look() {
         Actor::OPERATOR,
     )
     .unwrap();
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let agent = provider(root.path(), MISSING_SOURCE, 3);
     let saved = AtomicBool::new(false);
     let error = run(
@@ -471,7 +475,9 @@ fn recorded_361_refusals_name_unsafe_coverage_and_preserve_saved_answers() {
             .unwrap()
             .session;
         let version = answering::read(&session).unwrap().version();
-        let version = answering::probe(&session, version).unwrap().unwrap();
+        let version = answering::probe(&session, version, std::path::Path::new("."))
+            .unwrap()
+            .unwrap();
         let version = answering::answer(
             &session,
             version,
@@ -480,7 +486,9 @@ fn recorded_361_refusals_name_unsafe_coverage_and_preserve_saved_answers() {
             Actor::OPERATOR,
         )
         .unwrap();
-        let version = answering::probe(&session, version).unwrap().unwrap();
+        let version = answering::probe(&session, version, std::path::Path::new("."))
+            .unwrap()
+            .unwrap();
         let agent = provider(root.path(), raw, 1);
         let words = "TEST preserve my answer café\r\n  ";
         let saved = AtomicBool::new(false);
@@ -873,7 +881,9 @@ fn a_claude_code_step_reads_only_the_shown_folder_and_drafts_from_its_json_resul
         .unwrap()
         .session;
     let version = answering::read(&session).unwrap().version();
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let version = answering::answer(
         &session,
         version,
@@ -882,7 +892,9 @@ fn a_claude_code_step_reads_only_the_shown_folder_and_drafts_from_its_json_resul
         Actor::OPERATOR,
     )
     .unwrap();
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     // Claude Code gets a clean environment, so the fake's paths are baked in.
     let log = root.path().join("TEST-started.json");
     let reply = json!({"type":"result", "is_error":false, "result":answered_reply().to_string(),
@@ -1165,7 +1177,9 @@ fn a_goal_past_32_kib_still_reaches_the_model() {
     let program = root.path().join("TEST-pi");
     fs::write(&program, "#!/usr/bin/env python3\nimport pathlib, sys\nhere = pathlib.Path(__file__)\nhere.with_name('TEST-sent').write_text(str(len(sys.stdin.buffer.read())))\nprint(here.with_name('TEST-reply.json').read_text())\n").unwrap();
     let version = answering::read(&session).unwrap().version();
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let version = answering::answer(
         &session,
         version,
@@ -1174,7 +1188,9 @@ fn a_goal_past_32_kib_still_reaches_the_model() {
         Actor::OPERATOR,
     )
     .unwrap();
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let step = run(
         &Work::Answer {
             relay: None,
@@ -1326,7 +1342,9 @@ fn drafted_by(
         .unwrap()
         .session;
     let version = answering::read(&session).unwrap().version();
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let version = answering::answer(
         &session,
         version,
@@ -1335,7 +1353,9 @@ fn drafted_by(
         Actor::OPERATOR,
     )
     .unwrap();
-    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::probe(&session, version, std::path::Path::new("."))
+        .unwrap()
+        .unwrap();
     let agent = provider(root, &reply.to_string(), 1);
     let done = Steps::new(Some(&agent), confirmation).run(
         &Work::Answer {

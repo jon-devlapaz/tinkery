@@ -126,9 +126,13 @@ fn session_operator_and_answers_share_the_authorized_actor() {
             fs::read(receipt.session.join("ledger.json")).unwrap(),
             before
         );
-        let version = answering::probe(&receipt.session, saved["version"].as_u64().unwrap())
-            .unwrap()
-            .unwrap();
+        let version = answering::probe(
+            &receipt.session,
+            saved["version"].as_u64().unwrap(),
+            std::path::Path::new("."),
+        )
+        .unwrap()
+        .unwrap();
         answering::answer(
             &receipt.session,
             version,
