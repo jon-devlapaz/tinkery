@@ -6,6 +6,14 @@ use std::{fs, path::PathBuf};
 
 const LIMIT: usize = 128 * 1024;
 
+/// Check the original UTF-8 bytes before filing a thought in either store.
+pub(crate) fn validate_words(words: &str) -> Result<(), String> {
+    if words.is_empty() || words.len() > LIMIT {
+        return Err("Write a thought of 1 to 131072 bytes. Nothing was saved.".into());
+    }
+    Ok(())
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Thought {
@@ -58,8 +66,7 @@ impl Store {
         let thought: Thought = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
         if thought.schema != 1
             || thought.repo != self.repo
-            || thought.words.is_empty()
-            || thought.words.len() > LIMIT
+            || validate_words(&thought.words).is_err()
             || self.file(&thought.words)? != *path
         {
             return Err("A thought has invalid words, repository or format.".into());
@@ -94,9 +101,7 @@ impl Store {
     }
 
     pub(crate) fn save(&self, words: &str) -> Result<Saved, String> {
-        if words.is_empty() || words.len() > LIMIT {
-            return Err("Write a thought of 1 to 131072 bytes. Nothing was saved.".into());
-        }
+        validate_words(words)?;
         let root = self.root.as_ref().map_err(Clone::clone)?;
         fs::create_dir_all(root).map_err(|e| e.to_string())?;
         let path = self.file(words)?;

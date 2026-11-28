@@ -102,6 +102,30 @@ fn clock(at: time::OffsetDateTime) -> String {
 }
 
 impl ReadingContext {
+    /// Keep each presented reading together with the other goals and deferred items it showed.
+    pub(crate) fn presented_texts(&self) -> Vec<String> {
+        self.events
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::Presented { board, .. } => Snapshot::deserialize(board).ok(),
+                Entry::Submitted { .. } => None,
+            })
+            .map(|board| {
+                let mut parts: Vec<_> =
+                    board.framings.into_iter().map(|frame| frame.text).collect();
+                for (heading, items) in [
+                    ("Also in your dump", board.other_goals),
+                    ("Deferred", board.deferred),
+                ] {
+                    if !items.is_empty() {
+                        parts.push(format!("### {heading}\n\n{}", items.join("\n\n")));
+                    }
+                }
+                parts.join("\n\n")
+            })
+            .collect()
+    }
+
     /// Record newly committed source words by their existing number, without copying their text.
     pub fn submitted(&mut self, source: usize) {
         self.events.push(Entry::Submitted { source });

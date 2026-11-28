@@ -1,0 +1,137 @@
+"""File a thought and a confirmed Think, close the real terminal, and find each in its garden."""
+import json
+import os
+from pathlib import Path
+import tempfile
+
+import test_launch
+from think_history_terminal import MENU, Terminal
+
+PICK = 'Save this Think to a goal garden'
+TOOLS = 'Learning tools'
+POST = 'Post Office'
+CUE = 'Recall the curve command after the reference card closes.'
+PARCEL = 'Use A, B, C to show where the parcel went missing.'
+FOLLOWUP = 'Ask an open question before offering the first hint.'
+# Only the local drafting fixture receives these words.
+HOST = '''#!/usr/bin/env python3
+import json, sys
+r = json.load(sys.stdin)
+if r.get('kind') == 'decision-review':
+    result = {'decisions': []}
+else:
+    result = {'parts': {'who': 'Learners', 'outcome': 'trace a missing parcel',
+        'why': 'the route contains evidence', 'done_when': 'the learner identifies the missing step'},
+        'other_goals': ['Preserve the route map.'], 'deferred': ['Print the parcel card.'], 'questions': []}
+print(json.dumps(result))
+'''
+
+
+def paste(text):
+    return b'\x1b[200~' + text.encode() + b'\x1b[201~'
+
+
+def journey(root, size=(100, 30)):
+    project = root / 'project'
+    project.mkdir()
+    test_launch.run(['git', 'init', '-q', project], env=test_launch.environment(), check=True)
+    host = root / 'local-drafter'
+    host.write_text(HOST)
+    host.chmod(0o700)
+    records = root / 'records'
+    args = ['--operator', 'agent', '--record-root', records, '--seed-session-root', root / 'sessions']
+    screens = {}
+    def launch(*options, checkout=project):
+        return Terminal(checkout, *size, [*args, *options], home=root / 'TEST-home')
+
+    # Start directly in Think. Cancel once and check that browsing made no project files.
+    terminal = launch('--shape-budget', '0')
+    try:
+        terminal.wait(lambda screen: "What's on your mind?" in screen)
+        terminal.send(paste(CUE), CUE)
+        terminal.send(b'\r', 'Save as a thought')
+        terminal.send(b'2', PICK)
+        terminal.send(b'\x1b', CUE)
+        assert not (project / 'tink-wiki').exists()
+        terminal.send(b'\r', 'Save as a thought')
+        terminal.send(b'2', PICK)
+        terminal.send(b'n', 'New garden name')
+        terminal.send(paste(TOOLS), TOOLS)
+        screens['First thought filed'] = terminal.send(b'\r', 'Thought saved in ' + TOOLS)
+        os.write(terminal.master, b'\x1b')
+        assert terminal.process.wait(timeout=5) == 0
+    finally:
+        terminal.close()
+
+    terminal = launch('--home', '--shape-pi', '--shape-budget', '2', '--model', 'test/model',
+                      '--pi-command', host)
+    try:
+        terminal.wait(lambda screen: MENU in screen)
+        terminal.send(b'1', "What's on your mind?")
+        terminal.send(paste(PARCEL), PARCEL)
+        terminal.send(b'\r', 'Clarify into a goal')
+        terminal.send(b'1', 'Ready for your review')
+        terminal.send(b'\x1bOP', 'Review the goal')
+        screens['Goal review'] = terminal.send(terminal.screen.pick('Review the goal'), 'You are confirming')
+        screens['Garden choice after goal confirmation'] = terminal.send(b'confirm\r', PICK)
+        assert TOOLS in screens['Garden choice after goal confirmation']
+        terminal.send(b'n', 'New garden name')
+        terminal.send(paste(POST), POST)
+        screens['Confirmed goal filed'] = terminal.send(b'\r', 'Filed in ' + POST)
+        terminal.send(b'\x1b', MENU)
+        terminal.send(b'1', "What's on your mind?")
+        terminal.send(paste(FOLLOWUP), FOLLOWUP)
+        terminal.send(b'\r', 'Save as a thought')
+        terminal.send(b'2', PICK)
+        screens['Existing garden selected'] = terminal.send(b'\x1b[B', '› ' + POST)
+        terminal.send(b'\r', 'Thought saved in ' + POST)
+        terminal.send(b'\x1b', MENU)
+        terminal.quit()
+    finally:
+        terminal.close()
+
+    record, = [json.loads(p.read_text()) for p in records.glob('*.json')]
+    goal = record['goal']
+    pages = project / 'tink-wiki/gardens'
+    assert sorted(p.name for p in pages.iterdir()) == [TOOLS, POST]
+    goal_page, = (pages / POST / 'thinks').glob('goal-*.md')
+    assert goal in goal_page.read_text() and PARCEL in goal_page.read_text()
+
+    assert 'Preserve the route map.' in goal_page.read_text()
+    assert 'Print the parcel card.' in goal_page.read_text()
+
+    # Restart inside a linked checkout. Navigate only through Home and Tend.
+    linked = root / 'linked'
+    git = ['git', '-C', project, '-c', 'user.name=TEST', '-c', 'user.email=test@example.invalid',
+           '-c', 'commit.gpgsign=false']
+    test_launch.run([*git, 'commit', '-q', '--allow-empty', '-m', 'TEST project'],
+                    env=test_launch.environment(), check=True)
+    test_launch.run([*git, 'worktree', 'add', '-q', '--detach', linked],
+                    env=test_launch.environment(), check=True)
+    terminal = launch('--home', '--shape-budget', '0', checkout=linked)
+    try:
+        terminal.wait(lambda screen: MENU in screen)
+        screens['Tend after restart'] = terminal.send(b'2', 'Goal gardens')
+        assert TOOLS in screens['Tend after restart'] and POST in screens['Tend after restart']
+        screens[TOOLS] = terminal.send(b'\r', 'Thought · ' + CUE)
+        assert FOLLOWUP not in screens[TOOLS] and 'Goal · ' not in screens[TOOLS]
+        screens['First original'] = terminal.send(b'\r', 'g open in Think')
+        assert CUE in screens['First original']
+        terminal.send(b'\x1b', 'enter read')
+        terminal.send(b'\x1b', 'Goal gardens')
+        terminal.send(b'\x1b[B', '› ' + POST)
+        screens[POST] = terminal.send(b'\r', 'Goal · ')
+        assert FOLLOWUP in screens[POST] and CUE not in screens[POST]
+        screens['Reopened goal'] = terminal.send(b'\r', goal.splitlines()[-1])
+        for line in goal.splitlines():
+            assert line in screens['Reopened goal']
+        terminal.quit()
+    finally:
+        terminal.close()
+    assert not (linked / 'tink-wiki').exists()
+    return screens
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-project-gardens-') as directory:
+        journey(Path(directory).resolve())

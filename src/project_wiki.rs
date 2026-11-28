@@ -1,0 +1,287 @@
+//! The project's named gardens. Each filed Think is a readable Markdown page. A read creates
+//! nothing, and repeated saves of the same page cannot overwrite a different original.
+
+use crate::{process, repo::Repo};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::atomic::AtomicBool,
+    time::Duration,
+};
+
+mod storage;
+#[cfg(test)]
+mod tests;
+
+const GARDENS: [&str; 2] = ["tink-wiki", "gardens"];
+const THOUGHT: &str = "# Thought\n\n";
+const GOAL: &str = "# Confirmed goal\n\n";
+
+/// One project's wiki, shared by its Git worktrees. Opening it creates no files.
+#[derive(Clone, Debug)]
+pub(crate) struct ProjectWiki {
+    project: PathBuf,
+}
+
+/// Browsable items in a directory and how many other items could not be read.
+#[derive(Debug)]
+pub(crate) struct Listing<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) unreadable: usize,
+}
+
+impl<T> Listing<T> {
+    fn empty() -> Self {
+        Self {
+            items: Vec::new(),
+            unreadable: 0,
+        }
+    }
+}
+
+/// What Tend can open from a garden, even when the local private session is unavailable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum WikiEntry {
+    /// The exact saved words of a thought.
+    Thought(String),
+    /// A confirmed goal and the identity of the session that holds its current status.
+    Goal { session_id: String, goal: String },
+}
+
+/// Accept a visible single folder name. Preserve spaces inside it and its original spelling.
+pub(crate) fn validate_garden(name: &str) -> Result<(), String> {
+    if name.is_empty()
+        || name != name.trim()
+        || name.starts_with('.')
+        || name.len() > 255
+        || name.contains(['/', '\\'])
+        || name.chars().any(char::is_control)
+    {
+        return Err("Use a garden name of 1 to 255 bytes, without a leading dot, outer spaces, slashes or control characters.".into());
+    }
+    Ok(())
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GoalHeader {
+    session_id: String,
+    goal_bytes: usize,
+    goal_sha256: String,
+}
+
+impl WikiEntry {
+    fn filename(&self) -> String {
+        let (kind, key) = match self {
+            Self::Thought(words) => ("thought", words),
+            Self::Goal { session_id, .. } => ("goal", session_id),
+        };
+        format!("{kind}-{:x}.md", Sha256::digest(key.as_bytes()))
+    }
+
+    fn read(filename: &str, page: &str) -> Result<Self, String> {
+        let entry = if let Some(words) = page.strip_prefix(THOUGHT) {
+            crate::thought::validate_words(words)?;
+            Self::Thought(words.into())
+        } else {
+            let (header, body) = page
+                .strip_prefix(GOAL)
+                .and_then(|page| page.strip_prefix("<!-- tinkery-goal-v1 "))
+                .and_then(|page| page.split_once(" -->\n\n"))
+                .ok_or("The Think page has no recognized heading or goal identity.")?;
+            let header: GoalHeader = serde_json::from_str(header).map_err(|e| e.to_string())?;
+            let goal = body
+                .get(..header.goal_bytes)
+                .ok_or("The confirmed goal is incomplete.")?;
+            if format!("{:x}", Sha256::digest(goal.as_bytes())) != header.goal_sha256 {
+                return Err("The saved goal text changed in this Think page.".into());
+            }
+            if goal.trim().is_empty() || header.session_id.trim().is_empty() {
+                return Err("The Think page has no confirmed goal or session identity.".into());
+            }
+            Self::Goal {
+                session_id: header.session_id,
+                goal: goal.into(),
+            }
+        };
+        if entry.filename() != filename {
+            return Err("The Think page does not match its saved identity.".into());
+        }
+        Ok(entry)
+    }
+}
+
+impl ProjectWiki {
+    /// Resolve the main checkout of this Git project, including when opened in a linked worktree.
+    /// An invalid Git marker or a bare main repository cannot select a wiki destination.
+    pub(crate) fn from_repo(repo: &Repo) -> Result<Self, String> {
+        let mut git = Command::new("git");
+        git.args([
+            "--no-optional-locks",
+            "worktree",
+            "list",
+            "--porcelain",
+            "-z",
+        ])
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_COMMON_DIR");
+        let listed = process::text(
+            repo.root(),
+            git,
+            "git worktree list",
+            &AtomicBool::new(false),
+            Duration::from_secs(5),
+        )?;
+        let mut worktrees = listed.split("\0\0").filter_map(|row| {
+            row.split('\0')
+                .next()?
+                .strip_prefix("worktree ")
+                .map(|path| (row, Path::new(path)))
+        });
+        let (main, project) = worktrees
+            .next()
+            .ok_or("Git did not identify a main checkout.")?;
+        let current = repo.root().canonicalize().map_err(|e| e.to_string())?;
+        if main.split('\0').any(|field| field == "bare")
+            || (project != current && !worktrees.any(|(_, path)| path == current))
+        {
+            return Err("Git did not identify this folder as a checkout of a project with a main working tree.".into());
+        }
+        Ok(Self {
+            project: project.to_owned(),
+        })
+    }
+
+    /// List readable gardens and count broken entries. A missing wiki is empty.
+    pub(crate) fn gardens(&self) -> Result<Listing<String>, String> {
+        let Some(directory) =
+            storage::descend(&self.open_project()?, &GARDENS, false).map_err(|e| e.to_string())?
+        else {
+            return Ok(Listing::empty());
+        };
+        let mut names = storage::names(&directory, true).map_err(|e| e.to_string())?;
+        names.items.retain(|name| {
+            let folder = validate_garden(name).and_then(|()| {
+                storage::descend(&directory, &[name, "thinks"], false).map_err(|e| e.to_string())
+            });
+            match folder {
+                Ok(Some(_)) => true,
+                Ok(None) => false,
+                Err(_) => {
+                    names.unreadable += 1;
+                    false
+                }
+            }
+        });
+        Ok(names)
+    }
+
+    /// List readable Think pages and count unreadable siblings. A failed directory scan refuses.
+    pub(crate) fn entries(&self, garden: &str) -> Result<Listing<WikiEntry>, String> {
+        let Some(directory) = self.thinks(garden, false)? else {
+            return Ok(Listing::empty());
+        };
+        let names = storage::names(&directory, false).map_err(|e| e.to_string())?;
+        let mut entries = Listing {
+            items: Vec::new(),
+            unreadable: names.unreadable,
+        };
+        for name in names.items {
+            let entry = storage::read_page(&directory, &name)
+                .map_err(|e| e.to_string())
+                .and_then(|page| WikiEntry::read(&name, &page));
+            match entry {
+                Ok(entry) => entries.items.push(entry),
+                Err(_) => entries.unreadable += 1,
+            }
+        }
+        Ok(entries)
+    }
+
+    /// File the exact thought in the named garden. Equal words in that garden keep one page.
+    pub(crate) fn file_thought(&self, garden: &str, words: &str) -> Result<(), String> {
+        crate::thought::validate_words(words)?;
+        self.file(
+            garden,
+            &WikiEntry::Thought(words.into()),
+            &format!("{THOUGHT}{words}"),
+        )
+    }
+
+    /// File one confirmed session. Keep its exact goal, submitted words and any readings actually
+    /// shown. Record only the session identifier so the project does not disclose a private path.
+    pub(crate) fn file_goal(
+        &self,
+        garden: &str,
+        session: &Path,
+        goal: &str,
+        originals: &[String],
+        readings: &[String],
+    ) -> Result<(), String> {
+        validate_garden(garden)?;
+        let session_id = crate::seed_me::session_id(session, goal)?;
+        let header = GoalHeader {
+            session_id: session_id.clone(),
+            goal_bytes: goal.len(),
+            goal_sha256: format!("{:x}", Sha256::digest(goal.as_bytes())),
+        };
+        let header = serde_json::to_string(&header)
+            .map_err(|e| e.to_string())?
+            .replace('<', "\\u003c")
+            .replace('>', "\\u003e");
+        let mut page = format!("{GOAL}<!-- tinkery-goal-v1 {header} -->\n\n{goal}");
+        for (title, items) in [
+            ("Original words", originals),
+            ("Tinkery reading (a guess)", readings),
+        ] {
+            for (index, item) in items.iter().enumerate() {
+                page.push_str(&format!("\n\n## {title} {}\n\n{item}", index + 1));
+            }
+        }
+        self.file(
+            garden,
+            &WikiEntry::Goal {
+                session_id,
+                goal: goal.into(),
+            },
+            &page,
+        )
+    }
+
+    fn open_project(&self) -> Result<File, String> {
+        storage::open_project(&self.project).map_err(|e| e.to_string())
+    }
+
+    fn thinks(&self, garden: &str, create: bool) -> Result<Option<File>, String> {
+        validate_garden(garden)?;
+        let open = |directory: &File, components: &[&str]| {
+            storage::descend(directory, components, create)
+                .map_err(|e| format!("Cannot open garden {garden}: {e}"))
+        };
+        let Some(gardens) = open(&self.open_project()?, &GARDENS)? else {
+            return Ok(None);
+        };
+        let Some(selected) = open(&gardens, &[garden])? else {
+            return Ok(None);
+        };
+        if !storage::listed_spelling(&gardens, garden).map_err(|e| e.to_string())? {
+            return Err(
+                "This garden exists under another spelling. Select its name from the garden list."
+                    .into(),
+            );
+        }
+        open(&selected, &["thinks"])
+    }
+
+    fn file(&self, garden: &str, entry: &WikiEntry, page: &str) -> Result<(), String> {
+        let directory = self
+            .thinks(garden, true)?
+            .ok_or("The garden is unavailable.")?;
+        storage::publish(&directory, &entry.filename(), page)
+            .map_err(|e| format!("Cannot file this Think in {garden}: {e}"))
+    }
+}

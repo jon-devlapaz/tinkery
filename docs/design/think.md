@@ -8,11 +8,12 @@ Before the first send, Enter (or F2) opens a choice above the key bar:
 `2  Save as a thought · nothing reads them`.
 Only a fresh, unmodified digit picks. Enter, repeated keys and paste never pick.
 Esc returns to writing with exact words unchanged. Without thought storage, option 2
-says it is unavailable and names the reason. Ctrl+S and F3 still save directly.
-A durable fresh-input save or verified duplicate clears the box and stays in Think.
-A muted line says `Thought saved · find it in Tend` for a new thought.
-For a duplicate, it says `Thought already saved · find it in Tend`.
-The next Tend visit selects the latest saved thought and shows its save result.
+says it is unavailable and names the reason. Ctrl+S and F3 also start a save.
+In a Git project, a thought save or a confirmed goal opens the [garden picker](shape-and-handoff.md#project-wiki-and-goal-gardens).
+Esc leaves the words available. A successful fresh thought save clears the box and names its garden.
+If filing fails after goal confirmation, the receipt names both outcomes. Enter retries the wiki write.
+Press `g` to change gardens while the receipt is open. Both actions reuse the saved session.
+If you close the receipt first, the private goal remains available in Tend's earlier project view.
 A failed or uncertain save keeps the words.
 After the first send, Enter sends directly. F1’s “Save my words as a thought” saves
 the exact submitted original shown on the left, without a model call. Ctrl-PgUp/PgDn

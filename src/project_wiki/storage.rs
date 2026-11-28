@@ -1,0 +1,143 @@
+//! Each operation stays inside the opened project directories. A page appears whole,
+//! survives a retry, and never replaces an existing page with different words.
+
+use super::Listing;
+use rustix::fs::{self, AtFlags, Dir, Mode, OFlags};
+use rustix::io::Errno;
+use std::{
+    fs::File,
+    io::{self, ErrorKind, Read, Write},
+    path::Path,
+};
+
+pub(super) const PAGE_LIMIT: u64 = 16 * 1024 * 1024;
+const DIRECTORY: OFlags = OFlags::RDONLY
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::NOFOLLOW)
+    .union(OFlags::CLOEXEC);
+
+pub(super) fn open_project(path: &Path) -> io::Result<File> {
+    Ok(fs::open(path, DIRECTORY, Mode::empty())?.into())
+}
+
+pub(super) fn descend(project: &File, names: &[&str], create: bool) -> io::Result<Option<File>> {
+    let mut directory = project.try_clone()?;
+    for &name in names {
+        if create {
+            match fs::mkdirat(&directory, name, Mode::RWXU) {
+                Ok(()) | Err(Errno::EXIST) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        let child = match fs::openat(&directory, name, DIRECTORY, Mode::empty()) {
+            Ok(child) => child,
+            Err(Errno::NOENT) if !create => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        if create {
+            directory.sync_all()?;
+        }
+        directory = child.into();
+    }
+    Ok(Some(directory))
+}
+
+pub(super) fn listed_spelling(directory: &File, name: &str) -> io::Result<bool> {
+    for entry in Dir::read_from(directory)? {
+        if entry?.file_name().to_bytes() == name.as_bytes() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn names(directory: &File, folders_only: bool) -> io::Result<Listing<String>> {
+    let mut names = Listing::empty();
+    for item in Dir::read_from(directory)? {
+        let item = item?;
+        let name = item.file_name();
+        let bytes = name.to_bytes();
+        if bytes.starts_with(b".") {
+            continue;
+        }
+        if folders_only {
+            match fs::statat(directory, name, AtFlags::SYMLINK_NOFOLLOW)
+                .map(|stat| fs::FileType::from_raw_mode(stat.st_mode))
+            {
+                Ok(fs::FileType::RegularFile) => continue,
+                Ok(fs::FileType::Directory) => {}
+                _ => {
+                    names.unreadable += 1;
+                    continue;
+                }
+            }
+        } else if !bytes.ends_with(b".md")
+            || !(bytes.starts_with(b"thought-") || bytes.starts_with(b"goal-"))
+        {
+            continue;
+        }
+        match name.to_str() {
+            Ok(name) => names.items.push(name.to_owned()),
+            Err(_) => names.unreadable += 1,
+        }
+    }
+    names.items.sort();
+    Ok(names)
+}
+
+pub(super) fn read_page(directory: &File, name: &str) -> io::Result<String> {
+    let file = File::from(fs::openat(
+        directory,
+        name,
+        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("A Think page must be a regular file."));
+    }
+    let mut page = String::new();
+    file.take(PAGE_LIMIT + 1).read_to_string(&mut page)?;
+    if page.len() as u64 > PAGE_LIMIT {
+        return Err(io::Error::other("A Think page exceeds 16 MiB."));
+    }
+    Ok(page)
+}
+
+pub(super) fn publish(directory: &File, name: &str, page: &str) -> io::Result<()> {
+    if page.len() as u64 > PAGE_LIMIT {
+        return Err(io::Error::other("A Think page exceeds 16 MiB."));
+    }
+    let mut random = [0; 16];
+    crate::regular_file::random(&mut random)?;
+    let temporary = format!(".pending-{:032x}", u128::from_be_bytes(random));
+    let mut file = File::from(fs::openat(
+        directory,
+        temporary.as_str(),
+        OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC,
+        Mode::RUSR | Mode::WUSR,
+    )?);
+    let result = (|| {
+        file.write_all(page.as_bytes())?;
+        file.sync_all()?;
+        match fs::linkat(
+            directory,
+            temporary.as_str(),
+            directory,
+            name,
+            AtFlags::empty(),
+        ) {
+            Ok(()) => Ok(()),
+            Err(Errno::EXIST) if read_page(directory, name)? == page => Ok(()),
+            Err(Errno::EXIST) => Err(io::Error::new(
+                ErrorKind::AlreadyExists,
+                "A different Think page already has this identity. The existing page was kept.",
+            )),
+            Err(error) => Err(error.into()),
+        }
+    })();
+    // A crash can leave a private, hidden staging file. It is never a garden entry.
+    let cleanup = fs::unlinkat(directory, temporary.as_str(), AtFlags::empty());
+    result?;
+    cleanup?;
+    directory.sync_all()
+}

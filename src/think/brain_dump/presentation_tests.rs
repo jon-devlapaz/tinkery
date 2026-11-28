@@ -259,3 +259,121 @@ fn rejected_reply_retains_context_and_identical_new_boards_each_get_one_presenta
     );
     assert_eq!(events[5]["board"], events[7]["board"]);
 }
+
+#[test]
+fn project_filing_keeps_the_draft_and_retries_only_the_garden_after_a_goal_save() {
+    for destination in ["TEST garden", "Other garden"] {
+        let temporary = tempfile::Builder::new()
+            .prefix("tinkery-TEST-filing-")
+            .tempdir()
+            .unwrap();
+        let root = temporary.path();
+        assert!(
+            std::process::Command::new("git")
+                .args(["init", "-q"])
+                .current_dir(root)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let repo = crate::repo::Repo::enclosing(root).unwrap();
+        let wiki = crate::project_wiki::ProjectWiki::from_repo(&repo).unwrap();
+        let mut app = app(root)
+            .with_repo(Some(repo))
+            .with_project_wiki(Some(wiki));
+        let key =
+            |app: &mut BrainDump, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        let original = "  TEST original Café\r\n";
+        app.paste(original);
+        paint(&mut app, false);
+        key(&mut app, KeyCode::F(3));
+        assert!(
+            snapshot(100, 30, &mut app, true)
+                .unwrap()
+                .contains("New garden")
+        );
+        key(&mut app, KeyCode::Esc);
+        assert!(!root.join("tink-wiki").exists());
+        app.submit();
+        settle(&mut app);
+        paint(&mut app, true);
+        app.review_goal();
+        snapshot(160, 60, &mut app, true).unwrap();
+        app.paste("confirm");
+        key(&mut app, KeyCode::Enter);
+        key(&mut app, KeyCode::Esc);
+        assert!(app.saved().is_none());
+        assert!(!root.join("TEST-sessions").exists());
+        key(&mut app, KeyCode::Enter);
+        key(&mut app, KeyCode::Enter);
+        app.paste("TEST garden");
+        // The destination becomes unavailable after it was listed and before it is selected.
+        let obstacle = root.join("tink-wiki");
+        std::fs::write(&obstacle, "TEST file blocking a directory").unwrap();
+        key(&mut app, KeyCode::Enter);
+        settle(&mut app);
+        let receipt = app.saved().unwrap().clone();
+        let screen = snapshot(160, 60, &mut app, true).unwrap();
+        assert!(screen.contains("Filing in TEST garden failed"), "{screen}");
+        assert!(screen.contains("retry filing"), "{screen}");
+        let ledger = std::fs::read(receipt.session.join("ledger.json")).unwrap();
+
+        std::fs::remove_file(obstacle).unwrap();
+        if destination != "TEST garden" {
+            let gardens = root.join("tink-wiki/gardens");
+            std::fs::create_dir_all(gardens.join("test garden/thinks")).unwrap();
+            if !gardens.join("TEST garden").exists() {
+                // On a case-sensitive filesystem, block the same destination with a file.
+                std::fs::write(gardens.join("TEST garden"), "Still blocked").unwrap();
+            }
+            key(&mut app, KeyCode::Enter);
+            let failed = snapshot(160, 60, &mut app, true).unwrap();
+            assert!(failed.contains("choose another garden"), "{failed}");
+            key(&mut app, KeyCode::Char('g'));
+            key(&mut app, KeyCode::Esc);
+            assert!(
+                snapshot(160, 60, &mut app, true)
+                    .unwrap()
+                    .contains("retry filing")
+            );
+            key(&mut app, KeyCode::Char('g'));
+            key(&mut app, KeyCode::Char('n'));
+            app.paste(destination);
+        }
+        key(&mut app, KeyCode::Enter);
+        let screen = snapshot(160, 60, &mut app, true).unwrap();
+        assert!(
+            screen.contains(&format!("Filed in {destination}")),
+            "{screen}"
+        );
+        assert_eq!(app.saved().unwrap().session, receipt.session);
+        assert_eq!(
+            std::fs::read_dir(root.join("TEST-sessions"))
+                .unwrap()
+                .count(),
+            1
+        );
+        assert_eq!(
+            std::fs::read(receipt.session.join("ledger.json")).unwrap(),
+            ledger
+        );
+        let files = std::fs::read_dir(
+            root.join("tink-wiki/gardens")
+                .join(destination)
+                .join("thinks"),
+        )
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+        assert_eq!(files.len(), 1);
+        let page = std::fs::read_to_string(files[0].path()).unwrap();
+        assert!(page.contains(&receipt.goal) && page.contains(original));
+        assert!(page.contains("Tinkery reading (a guess)"));
+        assert_eq!(
+            std::fs::read_dir(root.join("TEST-records"))
+                .unwrap()
+                .count(),
+            1
+        );
+    }
+}
