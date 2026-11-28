@@ -184,7 +184,6 @@ fn long_unicode_history_and_help_reach_the_end_and_resize_back() {
     ));
     view.scroll(KeyCode::End, Overlay::Closed);
     assert!(screen(&mut view, (80, 24), Overlay::Closed).contains("THE END"));
-    assert!(view.body.offset > 65_535);
     view.scroll(KeyCode::End, Overlay::How);
     assert!(screen(&mut view, (80, 24), Overlay::How).contains("DETAIL END"));
     view.scroll(KeyCode::Home, Overlay::Closed);
@@ -195,31 +194,24 @@ fn long_unicode_history_and_help_reach_the_end_and_resize_back() {
 }
 
 #[test]
-fn wrapping_keeps_every_grapheme_and_newline_without_changing_sources() {
-    let raw = format!("  {}\n\nsecond\n", "界👩‍💻 café ".repeat(300));
-    let mut page = Page::plain(&raw);
-    page.layout(76);
-    assert_eq!(page.source[0].0, raw);
-    assert_eq!(
-        page.rows.iter().map(|r| r.0.as_str()).collect::<String>(),
-        raw.replace('\n', "")
-    );
-    assert!(page.rows.iter().all(|r| r.0.width() <= 76));
-    assert!(page.rows.last().unwrap().0.is_empty());
-}
-
-#[test]
 fn page_keys_move_a_screen_of_history_less_one_row() {
     for size in [(80, 24), (100, 30), (160, 40)] {
         let mut view = View::waiting();
         view.body = Page::plain(&(0..500).map(|i| format!("row {i}\n")).collect::<String>());
-        screen(&mut view, size, Overlay::Closed);
-        let height = view.body.height;
-        assert!(height > 5, "{size:?}: {height} rows");
+        let initial = screen(&mut view, size, Overlay::Closed);
+        let visible: Vec<_> = initial
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("row "))
+            .collect();
+        assert!(visible.len() > 5);
         view.scroll(KeyCode::PageDown, Overlay::Closed);
-        assert_eq!(view.body.offset, usize::from(height - 1));
+        let after = screen(&mut view, size, Overlay::Closed);
+        let first = after
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("row "));
+        assert_eq!(first, visible.last().copied());
         view.scroll(KeyCode::PageUp, Overlay::Closed);
-        assert_eq!(view.body.offset, 0);
+        assert_eq!(screen(&mut view, size, Overlay::Closed), initial);
     }
 }
 

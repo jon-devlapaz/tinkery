@@ -56,6 +56,7 @@ detail. [The architecture check](../../tests/architecture.rs) fails if this tabl
 | `model_setup` | shared | The saved model setup and its one parser for file and flags. |
 | `pi` | shared | The one place a model host starts, Pi or Claude Code, and the budget every request counts against. |
 | `process` | shared | Bounded child processes and the background task that owns one. |
+| `project_wiki` | shared | Locate a project's wiki and file or read a Think in a named goal garden. Opening the wiki writes nothing. |
 | `regular_file` | shared | The one door for opening files on disk. `clippy.toml` forbids `std::fs` opens and reads elsewhere. |
 | `repo` | shared | Finding the Git repository Tinkery started in. |
 | `sdlc` | shared | tink-sdlc's API 1 in one named checkout. No Tinkery session or seed rules. |
@@ -63,7 +64,7 @@ detail. [The architecture check](../../tests/architecture.rs) fails if this tabl
 | `shape` | shape | A saved goal's seed and the questions that lead to it, from the screen or the `seed` command through one controller. |
 | `taste` | taste | One result beside its unchanged goal. It writes only the operator's verdict label and, on retry, a fresh session. Never an approval, merge or agent launch. |
 | `tend` | tend | The garden of saved goals and thoughts, needs links and Think history. Never edits a session. |
-| `think` | think | Turning a brain dump into a goal the operator confirms, then saving it. Reads no files or repository. |
+| `think` | think | Clarify a brain dump, keep exact originals, and file a saved thought or confirmed goal in the garden the operator selects. |
 | `think_record` | shared | The one record of each confirmed Think session, written by the same `confirm` that saves the goal. |
 | `trace` | shared | One goal's records from Think to Taste, joined by its `session_id`, read-only. Transcripts appear by path and SHA-256 only. |
 | `thought` | shared | Repository-bound thought storage with exact-byte deduplication. No goal authority. |

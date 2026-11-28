@@ -132,6 +132,9 @@ pub(super) fn tend(kept: &mut Kept) -> Tend {
         kept.record_root.clone(),
         connect,
     );
+    if let Some(wiki) = kept.project_wiki() {
+        tend.open_wiki(wiki);
+    }
     if let Some((words, duplicate)) = kept.thought_saved.take() {
         tend.thought_saved(&words, duplicate);
     }

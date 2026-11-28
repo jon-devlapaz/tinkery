@@ -760,3 +760,129 @@ fn navigation_keys_never_ask_for_find_connections_and_only_f_does() {
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert!(screen(&mut h).contains("TEST connections refused"));
 }
+
+fn garden_project() -> (tempfile::TempDir, crate::repo::Repo) {
+    let tmp = tempfile::Builder::new()
+        .prefix("tinkery-TEST-garden-")
+        .tempdir()
+        .unwrap();
+    let path = tmp.path().canonicalize().unwrap();
+    assert!(
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success()
+    );
+    (tmp, crate::repo::Repo::enclosing(&path).unwrap())
+}
+
+#[test]
+fn named_garden_reader_reaches_the_last_line_of_a_long_filed_thought() {
+    use crate::project_wiki::ProjectWiki;
+    let (_root, project) = garden_project();
+    let wiki = ProjectWiki::from_repo(&project).unwrap();
+    let words = format!("START{}THE END", "\n".repeat(69_000));
+    wiki.file_thought("Long thoughts", &words).unwrap();
+    let mut tend = bare();
+    tend.open_wiki(wiki);
+    let mut h = H::new(tend);
+    h.handle_key(key(KeyCode::Enter));
+    h.handle_key(key(KeyCode::Enter));
+    assert!(screen(&mut h).contains("START"));
+    h.handle_key(key(KeyCode::End));
+    assert!(screen(&mut h).contains("THE END"));
+    h.handle_key(key(KeyCode::PageUp));
+    assert!(!screen(&mut h).contains("THE END"));
+    h.handle_key(key(KeyCode::PageDown));
+    assert!(screen(&mut h).contains("THE END"));
+    h.handle_key(key(KeyCode::Home));
+    assert!(screen_at(&mut h, 80, 24).contains("START"));
+}
+
+#[test]
+fn project_gardens_keep_exact_words_and_private_actions_in_their_scope() {
+    use crate::project_wiki::ProjectWiki;
+    use std::fs;
+    let (_tmp, project) = garden_project();
+    let repo = project.root();
+    let wiki = ProjectWiki::from_repo(&project).unwrap();
+    let session = repo.join("TEST-session");
+    fs::create_dir(&session).unwrap();
+    let words = "Keep  these spaces.\nA second line.";
+    let id = "TEST-shared";
+    fs::write(
+        session.join("ledger.json"),
+        serde_json::json!({
+            "schema_version": 1, "session_id": id, "goal": words, "status": "active"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    wiki.file_goal("Alpha", &session, words, &[], &[]).unwrap();
+    wiki.file_thought("Beta", "Beta only.\nThe whole thought.")
+        .unwrap();
+
+    let mut tend = bare();
+    tend.open_wiki(ProjectWiki::from_repo(&project).unwrap());
+    let mut h = H::new(tend);
+    let opens = screen(&mut h);
+    assert!(opens.contains("Goal gardens") && opens.contains("Alpha") && opens.contains("Beta"));
+    assert!(!opens.contains(words.lines().next().unwrap()));
+    h.handle_key(key(KeyCode::Enter));
+    let garden = screen(&mut h);
+    assert!(garden.contains("Alpha") && garden.contains("Keep  these spaces."));
+    assert!(!garden.contains("Beta only.") && !garden.contains("connections"));
+    h.handle_key(key(KeyCode::Char('f')));
+    h.handle_key(key(KeyCode::Char('a')));
+    assert_eq!(screen(&mut h), garden);
+    h.handle_key(key(KeyCode::Enter));
+    let original = screen(&mut h);
+    assert!(original.contains("Keep  these spaces.") && original.contains("A second line."));
+    assert!(!original.contains("s shape"));
+    assert!(matches!(h.tend.key(key(KeyCode::Char('s'))), Next::Stay));
+
+    let mut matching = sess(id, Stage::GoalSaved, "unknown");
+    matching.goal = words.into();
+    matching.path = session.clone();
+    let mut changed = matching.clone();
+    changed.goal.push('!');
+    h.land(found(vec![changed]));
+    assert!(!screen(&mut h).contains("s shape"));
+    h.land(found(vec![matching.clone(), matching.clone()]));
+    assert!(matches!(h.tend.key(key(KeyCode::Char('s'))), Next::Stay));
+    h.land(found(vec![matching.clone()]));
+    assert!(screen(&mut h).contains("s shape"));
+    assert!(matches!(h.tend.key(key(KeyCode::Char('s'))), Next::Shape(path) if path == session));
+    h.tend.returned();
+    assert!(screen(&mut h).contains("A second line."));
+    h.handle_key(key(KeyCode::Char('r')));
+    assert!(!screen(&mut h).contains("s shape"));
+    h.handle_key(key(KeyCode::Char('f')));
+    h.handle_key(key(KeyCode::Esc));
+    assert!(screen(&mut h).contains("A second line."));
+    h.handle_key(key(KeyCode::Esc));
+    h.handle_key(key(KeyCode::Esc));
+    h.handle_key(key(KeyCode::Down));
+    h.handle_key(key(KeyCode::Enter));
+    let other = screen(&mut h);
+    assert!(other.contains("Beta only.") && !other.contains("Keep  these spaces."));
+    h.handle_key(key(KeyCode::Enter));
+    assert!(
+        matches!(h.tend.key(key(KeyCode::Char('g'))), Next::Think(Some(w)) if w == "Beta only.\nThe whole thought.")
+    );
+
+    h.handle_key(key(KeyCode::Esc));
+    h.handle_key(key(KeyCode::Esc));
+    h.handle_key(key(KeyCode::Down));
+    h.handle_key(key(KeyCode::Enter));
+    assert!(screen(&mut h).contains("Keep  these spaces."));
+    h.handle_key(key(KeyCode::Esc));
+    assert!(screen(&mut h).contains("Goal gardens"));
+    h.tend.open_session(&session);
+    h.land(found(vec![matching]));
+    assert!(screen(&mut h).contains("A second line."));
+    h.handle_key(key(KeyCode::Esc));
+    assert!(screen(&mut h).contains("Goal gardens"));
+}

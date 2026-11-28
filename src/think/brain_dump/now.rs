@@ -87,6 +87,9 @@ impl BrainDump {
             Act::Skip => self.skip_question(),
             Act::UndoSkip => self.undo_skip(),
             Act::NewDump => self.new_dump(),
+            Act::SaveWords if self.handoff.gardens.wiki.is_some() => {
+                self.choose_garden(filing::Item::Original(self.screen.source_view));
+            }
             Act::SaveWords => {
                 let words = &self.conversation.sources()[self.screen.source_view].text;
                 match self.write_thought(words) {

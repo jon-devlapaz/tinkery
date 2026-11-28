@@ -8,15 +8,16 @@ use std::{
     },
 };
 
-use super::Overlay;
+use super::{
+    Overlay,
+    page::{Page, Tone},
+};
 use crate::{
     Palette,
     think_record::{self, DraftSuggestion, Event, History, MadeIn, Unavailable},
 };
 use crossterm::event::KeyCode;
-use ratatui::{Frame, layout::Rect, text::Line, widgets::Paragraph};
-use unicode_segmentation::UnicodeSegmentation;
-use unicode_width::UnicodeWidthStr;
+use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 
 type Outcome = Result<History, Unavailable>;
 type Source = Arc<dyn Fn(&Request) -> Outcome + Send + Sync>;
@@ -195,25 +196,12 @@ impl View {
     }
 
     pub(crate) fn reset_help(&mut self) {
-        self.help.offset = 0;
-        self.details.offset = 0;
+        self.help.scroll(KeyCode::Home);
+        self.details.scroll(KeyCode::Home);
     }
 
     pub(crate) fn scroll(&mut self, key: KeyCode, overlay: Overlay) {
-        let page = self.page(overlay);
-        page.offset = match key {
-            KeyCode::Down | KeyCode::Char('j') => page.offset.saturating_add(1),
-            KeyCode::Up | KeyCode::Char('k') => page.offset.saturating_sub(1),
-            KeyCode::PageDown => page
-                .offset
-                .saturating_add(usize::from(crate::page(page.height))),
-            KeyCode::PageUp => page
-                .offset
-                .saturating_sub(usize::from(crate::page(page.height))),
-            KeyCode::Home => 0,
-            KeyCode::End => usize::MAX,
-            _ => page.offset,
-        };
+        self.page(overlay).scroll(key);
     }
 
     pub(crate) fn render(
@@ -308,111 +296,6 @@ fn add_reading(blocks: &mut Vec<(String, Tone)>, reading: think_record::Recorded
                 blocks.push((text, Tone::Guess));
             }
         }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Tone {
-    Ink,
-    Muted,
-    Guess,
-}
-
-/// Wrapped rows use usize, and only the visible rows reach the terminal renderer.
-struct Page {
-    source: Vec<(String, Tone)>,
-    rows: Vec<(String, Tone)>,
-    width: u16,
-    /// Rows on screen at the last draw, for PgUp/PgDn.
-    height: u16,
-    offset: usize,
-}
-
-impl Page {
-    fn plain(text: &str) -> Self {
-        Self::new(vec![(text.into(), Tone::Ink)])
-    }
-
-    fn new(source: Vec<(String, Tone)>) -> Self {
-        Self {
-            source: source
-                .into_iter()
-                .map(|(s, tone)| (crate::shown(&s), tone))
-                .collect(),
-            rows: vec![],
-            width: 0,
-            height: 1,
-            offset: 0,
-        }
-    }
-
-    fn layout(&mut self, width: u16) {
-        self.width = width;
-        self.rows.clear();
-        for (text, tone) in &self.source {
-            for line in text.split('\n') {
-                let mut row = String::new();
-                let mut used = 0;
-                let mut word_start = true;
-                for (index, grapheme) in line.grapheme_indices(true) {
-                    let whitespace = grapheme.chars().all(char::is_whitespace);
-                    if word_start && !whitespace {
-                        let word_width: usize = line[index..]
-                            .graphemes(true)
-                            .take_while(|part| !part.chars().all(char::is_whitespace))
-                            .map(|part| part.width())
-                            .sum();
-                        if word_width <= usize::from(width)
-                            && used + word_width > usize::from(width)
-                            && !row.is_empty()
-                        {
-                            self.rows.push((std::mem::take(&mut row), *tone));
-                            used = 0;
-                        }
-                    }
-                    word_start = whitespace;
-                    let cells = grapheme.width();
-                    if used + cells > usize::from(width) && !row.is_empty() {
-                        self.rows.push((std::mem::take(&mut row), *tone));
-                        used = 0;
-                    }
-                    row.push_str(grapheme);
-                    used += cells;
-                }
-                self.rows.push((row, *tone));
-            }
-        }
-    }
-
-    fn render(&mut self, frame: &mut Frame, area: Rect, palette: Palette) -> bool {
-        if area.is_empty() {
-            return false;
-        }
-        if self.width != area.width {
-            self.layout(area.width);
-        }
-        self.height = area.height;
-        self.offset = self
-            .offset
-            .min(self.rows.len().saturating_sub(usize::from(area.height)));
-        let lines: Vec<_> = self
-            .rows
-            .iter()
-            .skip(self.offset)
-            .take(usize::from(area.height))
-            .map(|(text, tone)| {
-                Line::styled(
-                    text.as_str(),
-                    match tone {
-                        Tone::Ink => palette.ink,
-                        Tone::Muted => palette.muted,
-                        Tone::Guess => palette.ink.add_modifier(ratatui::style::Modifier::ITALIC),
-                    },
-                )
-            })
-            .collect();
-        frame.render_widget(Paragraph::new(lines), area);
-        self.rows.len() > usize::from(area.height)
     }
 }
 

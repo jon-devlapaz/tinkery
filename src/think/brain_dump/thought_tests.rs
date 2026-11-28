@@ -357,3 +357,55 @@ fn a_save_result_leaves_when_new_words_arrive_but_not_on_navigation() {
         key(&mut app, KeyCode::Backspace);
     }
 }
+
+#[test]
+fn project_thought_choice_creates_or_reuses_a_garden_without_sending() {
+    let root = tempfile::Builder::new()
+        .prefix("tinkery-TEST-thought-garden-")
+        .tempdir()
+        .unwrap();
+    assert!(
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(root.path())
+            .status()
+            .unwrap()
+            .success()
+    );
+    let store = root.path().join("legacy");
+    let repo = crate::repo::Repo::enclosing(root.path()).unwrap();
+    let wiki = crate::project_wiki::ProjectWiki::from_repo(&repo).unwrap();
+    let words = "  Two exact lines.\r\nCafé.  ";
+    for create in [true, false] {
+        let mut app = if create {
+            BrainDump::default().with_repo(Some(repo.clone()))
+        } else {
+            BrainDump::default().with_thoughts(Ok(store.clone()), Some(repo.clone()))
+        }
+        .with_project_wiki(Some(wiki.clone()));
+        snapshot(80, 24, &mut app, true).unwrap();
+        app.paste(words);
+        key(&mut app, KeyCode::Enter);
+        let choice = snapshot(80, 24, &mut app, true).unwrap();
+        assert!(!choice.contains("Unavailable"), "{choice}");
+        key(&mut app, KeyCode::Char('2'));
+        let screen = snapshot(80, 24, &mut app, true).unwrap();
+        assert!(screen.contains("New garden"), "{screen}");
+        if create {
+            key(&mut app, KeyCode::Enter);
+            app.paste("TEST notes");
+            assert!(wiki.gardens().unwrap().items.is_empty());
+        } else {
+            assert!(screen.contains("› TEST notes"), "{screen}");
+        }
+        key(&mut app, KeyCode::Enter);
+        let screen = snapshot(80, 24, &mut app, true).unwrap();
+        assert!(screen.contains("Thought saved in TEST notes."), "{screen}");
+        assert!(app.conversation().sources().is_empty());
+        assert!(!store.exists());
+        assert_eq!(
+            wiki.entries("TEST notes").unwrap().items,
+            vec![crate::project_wiki::WikiEntry::Thought(words.into())]
+        );
+    }
+}

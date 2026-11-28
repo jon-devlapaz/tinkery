@@ -79,7 +79,7 @@ def header(terminal):
 def pick(terminal, label):
     """Open F1 and press the digit of the row naming `label`."""
     terminal.send(F1, label)
-    terminal.send(terminal.screen.pick(label), 'Model ')
+    terminal.send(terminal.screen.pick(label), 'For later launches')
 
 
 def recipient(terminal, harness, model):

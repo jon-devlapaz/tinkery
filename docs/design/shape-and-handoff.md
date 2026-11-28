@@ -25,7 +25,26 @@ claims readiness; other ended sessions are named as ended.
 
 ## Tend: garden and detail
 
-In this repository's garden, `t` opens fresh Think. Think's
+### Project wiki and goal gardens
+
+Open Think in a Git checkout, directly or from Home.
+When you save a thought or confirm a goal, select a garden and press Enter.
+To start a garden, select **New garden**, type its name, and press Enter.
+Esc returns to the previous step. Browsing creates no files.
+
+Tinkery writes a Markdown page under `tink-wiki/gardens/<garden>/thinks/` in the project's main checkout.
+Linked worktrees share this folder. Each confirmed goal keeps its private session.
+Its project page contains the confirmed goal, the original words, and the readings that Think presented.
+The page labels readings separately from originals.
+
+Reopen Tinkery in the project and choose Tend. Select a garden to see its filed Thinks.
+Enter opens an entry. Esc returns to the garden, then to the garden list.
+A thought can reopen as an unsent draft. A goal can open its history or Shape when its matching private session is available.
+**Earlier project view** opens the existing repository graph and provides access to older saves.
+
+### Earlier project view
+
+In this repository's graph, `t` opens fresh Think. Think's
 [thought actions](think.md#shipped-experience) save exact words without a model call or
 goal confirmation. A failed or uncertain save keeps the words. Before sending, a durable
 save or verified duplicate clears the box and keeps Think open. The next Tend visit
@@ -38,7 +57,7 @@ The garden starts with the scope line, then the graph. Saved thoughts are violet
 diamonds with their first words, distinct from goal rings even without colour.
 The selected-line footer labels a thought `Thought:` and names the save result.
 Unreadable-thought warnings share that status line, including when a goal is selected.
-Standalone Think explains that saving thoughts requires `--home`; it never writes a thought.
+Outside a Git project, standalone Think explains when thought storage is unavailable.
 `t think` remains in the key bar, even before any thought is saved. `v` remains a reader shortcut.
 Garden F1 help names `t`, `v` and the reader's `g` action.
 Garden arrows select goals, then thoughts. Enter or a double click opens that exact original
@@ -360,9 +379,6 @@ The pending receipt, staging marker, and ledger carry the same frozen versioned 
 Changing or clearing reusable feedback never rewrites an already confirmed goal.
 Older binaries refuse v2 records. Preserve them on rollback and restore a supporting
 reader before using them. No old session migration or publication algorithm change is needed.
-
-The goal garden and wiki remain future work. This slice adds no background reflection,
-wiki, stored graph interpretation, seed confirmation, or execution permission.
 
 ## Needs store
 

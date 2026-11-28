@@ -53,6 +53,11 @@ pub(super) enum Receipt {
         sent: bool,
         saved: bool,
     },
+    /// Exact words filed in a named project garden.
+    FiledThought {
+        garden: String,
+        fresh: bool,
+    },
     QuestionSkipped,
     SkipUndone,
     AddedWords,
@@ -90,10 +95,10 @@ impl Refusal {
     }
 }
 
-impl BrainDump {
-    /// The status line: what just happened, in plain words.
-    pub fn notice(&self) -> String {
-        let receipt = |r: &Receipt| match r {
+impl Receipt {
+    fn text(&self) -> String {
+        match self {
+            Receipt::FiledThought { garden, .. } => return format!("Thought saved in {}.", crate::shown_line(garden)),
             Receipt::Copy {
                 sent: true,
                 saved: true,
@@ -123,10 +128,16 @@ impl BrainDump {
             Receipt::OriginalThought { duplicate: true } => {
                 "Thought already saved. Your conversation is unchanged."
             }
-        };
+        }.into()
+    }
+}
+
+impl BrainDump {
+    /// The status line: what just happened, in plain words.
+    pub fn notice(&self) -> String {
         match &self.notice {
             Notice::Refused(refusal) => refusal.text().to_owned(),
-            Notice::Receipt(r) => receipt(r).to_owned(),
+            Notice::Receipt(r) => r.text(),
             Notice::Thinking => {
                 "Thinking after submit… Esc cancels. New typing stays local.".into()
             }
@@ -247,10 +258,10 @@ pub(super) fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
         );
         render_input(frame, app, palette);
         if choice {
-            let unavailable = match &app.handoff.thoughts {
-                Some(Ok(_)) => String::new(),
-                Some(Err(reason)) => format!("Unavailable: {reason}"),
-                None => format!("Unavailable: {NO_THOUGHT_STORE}"),
+            let unavailable = match (&app.handoff.gardens.wiki, &app.handoff.thoughts) {
+                (Some(_), _) | (_, Some(Ok(_))) => String::new(),
+                (_, Some(Err(reason))) => format!("Unavailable: {reason}"),
+                (_, None) => format!("Unavailable: {NO_THOUGHT_STORE}"),
             };
             frame.render_widget(
                 Paragraph::new(format!(
@@ -646,6 +657,11 @@ pub(super) fn how_text(app: &BrainDump) -> String {
         .map(|d| serde_json::to_string(d).expect("decision serializes"))
         .collect::<Vec<_>>()
         .join("\n\n");
+    let destination = if app.handoff.gardens.wiki.is_some() {
+        " Choose a project garden to finish either save."
+    } else {
+        ""
+    };
     let saving = concat!(
         "Only typing confirm saves a goal and its conversation record. It starts no work. ",
         "Before sending, 2 in the choice or Ctrl-S saves exact words as a thought instead. ",
@@ -653,7 +669,7 @@ pub(super) fn how_text(app: &BrainDump) -> String {
         "without changing the conversation."
     );
     format!(
-        "How it works\nh or Esc returns to Help · PgUp/PgDn scroll\n\nSending\n{}\nNothing runs on its own and nothing retries. Ctrl-C cancels a send.\n\nSaving\n{saving}\n\nAfter saving\nOpen Shape from Tend.\n\nWords\nItalic is my guess at what you meant; upright is exactly what you typed.\n\nKeys\nEnter opens a choice before the first send: 1 clarifies into a goal (a model reads your words), 2 saves as a thought (nothing reads them). Esc returns to writing. After the first send, Enter sends. F1 lists everything else you can do now; press its number. Esc goes back, or leaves and asks first if words would be lost. Ctrl-J or Shift-Enter starts a new line. Ctrl-S keeps a fresh input as a thought; nothing reads it. Tab switches between writing and your original. Shift-arrows or drag select, Ctrl-A selects all, Ctrl-C copies, Ctrl-E extracts a selection to a card. PgUp/PgDn scroll the reading; Ctrl-PgUp/PgDn switch originals. b in help hides the key bar. Ctrl-T switches dark or light. Ctrl-L repaints. Mac F-keys may need fn.{}\n\nLast result\n{}",
+        "How it works\nh or Esc returns to Help · PgUp/PgDn scroll\n\nSending\n{}\nNothing runs on its own and nothing retries. Ctrl-C cancels a send.\n\nSaving\n{saving}{destination}\n\nAfter saving\nOpen Shape from Tend.\n\nWords\nItalic is my guess at what you meant; upright is exactly what you typed.\n\nKeys\nEnter opens a choice before the first send: 1 clarifies into a goal (a model reads your words), 2 saves as a thought (nothing reads them). Esc returns to writing. After the first send, Enter sends. F1 lists everything else you can do now; press its number. Esc goes back, or leaves and asks first if words would be lost. Ctrl-J or Shift-Enter starts a new line. Ctrl-S keeps a fresh input as a thought; nothing reads it. Tab switches between writing and your original. Shift-arrows or drag select, Ctrl-A selects all, Ctrl-C copies, Ctrl-E extracts a selection to a card. PgUp/PgDn scroll the reading; Ctrl-PgUp/PgDn switch originals. b in help hides the key bar. Ctrl-T switches dark or light. Ctrl-L repaints. Mac F-keys may need fn.{}\n\nLast result\n{}",
         if app.real {
             "Real: your words go to the model you chose and may cost money."
         } else {
@@ -671,13 +687,21 @@ pub(super) fn how_text(app: &BrainDump) -> String {
 pub(super) fn key_bar_items(app: &BrainDump) -> Vec<(&'static str, &'static str)> {
     if matches!(app.screen.overlay, Overlay::Leave) || app.handoff.saving() {
         vec![]
+    } else if app.handoff.receipt().is_some() && app.handoff.gardens.error.is_some() {
+        vec![
+            ("enter", "retry filing"),
+            ("g", "choose another garden"),
+            ("esc", "menu"),
+        ]
     } else if app.handoff.receipt().is_some() {
         vec![("s", "open in tend"), ("esc", "menu")]
     } else if let Some(review) = app.handoff.review() {
         if review.scroll < review.max {
             return vec![("PgDn", "read to end"), ("esc", "back")];
         }
-        let save = if app.records() {
+        let save = if app.handoff.gardens.wiki.is_some() {
+            "choose garden"
+        } else if app.records() {
             "save goal and record"
         } else {
             "save"

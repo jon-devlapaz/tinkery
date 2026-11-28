@@ -9,8 +9,10 @@ pub mod discovery;
 mod garden;
 mod graph;
 pub(crate) mod history;
+mod library;
 mod linking;
 pub mod needs;
+mod page;
 pub(crate) mod thought;
 pub use discovery::{Discovery, Found, Identities, Outcome, Source, scan};
 
@@ -72,6 +74,7 @@ enum Entry {
 }
 
 pub(crate) struct Tend {
+    library: Option<library::Library>,
     sessions: Vec<Session>,
     error: Option<String>,
     /// Nothing has landed yet: unknown, never "no sessions".
@@ -136,6 +139,7 @@ impl Tend {
         connect: Connect,
     ) -> Self {
         Self {
+            library: None,
             sessions: vec![],
             error: None,
             pending: true,
@@ -354,7 +358,8 @@ impl Tend {
     /// One mouse event over `body`. Pointer mechanics go to graf; only a timely second press
     /// opens an original, and a press while picking links. Help and readers take no pointer.
     pub(crate) fn pointer(&mut self, event: MouseEvent, body: Rect, now: Instant) {
-        if self.connection.is_some()
+        if self.library.as_ref().is_some_and(library::Library::showing)
+            || self.connection.is_some()
             || self.thoughts.as_ref().is_some_and(|t| t.active())
             || self.overlay != Overlay::Closed
         {
@@ -495,8 +500,16 @@ impl Tend {
 /// Tend's place surface: what the menu hands in and gets back. Tend owns its keys, help,
 /// readers and refresh rules; the menu only routes input and opens what [`Next`] names.
 impl Tend {
+    /// Enter the project wiki at its index. The earlier repository view remains available.
+    pub(crate) fn open_wiki(&mut self, wiki: crate::project_wiki::ProjectWiki) {
+        self.library = Some(library::Library::open(wiki));
+    }
+
     /// Open the saved session at `path` in detail once a read that can contain it lands.
     pub(crate) fn open_session(&mut self, path: &Path) {
+        if let Some(library) = &mut self.library {
+            library.receipt();
+        }
         // One stat of a path the handoff just wrote; matching is otherwise by identity.
         self.want = Some((path.to_path_buf(), path.canonicalize().ok()));
         self.seen = 0;
@@ -504,6 +517,12 @@ impl Tend {
 
     /// Back from Shape: the goal that was showing opens again once a fresh read lands.
     pub(crate) fn returned(&mut self) {
+        if let Some(library) = &mut self.library
+            && library.showing()
+        {
+            library.refresh();
+            return;
+        }
         self.want = self.current().map(|s| (s.path.clone(), None));
     }
 
@@ -566,8 +585,21 @@ impl Tend {
     /// `s`, `t` and the thought reader's `g` reach past the garden, and none starts an agent.
     pub(crate) fn key(&mut self, key: KeyEvent) -> Next {
         let plain = key.kind == KeyEventKind::Press && key.modifiers == KeyModifiers::NONE;
+        if let Some(library) = &mut self.library
+            && library.showing()
+            && self.history.is_none()
+        {
+            return match library.key(key, &self.ids) {
+                library::Action::Next(next) => next,
+                library::Action::History(path, goal) => {
+                    self.open_history(path, goal);
+                    Next::Stay
+                }
+            };
+        }
         let help = self.overlay != Overlay::Closed;
         let garden_key = plain
+            && self.history.is_none()
             && !help
             && self.connection.is_none()
             && !self.detail
@@ -598,7 +630,12 @@ impl Tend {
             }
             return Next::Stay;
         }
-        if plain && key.code == KeyCode::Char('f') && !self.detail && !help {
+        if plain
+            && key.code == KeyCode::Char('f')
+            && self.history.is_none()
+            && !self.detail
+            && !help
+        {
             self.notice = if self.garden_showing() && self.current().is_none() {
                 "Find connections uses goals, not thoughts.".into()
             } else if !self.connection_scope() {
@@ -677,19 +714,7 @@ impl Tend {
             }
             KeyCode::Char('r') if self.detail && self.current().is_some() => {
                 let session = &self.sessions[self.selected];
-                let mut history = history::View::waiting();
-                match &self.records {
-                    Ok(root) => self.history_reader.request(
-                        root.clone(),
-                        session.path.clone(),
-                        session.goal.clone(),
-                    ),
-                    Err(reason) => history.finish(Err(crate::think_record::Unavailable {
-                        message: "The Think record folder is not configured.".into(),
-                        details: reason.clone(),
-                    })),
-                }
-                self.history = Some(history);
+                self.open_history(session.path.clone(), session.goal.clone());
             }
             KeyCode::Char('a') => self.toggle_scope(),
             KeyCode::Char('l') => self.start_link(),
@@ -700,6 +725,17 @@ impl Tend {
                 self.want = None;
                 self.scroll = 0;
                 self.notice.clear();
+                if let Some(library) = &mut self.library
+                    && library.leaving_receipt()
+                {
+                    library.index();
+                }
+            }
+            KeyCode::Esc if self.library.is_some() => {
+                self.want = None;
+                if let Some(library) = &mut self.library {
+                    library.index();
+                }
             }
             KeyCode::Esc => return Next::Menu,
             KeyCode::Char('s')
@@ -739,6 +775,18 @@ impl Tend {
         Next::Stay
     }
 
+    fn open_history(&mut self, path: PathBuf, goal: String) {
+        let mut history = history::View::waiting();
+        match &self.records {
+            Ok(root) => self.history_reader.request(root.clone(), path, goal),
+            Err(reason) => history.finish(Err(crate::think_record::Unavailable {
+                message: "The Think record folder is not configured.".into(),
+                details: reason.clone(),
+            })),
+        }
+        self.history = Some(history);
+    }
+
     /// Paint Tend into `body`: an open reader, panel, history or help covers the garden.
     /// Painting never reads files or waits on a worker.
     pub(crate) fn render(&mut self, frame: &mut Frame, body: Rect, palette: Palette) {
@@ -750,6 +798,10 @@ impl Tend {
             panel.render(frame, body, palette);
         } else if let Some(history) = &mut self.history {
             history.render(frame, body, palette, self.overlay);
+        } else if let Some(library) = &mut self.library
+            && library.showing()
+        {
+            library.render(frame, body, palette, &self.ids);
         } else if self.overlay != Overlay::Closed {
             let p = Paragraph::new(self.help_text())
                 .wrap(Wrap { trim: false })

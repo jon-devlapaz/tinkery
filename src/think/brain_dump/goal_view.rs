@@ -175,13 +175,21 @@ impl BrainDump {
     pub(super) fn records(&self) -> bool {
         self.handoff.record_root.is_some()
     }
-    /// The written record's path and any lost-context reason, or why it wasn't written.
-    /// `None` before a save or when no record folder is set.
+    /// The garden filing result and the written record's path, including any lost-context reason.
+    /// Absent when there is neither a filing result nor a requested record.
     pub(super) fn record_line(&self) -> Option<String> {
-        self.handoff.record.as_ref().map(|r| match r {
+        let record = self.handoff.record.as_ref().map(|r| match r {
             Ok(record) => record.message(),
             Err(e) => format!("Think record not written: {e}"),
-        })
+        });
+        let garden = self
+            .handoff
+            .receipt()
+            .and_then(|_| self.handoff.gardens.goal_notice());
+        match (garden, record) {
+            (Some(garden), Some(record)) => Some(format!("{garden}\n{record}")),
+            (garden, record) => garden.or(record),
+        }
     }
     /// Writes the think record for the session just saved in `receipt`: every turn, every
     /// check (with the model's reply only where it rejected), and the goal exactly as it was
@@ -265,9 +273,7 @@ impl BrainDump {
         let Some(result) = self.handoff.poll() else {
             return;
         };
-        if self.handoff.leaving() {
-            self.leave();
-        }
+        let leave = self.handoff.leaving();
         if let Ok(receipt) = &result {
             // The record keeps the goal as confirmed on the review, so it is written first.
             self.handoff.record = self
@@ -279,6 +285,7 @@ impl BrainDump {
         self.handoff.finish(&result);
         match result {
             Ok(_) => {
+                self.file_saved_goal();
                 self.notice = if matches!(self.handoff.record, Some(Err(_))) {
                     Notice::RecordFailed
                 } else {
@@ -299,6 +306,9 @@ impl BrainDump {
                         ))
                 ));
             }
+        }
+        if leave && self.handoff.gardens.error.is_none() {
+            self.leave();
         }
     }
     /// Retain a saved goal and recording notice, or an incomplete save's recovery location.
@@ -324,6 +334,10 @@ impl BrainDump {
         }
         if self.handoff.receipt().is_some() {
             match key.code {
+                KeyCode::Enter if self.handoff.gardens.error.is_some() => self.file_saved_goal(),
+                KeyCode::Char('g') if self.handoff.gardens.error.is_some() => {
+                    self.choose_garden(filing::Item::Goal)
+                }
                 KeyCode::Char('s') if key.modifiers.is_empty() => {
                     if let Some(receipt) = self.handoff.receipt() {
                         self.exit = Exit::Tend(receipt.session.clone());
@@ -365,19 +379,11 @@ impl BrainDump {
                 review.input.push(c)
             }
             KeyCode::Enter if review.input == "confirm" && review.scroll >= review.max => {
-                let config = self.handoff.config.clone().unwrap();
-                let affirmation = review.affirmation.affirmed();
-                let confirmation = review.affirmation.confirmation.clone();
-                let (tx, rx) = mpsc::channel();
-                std::thread::spawn(move || {
-                    let _ = tx.send(
-                        confirmation
-                            .actor()
-                            .and_then(|actor| config.confirm_as(affirmation, actor)),
-                    );
-                });
-                self.handoff.begin(rx);
-                self.tell("Saving your goal…");
+                if self.handoff.gardens.wiki.is_some() {
+                    self.choose_garden(filing::Item::Goal);
+                } else {
+                    self.start_goal_save();
+                }
             }
             KeyCode::Enter if review.scroll < review.max => {
                 self.refuse("Read to the end first: PgDn scrolls. Then type confirm and Enter.")
@@ -386,6 +392,26 @@ impl BrainDump {
             _ => {}
         }
         true
+    }
+    /// Save the frozen confirmation once; later garden retries reuse its receipt.
+    pub(super) fn start_goal_save(&mut self) {
+        let review = self
+            .handoff
+            .review()
+            .expect("a displayed goal was confirmed");
+        let config = self.handoff.config.clone().unwrap();
+        let affirmation = review.affirmation.affirmed();
+        let confirmation = review.affirmation.confirmation.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(
+                confirmation
+                    .actor()
+                    .and_then(|actor| config.confirm_as(affirmation, actor)),
+            );
+        });
+        self.handoff.begin(rx);
+        self.tell("Saving your goal…");
     }
     pub(super) fn goal_paste(&mut self, text: &str) -> bool {
         if self.handoff.saving() || self.handoff.receipt().is_some() {
@@ -440,8 +466,15 @@ pub(super) fn render_goal(frame: &mut Frame, app: &mut BrainDump, palette: Palet
             .and_then(|record| record.as_ref().ok())
             .and_then(record::WrittenRecord::notice);
         let notice = match app.notice {
-            Notice::Receipt(layout::Receipt::Copy { .. }) | Notice::RecordFailed => app.notice(),
+            Notice::Receipt(layout::Receipt::Copy { .. })
+            | Notice::RecordFailed
+            | Notice::Refused(_) => app.notice(),
             _ => record_notice.unwrap_or("").to_owned(),
+        };
+        let notice = match app.handoff.gardens.goal_notice() {
+            Some(garden) if !notice.is_empty() => format!("{garden} {notice}"),
+            Some(garden) => garden,
+            None => notice,
         };
         render_saved_goal(
             frame,
@@ -450,7 +483,11 @@ pub(super) fn render_goal(frame: &mut Frame, app: &mut BrainDump, palette: Palet
             palette,
             SavedGoal {
                 goal: &receipt.goal,
-                next: Some("Next: shape it into a Tink in Shape."),
+                next: Some(if app.handoff.gardens.error.is_some() {
+                    "Keep this receipt open to retry filing or choose another garden."
+                } else {
+                    "Next: shape it into a Tink in Shape."
+                }),
                 notice: &notice,
                 saved: true,
             },
@@ -469,14 +506,18 @@ pub(super) fn render_goal(frame: &mut Frame, app: &mut BrainDump, palette: Palet
     let Some(review) = app.handoff.save.review_mut() else {
         return;
     };
-    let instruction = format!(
-        "type confirm to save{}. You can't edit it after.",
-        if app.handoff.record_root.is_some() {
-            " the goal and its record"
-        } else {
-            ""
-        }
-    );
+    let instruction = if app.handoff.gardens.wiki.is_some() {
+        "Type confirm, then choose a garden to save the goal.".to_owned()
+    } else {
+        format!(
+            "type confirm to save{}. You can't edit it after.",
+            if app.handoff.record_root.is_some() {
+                " the goal and its record"
+            } else {
+                ""
+            }
+        )
+    };
     let quiet = quiet_who(
         &review.affirmation.parts,
         &review.affirmation.unresolved,

@@ -135,6 +135,7 @@ enum Open {
 
 /// What outlives a visit and what places read from the launch.
 struct Kept {
+    wiki: std::cell::OnceCell<Option<crate::project_wiki::ProjectWiki>>,
     /// The one resolved launch every place opens from.
     launch: Launch,
     sessions_root: Option<PathBuf>,
@@ -181,12 +182,25 @@ impl Kept {
         )
     }
 
-    /// A fresh Think visit, keeping the key bar choice and saving thoughts to Tend's store.
+    /// Resolve the launch project once, on the first visit that uses a garden.
+    fn project_wiki(&self) -> Option<crate::project_wiki::ProjectWiki> {
+        self.wiki
+            .get_or_init(|| {
+                self.launch
+                    .repo
+                    .as_ref()
+                    .and_then(|repo| crate::project_wiki::ProjectWiki::from_repo(repo).ok())
+            })
+            .clone()
+    }
+
+    /// A fresh Think visit with the launch project's filing destinations.
     fn think(&self) -> BrainDump {
         self.launch
             .think()
             .with_key_bar(self.key_bar)
             .with_thoughts(self.link_root.clone(), self.launch.repo.clone())
+            .with_project_wiki(self.project_wiki())
     }
 
     fn approve_watch_root(&self) -> Option<PathBuf> {
@@ -241,6 +255,7 @@ impl Home {
         Self {
             quit: false,
             kept: Kept {
+                wiki: Default::default(),
                 launch,
                 sessions_root,
                 link_root: tend,
@@ -264,8 +279,12 @@ impl Home {
     /// Think launched on its own. Leaving it without a saved goal quits Tinkery; a saved goal
     /// shows the menu for the same `launch`, or Tend on that goal. No session scan runs before.
     pub fn alone(launch: Launch) -> Self {
-        let dump = launch.think();
         let mut home = Self::new(launch);
+        let dump = home
+            .kept
+            .launch
+            .think()
+            .with_project_wiki(home.kept.project_wiki());
         home.kept.alone = true;
         home.push(Box::new(dump), None);
         home

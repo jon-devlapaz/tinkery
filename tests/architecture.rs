@@ -57,6 +57,7 @@ const MODULES: &[(&str, &str)] = &[
     ("model_setup", "shared"),
     ("pi", "shared"),
     ("process", "shared"),
+    ("project_wiki", "shared"),
     ("regular_file", "shared"),
     ("repo", "shared"),
     ("sdlc", "shared"),

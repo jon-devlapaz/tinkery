@@ -4,7 +4,7 @@
 //! The rules live in the parts: [`Conversation`] decides what is asked and sent, `reading` and
 //! `review` own the model's contracts, [`board`] verifies a reply, and `seed_me` saves. Think
 //! itself owns none of their rules: it routes input to them and paints the result. Nothing is
-//! sent without F2. Saving a goal requires typed `confirm`; saving a fresh thought requires F3.
+//! sent until requested. A goal needs typed `confirm`; in a project, filing also needs a garden.
 
 use super::{
     Motion, Note,
@@ -26,6 +26,7 @@ use std::sync::{Arc, atomic::AtomicBool};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 pub mod board;
+mod filing;
 mod now;
 mod suggestion;
 use crate::goal::{GoalParts, Part};
@@ -231,6 +232,7 @@ struct Handoff {
     /// Raw-word storage is independent of goal confirmation and its save state.
     thoughts: Option<Result<crate::thought::Store, String>>,
     thought_saved: Option<(String, bool)>,
+    gardens: filing::Filing,
     /// Visit-scoped named attribution, or the terminal declaration frozen for this session.
     confirmation: crate::confirmation::GoalConfirmation,
     save: Save,
@@ -855,7 +857,13 @@ impl BrainDump {
 
     /// Bracketed paste into whatever has focus. Never sends.
     pub fn paste(&mut self, text: &str) {
-        if self.review_below_minimum() {
+        if self.review_below_minimum()
+            || self.handoff.gardens.picker.is_some() && self.below_minimum()
+        {
+            return;
+        }
+        if let Some((picker, _)) = &mut self.handoff.gardens.picker {
+            picker.paste(text);
             return;
         }
         self.person_input(|app| app.paste_input(text));
@@ -871,7 +879,10 @@ impl BrainDump {
         if !self.input.text.is_empty()
             && matches!(
                 self.notice,
-                Notice::Receipt(layout::Receipt::FreshThought { .. })
+                Notice::Receipt(
+                    layout::Receipt::FreshThought { .. }
+                        | layout::Receipt::FiledThought { fresh: true, .. }
+                )
             )
         {
             self.tell("");
@@ -910,7 +921,7 @@ impl BrainDump {
             saved: self.handoff.receipt().is_some(),
         });
     }
-    /// Enable exact thought capture only with a garden return route. No goal authority is granted.
+    /// Keep the private thought route for a Home visit whose Git project cannot be resolved.
     pub(crate) fn with_thoughts(
         mut self,
         root: Result<std::path::PathBuf, String>,
@@ -955,6 +966,10 @@ impl BrainDump {
             }
             return;
         }
+        if self.handoff.gardens.wiki.is_some() {
+            self.choose_garden(filing::Item::FreshThought);
+            return;
+        }
         match self.write_thought(&self.input.text) {
             Ok(saved @ (crate::thought::Saved::New | crate::thought::Saved::Duplicate)) => {
                 self.handoff.thought_saved = Some((
@@ -982,6 +997,12 @@ impl BrainDump {
     /// One key press. Releases and F2 below the minimum size are ignored;
     /// navigation and copying never send or save.
     pub fn handle_key(&mut self, key: KeyEvent) {
+        if self.handoff.gardens.picker.is_some() {
+            if !self.below_minimum() || key.code == KeyCode::Esc {
+                self.garden_key(key);
+            }
+            return;
+        }
         self.person_input(|app| app.key_input(key));
     }
 
@@ -1373,7 +1394,7 @@ impl BrainDump {
     /// One mouse event in a terminal of size `area`. Ignored while asking whether to leave, or
     /// when the terminal has been resized since the last paint.
     pub fn handle_mouse(&mut self, event: MouseEvent, area: Rect) {
-        if matches!(self.screen.overlay, Overlay::Choice) {
+        if self.handoff.gardens.picker.is_some() || matches!(self.screen.overlay, Overlay::Choice) {
             return;
         }
         self.shaping.encoded_bytes = None;
@@ -1533,6 +1554,13 @@ impl BrainDump {
 /// Paints think, remembering where things went so the mouse lands where it was drawn.
 pub fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
     app.screen.reading_visible = false;
+    app.screen.area = frame.area();
+    if !app.below_minimum()
+        && let Some((picker, _)) = &app.handoff.gardens.picker
+    {
+        picker.draw(frame, frame.area(), palette);
+        return;
+    }
     layout::render(frame, app, palette);
     let start = layout::render_header(frame, app, palette);
     goal_view::render_declaration(frame, app, start, palette);
