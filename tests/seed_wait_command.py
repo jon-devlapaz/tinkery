@@ -20,7 +20,7 @@ if not os.environ.get('TINKERY_TEST_SEED_FIXTURE'):
 from worker_terminal import Fixture
 from worker_relay_authorization_terminal import authorization
 from worker_start_command import command as start
-from seed_command import QUESTION, Run
+from seed_command import QUESTION, SEED, Run
 
 
 def wait(fixture, seconds=30):
@@ -88,6 +88,23 @@ def worker_events():
         code, result = wait(fixture)
         assert (code, result['event']) == (0, 'verified'), result
 
+        def attestation(state):
+            state['run'].update(verification_status='awaiting-attestation')
+            state['run']['verification'] = {'passed': False, 'result': 'awaiting-attestation',
+                                            'pending_attestations': ['seed-1']}
+        fixture.change(attestation)
+        assert wait(fixture)[1]['event'] == 'decision'
+        fixture.change(lambda state: state['run'].update(verification_status='not-run'))
+        assert wait(fixture)[1]['event'] == 'worker-completed'
+        fixture.change(lambda state: state['step'].update(state='uncertain'))
+        code, result = wait(fixture)
+        assert (result['event'], result['worker']) == ('inspect', 'launch uncertain; inspect before starting another'), result
+
+        # A confirmed Tink without --sdlc-root cannot tell a started run from none, so it refuses.
+        result = subprocess.run([str(REPO / 'target/debug/tinkery'), 'seed', 'wait', str(fixture.session)],
+                                cwd=fixture.project, env=fixture.env, capture_output=True, text=True, timeout=30)
+        assert result.returncode == 1 and 'Pass --sdlc-root' in result.stderr and not result.stdout, result
+
         assert len(fixture.mutations()) == before, 'seed wait changed the run'
         assert files(fixture.session) == session, 'seed wait changed the session'
         assert not (fixture.root / 'unexpected-provider').exists()
@@ -96,7 +113,7 @@ def worker_events():
 
 def shape_events():
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-seed-wait-shape-') as directory:
-        run = Run(directory, [QUESTION])
+        run = Run(directory, [QUESTION, SEED])
         session = run.ok('new', 'goal.txt', 'TEST issue 1059', drafting=False).strip()
         env = subprocess.environment({**os.environ, 'TINKERY_TEST_DIR': str(run.cwd)})
         waiting = subprocess.Popen([str(REPO / 'target/debug/tinkery'), '--wait-seconds', '30', 'seed', 'wait',
@@ -109,7 +126,22 @@ def shape_events():
         assert (waiting.returncode, result['event']) == (0, 'decision'), result
         assert result['current_question'] == 'probe-real-sample', result
         assert run.calls() == [], 'seed wait or the look reached the stub model'
-    print('PASS seed wait returns when a Shape step elsewhere saves a question')
+
+        def now(*args):
+            result = run.seed('wait', session, drafting=False, options=['--wait-seconds', '30', *args])
+            return result.returncode, json.loads(result.stdout or '{}'), result.stderr.decode()
+        # A question already due needs the agent now.
+        code, result, _ = now()
+        assert (code, result['event'], result['waited_seconds']) == (0, 'decision', 0), result
+        for answer in ('TEST eval: no sample', 'TEST nobody asked; build it to learn', 'skip'):
+            run.ok('step', session, 'answer', answer)
+        draft = json.loads(run.ok('step', session, 'delegate'))['now']
+        code, result, _ = now()
+        assert (code, result['event']) == (0, 'draft'), result
+        run.ok('step', session, 'confirm', draft['sha256'], drafting=False)
+        code, _, stderr = now()
+        assert code == 1 and 'Pass --sdlc-root' in stderr, stderr
+    print('PASS seed wait returns for a Shape step elsewhere, a due question and a draft')
 
 
 def refusals():

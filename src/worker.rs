@@ -156,7 +156,7 @@ pub(crate) fn start_command(
 }
 
 /// One read of the run whose recorded Tink is `seed`'s current bytes, for `seed wait`; `None`
-/// before any run records it. Reads only. A run whose seed record is unreadable refuses, as
+/// before any run records it. If several runs record it, the last one SDLC lists is read. Reads only. A run whose seed record is unreadable refuses, as
 /// Approve refuses, because it could be this Tink's.
 pub(crate) fn observe(root: &Path, seed: &Path) -> Result<Option<Observed>, String> {
     canonical_root(root)?;

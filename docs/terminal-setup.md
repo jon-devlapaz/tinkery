@@ -214,8 +214,9 @@ the operator's relayed words in `--worker-authorization FILE`, as F2 does. An ag
 `--driver-session ID`, its own session ID, which each admission records for [the trace](design/tracing.md#second-slice). Launch, resume,
 verify, finish and stop still use the worker screen.
 
-`seed wait` replaces polling. It returns once the agent is needed: a confirmed Tink with no run,
-a session change before a run, or a worker that is neither running nor being verified. Its JSON
+`seed wait` replaces polling. It returns once the agent is needed: a Shape question or draft, a
+confirmed Tink with no run, or a worker that is neither running nor being verified. A confirmed
+Tink needs `--sdlc-root`. Its JSON
 `event` names what happened and `next` the next allowed action. It exits 0 for an event and 2 for
 a timeout. It does not follow GitHub CI.
 

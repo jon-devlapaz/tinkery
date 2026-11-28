@@ -2,11 +2,12 @@
 //! the next allowed action as one JSON object. Reads only: it starts, resumes, verifies,
 //! finishes and stops nothing, writes no file, and calls no model or GitHub.
 //!
-//! The agent is needed at once when its Tink is confirmed and not started, or when a started
-//! worker is neither running nor being verified. While a worker runs or verification runs, it
-//! waits for that to end. Before a run exists, it waits for the session to change, which is
-//! how a Shape step taken elsewhere finishes. It never claims an outcome the records do not
-//! show: a timeout says so and exits non-zero.
+//! The agent is needed at once when a Shape question or draft waits for it, when its Tink is
+//! confirmed and not started, or when a started worker is neither running nor being verified.
+//! Otherwise it waits: for a Shape step taken elsewhere, the worker or verification to end.
+//! A confirmed Tink needs `--sdlc-root`, since without it a started run cannot be told from
+//! none. It never claims an outcome the records do not show: a timeout says so and exits
+//! non-zero.
 
 use crate::{
     sdlc::Verification,
@@ -21,8 +22,8 @@ use std::{
 
 /// How long a wait blocks when `--wait-seconds` is not given.
 pub const DEFAULT_SECONDS: usize = 1800;
-// Each look runs SDLC's status reader twice, so a look costs about a second at most.
-const TICK: Duration = Duration::from_secs(2);
+// Each look after a start runs SDLC's status reader twice, about 720 runs in 30 minutes.
+const TICK: Duration = Duration::from_secs(5);
 
 /// What the wait ended on. `timeout` is the only result that is not an event.
 pub struct Outcome {
@@ -48,26 +49,27 @@ pub fn session(directory: &Path, root: Option<PathBuf>, seconds: usize) -> Resul
     };
     let started = Instant::now();
     let deadline = started + Duration::from_secs(seconds as u64);
-    let (first, _) = look()?;
     loop {
         let (status, run) = look()?;
         let event = match &run {
             Some(run) => worker_event(run),
+            None if status["handoff"]["verified"] == true && root.is_none() => {
+                return Err(
+                    "The Tink is confirmed. Pass --sdlc-root so seed wait can read its run.".into(),
+                );
+            }
             None if status["handoff"]["verified"] == true => Some((
                 "confirmed",
                 "The Tink is confirmed and no run records it. Run seed start DIR.".to_owned(),
             )),
-            None if status != first => Some(if status["current_question"].is_null() {
-                (
-                    "shape",
-                    "The session changed. Read seed show DIR.".to_owned(),
-                )
-            } else {
-                (
-                    "decision",
-                    "A Shape question is due. Read seed show DIR, then answer it.".to_owned(),
-                )
-            }),
+            None if !status["current_question"].is_null() => Some((
+                "decision",
+                "A Shape question is due. Read seed show DIR, then answer it.".to_owned(),
+            )),
+            None if !status["seed"].is_null() => Some((
+                "draft",
+                "A draft waits. Read seed show DIR, then confirm its SHA-256 or answer.".to_owned(),
+            )),
             None => None,
         };
         let now = Instant::now();
