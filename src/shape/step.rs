@@ -781,12 +781,6 @@ fn look(
         why,
         feedback: None,
     };
-    let rejected = |failure: Failure| failure.rejected(session, expected, folder, cancelled);
-    // A ledger rule the reply broke is retry feedback too; storage refusals never are (#432).
-    let reply_refused = |refusal: Refusal| match refusal {
-        Refusal::Rejected(_) | Refusal::Rule(_) => rejected(refused(answer_saved)(refusal)),
-        refusal => refused(answer_saved)(refusal),
-    };
     let ledger = answering::read(session).map_err(refused(answer_saved))?;
     if ledger.version() != expected {
         return Err(fail(Why::Stale));
@@ -800,12 +794,29 @@ fn look(
     if answering::promote(session, expected)
         .map_err(refused(answer_saved))?
         .is_some()
-        || answering::probe(session, expected, folder)
+        || answering::probe(session, expected)
             .map_err(refused(answer_saved))?
             .is_some()
     {
         return Ok(Done::Asked(Asked::default()));
     }
+    // After the probes, so no probe answer is shaped by it, and before any spend (#1054).
+    let recorded =
+        answering::related(session, expected, folder, cancelled).map_err(refused(answer_saved))?;
+    let (ledger, expected) = if recorded == expected {
+        (ledger, expected)
+    } else {
+        (
+            answering::read(session).map_err(refused(answer_saved))?,
+            recorded,
+        )
+    };
+    let rejected = |failure: Failure| failure.rejected(session, expected, folder, cancelled);
+    // A ledger rule the reply broke is retry feedback too; storage refusals never are (#432).
+    let reply_refused = |refusal: Refusal| match refusal {
+        Refusal::Rejected(_) | Refusal::Rule(_) => rejected(refused(answer_saved)(refusal)),
+        refusal => refused(answer_saved)(refusal),
+    };
     left(agent, answer_saved)?;
     let goal = ledger.goal().unwrap_or("").to_owned();
     let mut input = input(&ledger, reads.think.clone());

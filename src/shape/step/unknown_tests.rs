@@ -50,9 +50,7 @@ pub(super) fn resolved_read_only_step(question_first: bool) {
         .unwrap()
         .session;
     let version = answering::read(&session).unwrap().version();
-    let version = answering::probe(&session, version, std::path::Path::new("."))
-        .unwrap()
-        .unwrap();
+    let version = answering::probe(&session, version).unwrap().unwrap();
     let version = answering::answer(
         &session,
         version,
@@ -61,9 +59,7 @@ pub(super) fn resolved_read_only_step(question_first: bool) {
         Actor::OPERATOR,
     )
     .unwrap();
-    answering::probe(&session, version, std::path::Path::new("."))
-        .unwrap()
-        .unwrap();
+    answering::probe(&session, version).unwrap().unwrap();
     // The outside view predates the answer; the fixed pre-mortem cannot link it at question time.
     let saved = ledger::load(&session).unwrap();
     let mut state: Value =

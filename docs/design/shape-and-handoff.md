@@ -906,6 +906,12 @@ Drafting requires at least three probes before a seed, with at least one put to 
 before any finding is shown. Shape puts the real-sample probe and the pre-mortem to the operator
 itself, in that order.
 
+Once every probe was asked, and before the first model call, a goal that names `#N` or a GitHub
+issue URL gets one `related-prs` fact: the open and merged PRs that GitHub cross-references to each
+named issue, at most three issues, read with the operator's `gh` login. A failed or cancelled read
+is recorded as unknown. It blocks nothing, and a goal that names no issue reads nothing
+([#1054](https://github.com/jon-devlapaz/tinkery/issues/1054)).
+
 - With no current question and no `probe-real-sample` node, a step records `Probe: real sample`
   (`Paste one real example of what this will work on, or say where one lives. If there is none,
   type no sample and say why.`) as the current question, without a model call or budget. The

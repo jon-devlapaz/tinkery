@@ -69,9 +69,7 @@ fn every_shape_ledger_action_works_without_launching_the_helper() {
     let root = temp();
     let session = session(root.path());
     let version = read(&session).unwrap().version();
-    let version = probe(&session, version, std::path::Path::new("."))
-        .unwrap()
-        .unwrap();
+    let version = probe(&session, version).unwrap().unwrap();
     let version = answer(
         &session,
         version,
@@ -80,9 +78,7 @@ fn every_shape_ledger_action_works_without_launching_the_helper() {
         Actor::OPERATOR,
     )
     .unwrap();
-    let version = probe(&session, version, std::path::Path::new("."))
-        .unwrap()
-        .unwrap();
+    let version = probe(&session, version).unwrap().unwrap();
     let version = answer(
         &session,
         version,
@@ -149,9 +145,7 @@ fn every_shape_ledger_action_works_without_launching_the_helper() {
 fn unasked_probe_answers_cannot_be_smuggled_into_seed_prose() {
     let root = temp();
     let session = session(root.path());
-    let version = probe(&session, 1, std::path::Path::new("."))
-        .unwrap()
-        .unwrap();
+    let version = probe(&session, 1).unwrap().unwrap();
     let version = answer(
         &session,
         version,
@@ -160,9 +154,7 @@ fn unasked_probe_answers_cannot_be_smuggled_into_seed_prose() {
         Actor::OPERATOR,
     )
     .unwrap();
-    let version = probe(&session, version, std::path::Path::new("."))
-        .unwrap()
-        .unwrap();
+    let version = probe(&session, version).unwrap().unwrap();
     let version = answer(
         &session,
         version,

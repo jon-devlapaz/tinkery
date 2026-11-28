@@ -2,9 +2,10 @@
 //! a real sample of the input, then the pre-mortem. A "no sample" answer adds one more fixed
 //! question, who needs this, since then nobody has observed the need (#952). Each is asked once,
 //! never displaces a current question, and is answered only in the operator's words; refuses a
-//! stale version. With the first probe, when the goal names issues, Shape records the open and
-//! merged PRs that reference them as a finding (#1054): facts only, read with the operator's `gh`
-//! login, never a block. A goal that names no issue gets no search.
+//! stale version. Once every probe was asked, and before the first model call, Shape records the
+//! open and merged PRs that reference the issues the goal names as a finding (#1054): facts only,
+//! read with the operator's `gh` login, never a block, so no probe answer is shaped by them. A
+//! goal that names no issue gets no search.
 
 use super::{Refusal, nodes, publish, read};
 use crate::{github, seed_me::ledger};
@@ -38,9 +39,8 @@ pub const UNOBSERVED: (&str, &str) = (
 /// the real sample, the unobserved need after a "no sample" answer, then the pre-mortem. Each must
 /// be answered in the operator's words before any seed. The pre-mortem says so plainly when
 /// findings were already shown, since the answer is then not independent of them. Returns the new
-/// version, or `None` when all were asked or a question is current. `folder` is the repository
-/// whose `gh` login reads the issues the goal names.
-pub fn probe(session: &Path, expected: u64, folder: &Path) -> Result<Option<u64>, Refusal> {
+/// version, or `None` when all were asked or a question is current.
+pub fn probe(session: &Path, expected: u64) -> Result<Option<u64>, Refusal> {
     let mut ledger = read(session)?;
     if ledger.version != expected {
         return Err(Refusal::Stale);
@@ -57,15 +57,6 @@ pub fn probe(session: &Path, expected: u64, folder: &Path) -> Result<Option<u64>
             "gate": "A real example to check against, or your word that there is none",
             "label": "Probe: real sample", "question": question, "choices": null,
         });
-        let mut node = node;
-        if let Some(fact) = related(ledger.state["goal"].as_str().unwrap_or(""), folder) {
-            // The question shows the finding beside it; the finding never gates it.
-            node["supported_by"] = json!([RELATED]);
-            ledger.state["nodes"]
-                .as_array_mut()
-                .ok_or_else(|| Refusal::Refused("The session has no decisions list.".into()))?
-                .push(fact);
-        }
         (node, "Shape asks the operator for a real sample.")
     } else if !asked(UNOBSERVED.0)
         && nodes(&ledger.state).iter().any(|n| {
@@ -111,10 +102,45 @@ pub fn probe(session: &Path, expected: u64, folder: &Path) -> Result<Option<u64>
     publish(session, expected, reason, &ledger.state).map(Some)
 }
 
+/// Once every probe was asked, record the PRs that reference the issues the goal names, at most
+/// once, and return the version to draft against. Returns `expected` unchanged when the goal names
+/// no issue or the finding exists. A cancelled read is recorded as unknown. Refuses a stale version.
+pub fn related(
+    session: &Path,
+    expected: u64,
+    folder: &Path,
+    cancelled: &AtomicBool,
+) -> Result<u64, Refusal> {
+    let mut ledger = read(session)?;
+    if ledger.version != expected {
+        return Err(Refusal::Stale);
+    }
+    if nodes(&ledger.state).iter().any(|n| n["id"] == RELATED) {
+        return Ok(expected);
+    }
+    let Some(fact) = finding(
+        ledger.state["goal"].as_str().unwrap_or(""),
+        folder,
+        cancelled,
+    ) else {
+        return Ok(expected);
+    };
+    ledger.state["nodes"]
+        .as_array_mut()
+        .ok_or_else(|| Refusal::Refused("The session has no decisions list.".into()))?
+        .push(fact);
+    publish(
+        session,
+        expected,
+        "Shape records the PRs that reference the goal's issues.",
+        &ledger.state,
+    )
+}
+
 /// The finding for the issues `goal` names, as `#N` or a GitHub issue URL, at most three; `None`
 /// when it names none. A failed read is recorded as failed, never as "no PRs". PR titles are other
 /// people's text, so each is quoted as data.
-fn related(goal: &str, folder: &Path) -> Option<Value> {
+fn finding(goal: &str, folder: &Path, cancelled: &AtomicBool) -> Option<Value> {
     let issue = regex::Regex::new(
         r"(?:https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)/issues/|(?:^|[\s(])#)([1-9][0-9]{0,6})\b",
     )
@@ -140,7 +166,7 @@ fn related(goal: &str, folder: &Path) -> Option<Value> {
             } else {
                 format!("{repo}#{number}")
             };
-            match github::referencing(folder, repo, *number, &AtomicBool::new(false)) {
+            match github::referencing(folder, repo, *number, cancelled) {
                 Err(()) => {
                     format!("{issue}: gh could not read its pull requests, so they are unknown.")
                 }

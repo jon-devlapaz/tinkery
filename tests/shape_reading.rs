@@ -296,7 +296,7 @@ fn public_shape_status_preserves_seed_and_confirmation_states() {
         .unwrap()
         .as_u64()
         .unwrap();
-    let version = tinkery::shape::answering::probe(&session, current, std::path::Path::new("."))
+    let version = tinkery::shape::answering::probe(&session, current)
         .unwrap()
         .unwrap();
     let (view, status) = assert_read_only(&session);
