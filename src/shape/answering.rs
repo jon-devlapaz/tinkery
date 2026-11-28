@@ -25,7 +25,7 @@ mod citations;
 mod probes;
 mod seed_reply;
 
-pub use probes::{PROBE, SAMPLE, UNOBSERVED, probe};
+pub use probes::{PROBE, SAMPLE, UNOBSERVED, probe, related};
 
 use citations::unfound;
 
