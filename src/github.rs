@@ -1,6 +1,6 @@
 //! Tinkery's only GitHub reads, all through the `gh` CLI and the operator's login: one PR, one
-//! PR list, one file at a commit, the PRs that reference one issue, and a PR sent to the browser. Every read is bounded at 30
-//! seconds and cancellable. It accepts only canonical PR URLs, reads each reported check one
+//! PR list, one file at a commit, the PRs that reference one issue, and a PR sent to the
+//! browser. Every read is bounded at 30 seconds and cancellable. It accepts only canonical PR URLs, reads each reported check one
 //! way, never shows `gh` stderr, never writes to GitHub and never retries on its own.
 
 use crate::process::{self, Failure, Limits};
