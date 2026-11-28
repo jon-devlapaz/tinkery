@@ -112,7 +112,8 @@ pub fn probe(session: &Path, expected: u64, folder: &Path) -> Result<Option<u64>
 }
 
 /// The finding for the issues `goal` names, as `#N` or a GitHub issue URL, at most three; `None`
-/// when it names none. A failed read is recorded as failed, never as "no PRs".
+/// when it names none. A failed read is recorded as failed, never as "no PRs". PR titles are other
+/// people's text, so each is quoted as data.
 fn related(goal: &str, folder: &Path) -> Option<Value> {
     let issue = regex::Regex::new(
         r"(?:https://github\.com/([A-Za-z0-9-]+/[A-Za-z0-9_.-]+)/issues/|(?:^|[\s(])#)([1-9][0-9]{0,6})\b",
@@ -125,7 +126,8 @@ fn related(goal: &str, folder: &Path) -> Option<Value> {
             (repo.to_owned(), c[2].parse().expect("digits"))
         })
         .collect();
-    named.dedup();
+    let mut seen = std::collections::HashSet::new();
+    named.retain(|issue| seen.insert(issue.clone()));
     named.truncate(3);
     if named.is_empty() {
         return None;
