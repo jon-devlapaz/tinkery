@@ -24,9 +24,10 @@ use crate::seed_me::{
 
 const STALE: &str = "Another writer changed this session first; nothing more was saved.";
 
-const REVISE_DRAFT: &str = "Reopen Tinkery with --home, the same --operator and authorized drafting options, \
-    and --seed-session-root set to the session folder's parent. Choose 3 (Shape), open this goal, \
-    then press F1 and choose Revise the draft.";
+const REVISE_DRAFT: &str = "From the same project folder, reopen Tinkery with --home, the same --operator \
+    and authorized drafting options. Set --seed-session-root to the parent of DIR. Choose 3 (Shape) and open the matching goal. \
+    Press F1. Compare the Session: path with DIR (PgDn scrolls). If they match, choose Revise the draft. \
+    Otherwise press Esc twice and try another goal.";
 
 /// The one thing a `seed step` call does.
 #[derive(Debug, Clone, PartialEq, Eq)]

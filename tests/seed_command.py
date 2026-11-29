@@ -121,6 +121,9 @@ def journey(agent):
         run.refused('does not fit', 'step', session, 'look')
         route = shown.get('revise', '')
         assert all(label in route for label in ('--home', '--seed-session-root', 'Shape', 'F1', 'Revise the draft')), shown
+        assert 'same project folder' in route, route
+        assert 'Session:' in route and route.index('Session:') < route.index('Revise the draft'), route
+        assert 'DIR' in route and 'Esc twice' in route, route
         for drafting in [False, True]:
             run.refused(route, 'step', session, 'answer', 'Change the refusal text.', drafting=drafting)
         assert run.files() == before, 'A refused command wrote to the session'
