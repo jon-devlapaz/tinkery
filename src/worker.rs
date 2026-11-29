@@ -139,7 +139,7 @@ pub(crate) fn start_command(
                 "{} Run {} exists; read it with the worker screen (--sdlc-root {}).",
                 failure.message,
                 run.slug,
-                run.root.display()
+                run.lookup_root.display()
             ),
         })?;
     Ok(serde_json::json!({
@@ -202,7 +202,9 @@ pub(crate) struct Observed {
 /// Source-owned run identity pinned across later actions, not a new workflow store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Run {
-    /// The exact canonical checkout where the build lives.
+    /// Where Start or Watch first read this run. SDLC can report a separate build from here.
+    lookup_root: PathBuf,
+    /// Where SDLC currently reads this run, including intake before a build exists.
     root: PathBuf,
     /// SDLC run name, never interpreted as shell text.
     slug: String,
@@ -557,14 +559,14 @@ fn read_status(
     Ok(run)
 }
 
-fn identity(root: &Path, slug: &str, report: &sdlc::Run) -> Result<Run, String> {
+fn identity(lookup_root: &Path, slug: &str, report: &sdlc::Run) -> Result<Run, String> {
     let value = &report.data;
     let id = value["run_id"]
         .as_str()
         .filter(|id| sdlc::canonical_run_id(id))
         .ok_or("The run has no stable identity.")?;
     let root = match &report.checkout {
-        Ok(path) => path.clone().unwrap_or_else(|| root.to_path_buf()),
+        Ok(path) => path.clone().unwrap_or_else(|| lookup_root.to_path_buf()),
         Err(sdlc::CheckoutGap::NotText) => return Err("The build checkout is unreadable.".into()),
         Err(sdlc::CheckoutGap::Nul | sdlc::CheckoutGap::Relative) => {
             return Err(MOVED.into());
@@ -572,6 +574,7 @@ fn identity(root: &Path, slug: &str, report: &sdlc::Run) -> Result<Run, String> 
     };
     canonical_root(&root)?;
     Ok(Run {
+        lookup_root: lookup_root.to_path_buf(),
         root,
         slug: slug.into(),
         id: id.into(),
@@ -580,10 +583,27 @@ fn identity(root: &Path, slug: &str, report: &sdlc::Run) -> Result<Run, String> 
 
 fn current(run: &Run) -> Result<sdlc::Run, String> {
     let value = status(&run.root, &run.slug)?;
-    if identity(&run.root, &run.slug, &value)? != *run {
+    let local = identity(&run.root, &run.slug, &value)?;
+    if local.id != run.id || local.root != run.root {
         return Err("This run or its build checkout changed. No worker action was taken.".into());
     }
     Ok(value)
+}
+
+/// The same run in a separate checkout identified by SDLC from the original lookup.
+fn separate_build(run: &Run) -> Result<Run, String> {
+    let report = status(&run.lookup_root, &run.slug)?;
+    let build = identity(&run.lookup_root, &run.slug, &report)?;
+    if build.id != run.id || build.root == run.lookup_root {
+        return Err(
+            "SDLC did not report this run's separate build checkout. Open Watch from the original checkout and read the run again."
+                .into(),
+        );
+    }
+    if run.root != run.lookup_root && build.root != run.root {
+        return Err("The build checkout changed. Read the worker again before starting it.".into());
+    }
+    Ok(build)
 }
 
 fn require_seed(value: &sdlc::Run) -> Result<ready::ReadySeed, String> {
@@ -744,14 +764,7 @@ fn start(request: Start, again: &str) -> Result<Snapshot, Failure> {
             &["stage".into(), intake.slug.clone(), "3".into()],
             STAGE,
         )?;
-        let value = status(&intake.root, &intake.slug)?;
-        let build = identity(&intake.root, &intake.slug, &value)?;
-        if build.id != run.id || build.root == run.root {
-            return Err(
-                "Stage 3 did not report this run's separate build checkout; no worker was started."
-                    .into(),
-            );
-        }
+        let build = separate_build(&run)?;
         known = Some(build.clone());
         check_retry_source(&build, Some(&request.target))?;
         let seed = recheck_run_seed(require_seed(&current(&build)?), Some(&request.target))?;
@@ -824,8 +837,8 @@ fn prepare(run: &Run, step: &str, config: &Config) -> Result<Snapshot, String> {
     Ok(prepared)
 }
 
-/// A new step for a run whose current step can do nothing more. The build checkout is the one
-/// on the run's own branch; a start refused before stage 3 left only the intake checkout.
+/// Prepare a new step only after the displayed step is checked. The first worker needs a
+/// separate build checkout reported for this run, including when a refused start is recovered.
 fn next_step(
     gate: &Gate,
     run: &Run,
@@ -874,30 +887,28 @@ fn next_step(
     let seed = recheck_run_seed(observed.seed, target)?;
     gate.check(&seed, config, &observed.next_step)?;
     let mut run = run.clone();
-    let branch =
-        git(&run.root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
-    let seed = if observed.state == State::NotStarted && branch.trim() != run.slug {
-        if target.is_some_and(|t| t.retry.is_some()) {
-            return Err("This retry run has no build checkout. Inspect it in Watch; a retry is restarted from Taste.".into());
+    let seed = if observed.state == State::NotStarted {
+        if run.root == run.lookup_root {
+            if target.is_some_and(|t| t.retry.is_some()) {
+                return Err("This retry run has no build checkout. Inspect it in Watch; a retry is restarted from Taste.".into());
+            }
+            if seed.run_name.is_none() {
+                return Err("The selected Tink has no usable run name.".into());
+            }
+            committed_source(&run.root)?;
+            committer_identity(&run.root)?;
+            command(
+                &run.root,
+                &["stage".into(), run.slug.clone(), "3".into()],
+                STAGE,
+            )
+            .map_err(|why| {
+                format!(
+                    "{why} To recover an existing build, open Watch from the original checkout."
+                )
+            })?;
         }
-        if seed.run_name.is_none() {
-            return Err("The selected Tink has no usable run name.".into());
-        }
-        committed_source(&run.root)?;
-        committer_identity(&run.root)?;
-        command(
-            &run.root,
-            &["stage".into(), run.slug.clone(), "3".into()],
-            STAGE,
-        )?;
-        let build = identity(&run.root, &run.slug, &status(&run.root, &run.slug)?)?;
-        if build.id != run.id || build.root == run.root {
-            return Err(
-                "Stage 3 did not report this run's separate build checkout; no worker was started."
-                    .into(),
-            );
-        }
-        run = build;
+        run = separate_build(&run)?;
         recheck_run_seed(require_seed(&current(&run)?), target)?
     } else {
         seed
@@ -916,8 +927,8 @@ fn next_step(
 
 fn act(gate: &Gate, run: &Run, action: Action) -> Result<Snapshot, String> {
     if matches!(action, Action::Refresh) {
-        let value = status(&run.root, &run.slug)?;
-        let observed = identity(&run.root, &run.slug, &value)?;
+        let value = status(&run.lookup_root, &run.slug)?;
+        let observed = identity(&run.lookup_root, &run.slug, &value)?;
         if observed.id != run.id {
             return Err("This run changed. No worker action was taken.".into());
         }

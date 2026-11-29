@@ -694,6 +694,69 @@ def real_runtime_journey(fail_first=False):
             terminal.close()
 
 
+def recovery_checkout_journey():
+    """A refused start can recover only in the separate build checkout for the same run."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-worker-recovery-') as directory:
+        fixture = Fixture(Path(directory).resolve())
+        real_runtime(fixture, ADAPTER)
+        command_seed(fixture.session)
+        marker = fixture.project / 'marker'
+        marker.write_text('TEST baseline\n')
+        fixture.git('add', '.')
+        fixture.git('commit', '-qm', 'TEST source and stub worker')
+        fixture.git('switch', '-qc', 'test-worker')
+        adapter_log = fixture.root / 'adapter-calls.jsonl'
+        fixture.env['TEST_WORKER_ADAPTER_CALLS'] = str(adapter_log)
+        run = fixture.project / 'runs/test-worker'
+        terminal = Terminal(fixture, 100, 30, mono=True)
+        try:
+            open_review(terminal)
+            terminal.send(F2, 'Worker result unavailable')
+            run_id = json.loads((run / 'run.json').read_text())['run_id']
+            head = fixture.git('rev-parse', 'HEAD')
+            index = fixture.git('ls-files', '--stage')
+            changes = fixture.git('status', '--porcelain', '--untracked-files=all')
+            terminal.send(b'r', 'Worker: not started')
+            terminal.send(END, 'n new worker step')
+            terminal.send(b'n', 'Request in progress')
+            terminal.wait(lambda: 'Request in progress' not in terminal.flat())
+            assert not adapter_log.exists(), 'Recovery contacted the worker in the original checkout'
+            assert not (run / 'steps').exists() and not (run / 'worker-authorization.jsonl').exists()
+            assert marker.read_text() == 'TEST baseline\n'
+            assert fixture.git('rev-parse', 'HEAD') == head
+            assert fixture.git('ls-files', '--stage') == index
+            assert fixture.git('status', '--porcelain', '--untracked-files=all') == changes
+            assert fixture.git('worktree', 'list', '--porcelain').count('worktree ') == 1
+
+            fixture.git('branch', '-m', 'TEST-intake')
+            build = fixture.root / 'TEST-build'
+            subprocess.run(['python3', '_system/scripts/sdlc.py', 'stage', 'test-worker', '3',
+                            '--worktree', str(build)], cwd=fixture.project, env=fixture.env,
+                           check=True, capture_output=True)
+            (fixture.project / 'TEST-staged').write_text('TEST keep this staged change\n')
+            fixture.git('add', 'TEST-staged')
+            note = fixture.project / 'TEST-local-note'
+            note.write_text('TEST keep these unsaved words\n')
+            head = fixture.git('rev-parse', 'HEAD')
+            index = fixture.git('ls-files', '--stage')
+            terminal.send(b'r', 'Worker: not started')
+            terminal.send(END, 'n new worker step')
+            terminal.send(b'n', 'Worker: turn ended; completion still unrecorded')
+            receipt, = (build / 'runs/test-worker/worker-authorization.jsonl').read_text().splitlines()
+            receipt = json.loads(receipt)
+            assert receipt['run_id'] == run_id and receipt['checkout'] == str(build)
+            assert fixture.git('-C', str(build), 'show', 'HEAD:marker') == 'TEST built candidate'
+            assert marker.read_text() == 'TEST baseline\n'
+            assert fixture.git('rev-parse', 'HEAD') == head
+            assert fixture.git('ls-files', '--stage') == index
+            assert note.read_text() == 'TEST keep these unsaved words\n'
+            calls = [json.loads(line)['operation'] for line in adapter_log.read_text().splitlines()]
+            assert calls.count('launch') == 1
+            print("PASS worker recovery 100x30: refused the collision, launched once in the same run's build checkout")
+        finally:
+            terminal.close()
+
+
 def check_cli():
     """Malformed worker allowances are refused without creating work or contacting tools."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-worker-cli-') as directory:
@@ -1085,5 +1148,6 @@ if __name__ == '__main__':
                      'changed-pin', 'cap', 'quit-busy', 'measure-busy', 'launch-refused'):
         journey(80, 24, scenario, mono=True)
     real_runtime_journey(fail_first=True)
+    recovery_checkout_journey()
     crash_resume_journey()
     crash_resume_journey(exhausted=True)

@@ -153,7 +153,12 @@ impl Panel {
         gate: Gate,
         allowance: Option<Config>,
     ) -> Self {
-        let run = Run { root, slug, id };
+        let run = Run {
+            lookup_root: root.clone(),
+            root,
+            slug,
+            id,
+        };
         let job = Job::act(gate.clone(), run.clone(), Action::Refresh);
         Self {
             goal: String::new(),

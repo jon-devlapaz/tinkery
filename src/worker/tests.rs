@@ -735,6 +735,7 @@ fn run_ids_preserve_canonical_uuid_v4_contract() {
     ] {
         fixture.edit(|value| value["id"] = id.into());
         let run = Run {
+            lookup_root: fixture.root.clone(),
             root: fixture.root.clone(),
             slug: "test".into(),
             id: id.into(),
@@ -768,6 +769,7 @@ fn run_ids_preserve_canonical_uuid_v4_contract() {
         let failure = wait(Job::act(
             Gate::new(false, Ok(None)),
             Run {
+                lookup_root: fixture.root.clone(),
                 root: fixture.root.clone(),
                 slug: "test".into(),
                 id: id.into(),
