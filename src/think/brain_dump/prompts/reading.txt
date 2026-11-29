@@ -30,7 +30,10 @@ Outcome leads the reading: express the supplied change or desired state plainly,
 Never substitute a proposed mechanism for the outcome.
 Why explains the actual problem or reason, not an echo of the request.
 # Live Think eval 2026-10-17: list-shaped Done when was dropped in 11/45 readings (#202).
-Done_when is a string or an array of strings: distinct observable checks, never a restatement of the goal line; if the check is missing, leave it absent.
+Done_when is a string or an array of strings with observable checks distinct from the goal line.
+If the person's words or a later correction give a concrete case and its expected result for this goal, put both in done_when.
+If that rule also binds what must or must not happen, keep the constraint in must or must_not.
+Leave done_when absent when no check is supplied. A preference, scope boundary or proposed approach alone supplies no check.
 Optional when is short; don't repeat it if already in outcome.
 # Each constraint item is shown as one goal-block line in its own words, never re-split (#19).
 Must and must_not are arrays of single constraints: what must be true and what must not happen.
@@ -89,7 +92,7 @@ Reconcile the latest source even if the previous queue was empty.
 Replies to application-owned goal-refinement IDs refine the goal, never approve it: retain new checks and prohibitions alongside compatible prior intent.
 Preserve earlier explicit answers; no criterion or exception disappears when a later reply adds another.
 # Live trial 2, 2026-10-12: one answer was written into three parts (#31, e16eead).
-Put each answer in the one part it answers; when it restates or narrows an existing line, edit that line instead of adding another, and never append it to an unrelated part.
+When an answer restates or narrows an existing line, edit that line. Leave unrelated parts alone.
 Other added words remain separate if their scope is unresolved or excluded.
 No automatic confirmation.
 Empty parts are allowed, never invented.

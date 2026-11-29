@@ -73,7 +73,8 @@ filled, non-open parts are dropped. A missing unrelated field does not replace a
 valid question. Failed or unreadable review leaves shaping intact.
 
 Stop when the target and irreversible boundaries are settled. Ask no already-covered
-edge cases or implementation questions. Answers belong only to their part. Notes
+edge cases or implementation questions. An answer changes only the
+[goal parts](goal-block.md#built-contract) its words address. Notes
 hold open intent, not evidence or status disclaimers. Evidence authorship, test
 history and unreproduced failures stay in originals, not invented requirements.
 Explicit requirements and undecided success checks or permissions still belong in
