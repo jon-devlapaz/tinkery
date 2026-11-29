@@ -739,19 +739,7 @@ fn start(request: Start, again: &str) -> Result<Snapshot, Failure> {
         if source_head(&intake.root)? != source_commit {
             return Err("The selected source commit changed during intake. Inspect the run before starting a worker.".into());
         }
-        command(
-            &intake.root,
-            &["stage".into(), intake.slug.clone(), "3".into()],
-            STAGE,
-        )?;
-        let value = status(&intake.root, &intake.slug)?;
-        let build = identity(&intake.root, &intake.slug, &value)?;
-        if build.id != run.id || build.root == run.root {
-            return Err(
-                "Stage 3 did not report this run's separate build checkout; no worker was started."
-                    .into(),
-            );
-        }
+        let build = open_build(&intake.root, &run)?;
         known = Some(build.clone());
         check_retry_source(&build, Some(&request.target))?;
         let seed = recheck_run_seed(require_seed(&current(&build)?), Some(&request.target))?;
@@ -779,6 +767,24 @@ fn start(request: Start, again: &str) -> Result<Snapshot, Failure> {
             recovery: Recovery::Inspect,
         },
     })
+}
+
+/// Open stage 3 and require SDLC to move the same run to a different canonical checkout.
+fn open_build(intake: &Path, run: &Run) -> Result<Run, String> {
+    command(
+        intake,
+        &["stage".into(), run.slug.clone(), "3".into()],
+        STAGE,
+    )?;
+    let report = status(intake, &run.slug)?;
+    let build = identity(intake, &run.slug, &report)?;
+    if build.id != run.id || build.root == intake || build.root == run.root {
+        return Err(
+            "Stage 3 did not report this run's separate build checkout; no worker was started."
+                .into(),
+        );
+    }
+    Ok(build)
 }
 
 fn step_args(run: &Run, step: &str, action: &str) -> Vec<String> {
@@ -824,8 +830,16 @@ fn prepare(run: &Run, step: &str, config: &Config) -> Result<Snapshot, String> {
     Ok(prepared)
 }
 
-/// A new step for a run whose current step can do nothing more. The build checkout is the one
-/// on the run's own branch; a start refused before stage 3 left only the intake checkout.
+/// Read the current run in the separate checkout stage 3 recorded before admitting a worker.
+fn build_status(run: &Run) -> Result<sdlc::Run, String> {
+    let report = current(run)?;
+    if !report.has_build_at(&run.root)? {
+        return Err("SDLC has no record that stage 3 opened this checkout for this run. No worker action was taken.".into());
+    }
+    Ok(report)
+}
+
+/// A new worker step needs a verified build checkout and the unchanged step the operator read.
 fn next_step(
     gate: &Gate,
     run: &Run,
@@ -874,9 +888,8 @@ fn next_step(
     let seed = recheck_run_seed(observed.seed, target)?;
     gate.check(&seed, config, &observed.next_step)?;
     let mut run = run.clone();
-    let branch =
-        git(&run.root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).unwrap_or_default();
-    let seed = if observed.state == State::NotStarted && branch.trim() != run.slug {
+    let first_worker = observed.state == State::NotStarted;
+    if first_worker && !value.has_build_at(&run.root)? {
         if target.is_some_and(|t| t.retry.is_some()) {
             return Err("This retry run has no build checkout. Inspect it in Watch; a retry is restarted from Taste.".into());
         }
@@ -885,27 +898,20 @@ fn next_step(
         }
         committed_source(&run.root)?;
         committer_identity(&run.root)?;
-        command(
-            &run.root,
-            &["stage".into(), run.slug.clone(), "3".into()],
-            STAGE,
-        )?;
-        let build = identity(&run.root, &run.slug, &status(&run.root, &run.slug)?)?;
-        if build.id != run.id || build.root == run.root {
-            return Err(
-                "Stage 3 did not report this run's separate build checkout; no worker was started."
-                    .into(),
-            );
-        }
-        run = build;
-        recheck_run_seed(require_seed(&current(&run)?), target)?
-    } else {
-        seed
-    };
+        run = open_build(&run.root, &run)?;
+    }
+    let seed = recheck_run_seed(require_seed(&build_status(&run)?), target)?;
+    if first_worker {
+        check_retry_source(&run, target)?;
+    }
     gate.record(&run, &seed, config, "new step", &observed.next_step)?;
     let prepared = prepare(&run, &observed.next_step, config)?;
     let seed = recheck_run_seed(prepared.seed, target)?;
     gate.check(&seed, config, &observed.next_step)?;
+    build_status(&run)?;
+    if first_worker {
+        check_retry_source(&run, target)?;
+    }
     command(
         &run.root,
         &step_args(&run, &observed.next_step, "launch"),
@@ -1011,6 +1017,7 @@ fn admit(gate: &Gate, run: &Run, observed: Snapshot, pin: Pin, launch: bool) -> 
     }
     let target = pin.target.as_ref();
     if launch {
+        build_status(run)?;
         check_retry_source(run, target)?;
     }
     let seed = recheck_run_seed(observed.seed, target)?;

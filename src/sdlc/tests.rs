@@ -8,6 +8,29 @@ use serde_json::json;
 use std::fs;
 
 #[test]
+fn first_worker_requires_the_reported_run_and_exact_build_path() {
+    let id = "11111111-1111-4111-8111-111111111111";
+    let root = Path::new("/TEST/build");
+    let mut report = json!({"run_id": id});
+    assert!(Run::parse(&report).has_build_at(root).is_err());
+    report["build_checkout"] = Value::Null;
+    assert_eq!(Run::parse(&report).has_build_at(root), Ok(false));
+
+    for record in [
+        json!({}),
+        json!({"run_id": "22222222-2222-4222-8222-222222222222", "path": "/TEST/build"}),
+        json!({"run_id": id, "path": "build"}),
+        json!({"run_id": id, "path": "/TEST/build\0"}),
+        json!({"run_id": id, "path": "/TEST/other"}),
+    ] {
+        report["build_checkout"] = record;
+        assert!(Run::parse(&report).has_build_at(root).is_err());
+    }
+    report["build_checkout"] = json!({"run_id": id, "path": "/TEST/build"});
+    assert_eq!(Run::parse(&report).has_build_at(root), Ok(true));
+}
+
+#[test]
 fn awaiting_receipts_keep_pending_ids_out_of_untyped_metadata() {
     let source = json!({"verification_status":"awaiting-attestation", "verification":{
         "result":"awaiting-attestation", "passed":false, "pending_attestations":["seed-2", "seed-4"]

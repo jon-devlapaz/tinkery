@@ -296,9 +296,12 @@ other step, whatever its name, is active or unreadable, since it may still write
 SDLC's. `n` uses this launch's `--worker-model` and `--worker-responses` as a new cap,
 separate from earlier steps, and the screen states the step, model and cap before the key
 works. Without that allowance it names the relaunch instead. An agent needs relayed
-words bound to that exact cap. If the run's checkout is not on the run's own branch, `n`
-rechecks the confirmed Tink and committed source as F2 does, then opens the build checkout
-with stage 3 (not for retry runs). It records the new step's
+words bound to that exact cap. Both `n` and `l` check the run ID and path that SDLC recorded when
+stage 3 opened the build checkout. Recovery needs that record before preparing or launching
+a worker. Watch can read it from the original checkout, the build, or a sibling worktree.
+If no step or record exists, `n` checks the committed source and asks stage 3 to open a
+separate checkout. A retry without
+a recorded build must restart from Taste. Tinkery records the new step's
 authorization, prepares it with a fresh `worker-report-N.md`, confirms the prepared model
 and cap, then launches. It refuses when the step changed since the read. A finding for the
 new step goes in `runs/<slug>/brief.md` before `n`.
