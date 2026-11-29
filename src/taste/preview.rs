@@ -31,6 +31,8 @@ pub(super) struct Local {
     id: String,
     head: String,
     receipt: sdlc::Receipt,
+    step: Option<String>,
+    pr: Option<crate::github::PrUrl>,
     seed: Value,
     goal: crate::seed_me::runs::Goal,
 }
@@ -38,25 +40,64 @@ pub(super) struct Local {
 impl Local {
     /// Require a fresh machine-checked commit; pending judgments never imply acceptance.
     pub(super) fn read(root: &Path, parsed: &sdlc::Run, stop: &AtomicBool) -> Result<Self, String> {
+        let candidate = Self::candidate(parsed)?;
+        Self::from_run(root, parsed, candidate.as_ref(), stop)
+    }
+
+    /// Read only the newest Tinkery step; prior worker results cannot stand in for it.
+    pub(super) fn candidate(
+        parsed: &sdlc::Run,
+    ) -> Result<Option<sdlc::CandidateVerification>, String> {
+        match parsed.steps.as_deref().and_then(crate::worker::latest_step) {
+            Some((_, step)) => sdlc::CandidateVerification::read(step),
+            None if parsed.steps_present && parsed.steps.is_none() => {
+                Err("Unreadable worker steps.".into())
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// Ordinary Verify covers its checked working tree; worker verification covers an isolated commit.
+    pub(super) fn from_run(
+        root: &Path,
+        parsed: &sdlc::Run,
+        candidate: Option<&sdlc::CandidateVerification>,
+        stop: &AtomicBool,
+    ) -> Result<Self, String> {
         let run = &parsed.data;
-        if !parsed.local {
+        let pr = super::links::recorded(run).ok();
+        if !parsed.local && !(candidate.is_some() && pr.is_some() && run["closure"].is_null()) {
             return Err("This run is not an open local result; press r.".into());
         }
-        // A machine-checked pass, or a fresh result whose only open items are pending judgments.
-        if !parsed.receipt_current
-            || !(parsed.receipt_result.is(sdlc::ReceiptResult::Passed)
-                || parsed
-                    .verification
-                    .is(sdlc::Verification::AwaitingAttestation)
-                    && parsed.pending_attestations.is_ok())
-        {
-            return Err("Local preview needs a current passed verification. Commit and verify, then press r.".into());
-        }
-        let head = parsed
-            .receipt_head
-            .as_ref()
-            .ok_or("Local result commit is unknown; commit and verify, then press r.")?
-            .as_str();
+        let (head, receipt, step) = if let Some(candidate) = candidate {
+            let proof = candidate
+                .proof
+                .as_ref()
+                .ok_or_else(|| candidate.summary())?;
+            (
+                proof.commit.as_str(),
+                proof.receipt.clone(),
+                Some(proof.step.clone()),
+            )
+        } else {
+            if !parsed.receipt_current
+                || !(parsed.receipt_result.is(sdlc::ReceiptResult::Passed)
+                    || parsed
+                        .verification
+                        .is(sdlc::Verification::AwaitingAttestation)
+                        && parsed.pending_attestations.is_ok())
+            {
+                return Err("Local preview needs a current passed verification. Commit and verify, then press r.".into());
+            }
+            let head = parsed
+                .receipt_head
+                .as_ref()
+                .ok_or("Local result commit is unknown; commit and verify, then press r.")?;
+            (head.as_str(), parsed.receipt.clone(), None)
+        };
+        let slug = run["slug"]
+            .as_str()
+            .ok_or("Local run locator is unknown.")?;
         let source = match &parsed.checkout {
             Ok(path) => path.as_deref().unwrap_or(root),
             Err(sdlc::CheckoutGap::NotText | sdlc::CheckoutGap::Nul) => {
@@ -84,21 +125,44 @@ impl Local {
                 "Local result checkout is not its Git root; inspect the run and press r.".into(),
             );
         }
-        sdlc::source::check(&checkout, head, |args| git(&checkout, args, false, stop))
-            .map_err(|why| format!("{why} Commit and verify, then press r."))?;
+        if let Some(proof) = candidate.and_then(|c| c.proof.as_ref()) {
+            if proof.log
+                != format!(
+                    "runs/{slug}/steps/{}-candidates/{}/test-log.md",
+                    proof.step,
+                    proof.commit.as_str()
+                )
+            {
+                return Err("The verification log does not belong to this worker commit.".into());
+            }
+            if proof.checkout.canonicalize().ok().as_ref() != Some(&checkout) {
+                return Err("Worker verification names a different build checkout.".into());
+            }
+            let resolved = git(
+                &checkout,
+                &["rev-parse", "--verify", &format!("{head}^{{commit}}")],
+                false,
+                stop,
+            )?;
+            if resolved.trim() != head {
+                return Err("The checked worker commit is unavailable in this checkout.".into());
+            }
+        } else {
+            sdlc::source::check(&checkout, head, |args| git(&checkout, args, false, stop))
+                .map_err(|why| format!("{why} Commit and verify, then press r."))?;
+        }
         Ok(Self {
             root: root.to_path_buf(),
             checkout,
-            slug: run["slug"]
-                .as_str()
-                .ok_or("Local run locator is unknown.")?
-                .into(),
+            slug: slug.into(),
             id: run["run_id"]
                 .as_str()
                 .ok_or("Local run identity is unknown.")?
                 .into(),
             head: head.into(),
-            receipt: parsed.receipt.clone(),
+            receipt,
+            step,
+            pr,
             seed: run["seed_contract"].clone(),
             goal: crate::seed_me::runs::goal(parsed),
         })
@@ -112,6 +176,11 @@ impl Local {
     /// The run whose result the operator reviewed.
     pub(super) fn id(&self) -> &str {
         &self.id
+    }
+
+    /// The build step whose isolated commit was checked, if this is a worker result.
+    pub(super) fn step(&self) -> Option<&str> {
+        self.step.as_deref()
     }
 
     /// The exact checked commit, never a newer checkout HEAD or inferred branch.
@@ -158,7 +227,36 @@ impl Local {
                 "Local result changed since reading. Press r before using this result.".into(),
             );
         }
+        if let Some(url) = &self.pr {
+            let pr = crate::github::view(&self.root, url, stop)
+                .ok_or("Cannot recheck the worker commit against its PR.")?;
+            if !pr["url"].as_str().is_some_and(|actual| url.names(actual))
+                || pr["headRefOid"].as_str() != Some(self.head.as_str())
+            {
+                return Err("The PR head differs from the checked worker commit. Press r.".into());
+            }
+        }
         Ok(parsed)
+    }
+
+    /// Display check statements from this exact commit. Missing older definitions leave their IDs visible.
+    pub(super) fn seed_statements(
+        &self,
+        stop: &AtomicBool,
+    ) -> std::collections::HashMap<String, String> {
+        let mut statements = std::collections::HashMap::new();
+        let blob = format!("{}:runs/{}/seed-checks.json", self.head, self.slug);
+        if let Ok(text) = git(&self.checkout, &["show", &blob], false, stop)
+            && let Ok(records) = serde_json::from_str::<Value>(&text)
+            && let Some(items) = records["items"].as_array()
+        {
+            for item in items {
+                if let (Some(id), Some(words)) = (item["id"].as_str(), item["statement"].as_str()) {
+                    statements.insert(id.into(), crate::shown_line(words));
+                }
+            }
+        }
+        statements
     }
 }
 

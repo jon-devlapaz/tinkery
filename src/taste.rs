@@ -715,7 +715,7 @@ enum Ask {
 }
 
 fn handoff(row: &ResultRow, ask: Ask) -> Result<String, &'static str> {
-    if row.local().is_some() {
+    if row.local().is_some() && row.url.is_err() {
         return Err("This local result has no PR. Use v to try its declared preview.");
     }
     if !matches!(row.goal, Goal::Matched(_)) || row.id.is_empty() {

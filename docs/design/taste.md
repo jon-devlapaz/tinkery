@@ -177,7 +177,7 @@ redirect following, deployment, agents or model calls. The command must listen o
 answer. The URL restriction is not a network sandbox for arbitrary repo code.
 
 For a PR, `r` reads that file through `gh api` at the displayed head.
-For an open run with `pr: null`, it reads the local result only when API 1 reports
+For an open run with `pr: null` and ordinary verification, it reads the local result when API 1 reports
 current passed verification or `awaiting-attestation`, with an exact candidate commit.
 The shared typed reader keeps pending judgment IDs separate from a passed receipt.
 The latter state offers an `Unaccepted candidate`, names every pending ID and says
@@ -194,10 +194,15 @@ This extra comparison prevents a passed uncommitted tree from presenting an olde
 commit as the checked result. An evidence-only newer HEAD does not replace the
 receipt's commit. Local results require no GitHub call or provider request.
 
+After **Build and verify**, Taste reads the latest build step’s independent receipt.
+It checks the submitted commit, receipt, log and build checkout before it offers that Git revision.
+The preview uses the exact commit even if the worker later changes files.
+Those changes remain unchecked. The receipt names each judgment the operator still owes.
+
 Local declarations come from the commit's Git blob, never a working-tree file.
 Immediately before preparation and again before execution, `v` rereads the run and
 requires the same run ID, seed and goal, checkout, commit, eligible receipt and
-committed source. A change refuses execution and asks for `r`; it never starts an
+committed source for ordinary verification, or the same step proof for **Build and verify**. A change refuses execution and asks for `r`; it never starts an
 old reading. The local result offers no PR opening or PR handoff. Its details name
 the checkout and commit; passing checks remains separate from a human verdict.
 

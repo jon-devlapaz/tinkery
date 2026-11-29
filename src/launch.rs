@@ -52,7 +52,7 @@ const fn opt(flag: &'static str, help: &'static str, takes: Takes) -> Opt {
 }
 
 /// Every option, in `--help` order.
-const OPTIONS: [Opt; 21] = [
+const OPTIONS: &[Opt] = &[
     opt(
         "--home",
         "--home       Open the home menu (the tinkery launcher passes it)",
@@ -122,6 +122,11 @@ const OPTIONS: [Opt; 21] = [
         Takes::Value("--wait-seconds needs a number of seconds"),
     ),
     opt(
+        "--verify-worker-commit",
+        "--verify-worker-commit  With seed start, authorize SDLC to check the commit submitted by this worker",
+        Takes::Nothing,
+    ),
+    opt(
         "--worker-model",
         "--worker-model PIN  Exact Pi provider/model:thinking for an explicit worker start",
         Takes::Value("--worker-model needs provider/model:thinking"),
@@ -188,7 +193,7 @@ pub fn help() -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!(
-        "Tinkery: a calm terminal front door for agentic work.\n\nUsage: tinkery [--home] [--no-color] [--snapshot]\n       tinkery --shape-pi [--harness pi|claude-code] --model MODEL\n       tinkery seed status --json DIR\n       tinkery seed checks DIR\n       tinkery [options] seed new GOAL_FILE [ORIGIN]\n       tinkery seed show DIR\n       tinkery [options] seed step DIR look|delegate|answer WORDS|answer --relayed FILE|confirm DRAFT_SHA256\n       tinkery --operator human|agent --sdlc-root ROOT --worker-model PIN --worker-responses N [--worker-authorization FILE] [--driver-session ID] seed start DIR\n\nWithout a model, think is practice: replies are simulated and nothing leaves your machine.\nWith one, your words go to the model you chose and may cost money. Choose it with m on the menu\n(saved in ~/.config/tinkery/model.json for later launches) or with --shape-pi for one launch.\nNothing runs on its own. Only typing confirm or `seed new` saves a goal, and saving starts no work.\nInside, F2 runs the action the key bar names, F1 lists the rest by number, and Esc goes back.\n\n{options}\nTINKERY_NODE Node for local voice (otherwise found on PATH). Voice stays on your machine; installing it asks first."
+        "Tinkery: a calm terminal front door for agentic work.\n\nUsage: tinkery [--home] [--no-color] [--snapshot]\n       tinkery --shape-pi [--harness pi|claude-code] --model MODEL\n       tinkery seed status --json DIR\n       tinkery seed checks DIR\n       tinkery [options] seed new GOAL_FILE [ORIGIN]\n       tinkery seed show DIR\n       tinkery [options] seed step DIR look|delegate|answer WORDS|answer --relayed FILE|confirm DRAFT_SHA256\n       tinkery --operator human|agent --sdlc-root ROOT --worker-model PIN --worker-responses N [--worker-authorization FILE] [--driver-session ID] [--verify-worker-commit] seed start DIR\n\nWithout a model, think is practice: replies are simulated and nothing leaves your machine.\nWith one, your words go to the model you chose and may cost money. Choose it with m on the menu\n(saved in ~/.config/tinkery/model.json for later launches) or with --shape-pi for one launch.\nNothing runs on its own. Only typing confirm or `seed new` saves a goal, and saving starts no work.\nInside, F2 runs the action the key bar names, F1 lists the rest by number, and Esc goes back.\n\n{options}\nTINKERY_NODE Node for local voice (otherwise found on PATH). Voice stays on your machine; installing it asks first."
     )
 }
 
@@ -477,6 +482,10 @@ impl Launch {
             .seed
             .as_ref()
             .is_some_and(|args| args.first().map(String::as_str) == Some("start"));
+        let verify_worker_commit = options.switches.contains(&"--verify-worker-commit");
+        if verify_worker_commit && !starts {
+            return Err("--verify-worker-commit requires seed start. On the review screen choose Build and verify.".into());
+        }
         let home = options.home || starts;
         if starts && options.home {
             return Err("seed start runs without a screen; drop --home".into());
@@ -623,6 +632,7 @@ impl Launch {
                 let config = worker::Config {
                     model: model.unwrap_or_default(),
                     responses,
+                    verify_worker_commit,
                 };
                 config.validate()?;
                 Some(config)

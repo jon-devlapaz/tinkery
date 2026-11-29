@@ -272,7 +272,7 @@ const STALE: Duration = Duration::from_secs(10 * 60);
 
 /// What was built: the PR title, or its link while the title is unknown.
 fn built(row: &ResultRow) -> String {
-    if row.local().is_some() {
+    if row.local().is_some() && row.url.is_err() {
         return if row.pending_attestations.is_empty() {
             "Local checked result"
         } else {
@@ -322,6 +322,15 @@ pub(super) fn review(
         width,
         p.muted,
     );
+    if let Some(step) = row.local().and_then(|local| local.step()) {
+        block(
+            &mut lines,
+            Span::raw(""),
+            &format!("Checked {step} commit. Later checkout edits are unchecked."),
+            width,
+            p.muted,
+        );
+    }
     if !row.pending_attestations.is_empty() {
         block(
             &mut lines,

@@ -111,6 +111,27 @@ def worker_events():
     print('PASS seed wait returns on each worker, cap and verify event, and times out with exit 2')
 
 
+def stopped_worker_verification():
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-wait-submitted-') as directory:
+        fixture = Fixture(Path(directory).resolve())
+        fixture.change(lambda state: state.update(capabilities=['verify-worker-commit']))
+        assert start(fixture, None, operator='human', verify=True).returncode == 0
+        head = 'a' * 40
+        def checking(state):
+            state['step'].update(state='stopped', stopped_by='cap')
+            state['candidate'] = {'state': 'running', 'commit': head}
+        fixture.change(checking)
+        mutations = fixture.mutations()
+        assert wait(fixture, seconds=0)[1]['event'] == 'timeout'
+        fixture.change(lambda state: state.update(candidate={
+            'state': 'failed', 'commit': head, 'reason': 'TEST browser check failed'}))
+        _, result = wait(fixture, seconds=0)
+        assert result['event'] == 'check-failed' and result['worker'] == 'stopped by response cap', result
+        assert result['worker_commit']['commit'] == head and result['worker_commit']['state'] == 'failed', result
+        assert 'TEST browser check failed' in result['next'] and fixture.mutations() == mutations
+    print('PASS seed wait reads the submitted commit after a cap, preserving the stop and failed check')
+
+
 def shape_events():
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-seed-wait-shape-') as directory:
         run = Run(directory, [QUESTION, SEED])
@@ -157,6 +178,7 @@ def refusals():
 
 
 if __name__ == '__main__':
+    stopped_worker_verification()
     refusals()
     shape_events()
     worker_events()

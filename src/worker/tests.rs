@@ -71,6 +71,7 @@ impl Fixture {
             authorization: Gate::new(false, Ok(None)),
             authority_note: String::new(),
             config: Config {
+                verify_worker_commit: false,
                 model: "test/exact:low".into(),
                 responses: 3,
             },
@@ -190,14 +191,17 @@ fn no_allowance_or_invalid_pin_runs_no_commands() {
     for config in [
         Config::default(),
         Config {
+            verify_worker_commit: false,
             model: "test/exact:low".into(),
             responses: 0,
         },
         Config {
+            verify_worker_commit: false,
             model: "default".into(),
             responses: 3,
         },
         Config {
+            verify_worker_commit: false,
             model: "test/*:low".into(),
             responses: 3,
         },
@@ -1180,6 +1184,7 @@ fn drop_waits_for_admission_receipt_without_killing_or_retrying_it() {
 
 fn allowance(responses: usize) -> Config {
     Config {
+        verify_worker_commit: false,
         model: "test/exact:low".into(),
         responses,
     }
@@ -1892,6 +1897,7 @@ fn f2_waits_until_the_cap_guidance_it_discloses_is_shown() {
         },
         Err("TEST no records".into()),
         Some(Config {
+            verify_worker_commit: false,
             model: "test/model:off".into(),
             responses: 3,
         }),

@@ -22,7 +22,20 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
         checkout = base / 'TEST-intake' if forwarded else repo
         scripts = checkout / '_system/scripts'
         scripts.mkdir(parents=True)
-        (scripts / 'sdlc.py').write_text(FAKE)
+        slug = 'test-result' if case == 'worker-pending' else 'TEST-result'
+        adapter = FAKE
+        if case == 'worker-pending':
+            # Exercise the installed label writer for F2. Status is the only synthetic input.
+            adapter = ("import os, sys\nfrom pathlib import Path\n"
+                       "if sys.argv[1] in ('new', 'label'):\n"
+                       "    os.execv(sys.executable, [sys.executable, '-I', str(Path(__file__).with_name('label-runtime.py')), *sys.argv[1:]])\n") + FAKE
+            actual = repo / '_system/scripts'
+            actual.mkdir(parents=True, exist_ok=True)
+            (actual / 'sdlc.py').write_text(adapter)
+            shutil.copyfile(REPO / '_system/scripts/sdlc.py', actual / 'label-runtime.py')
+            (repo / '_shared').mkdir()
+            shutil.copyfile(REPO / '_shared/brief-template.md', repo / '_shared/brief-template.md')
+        (scripts / 'sdlc.py').write_text(adapter)
         helpers = base / 'bin'
         helpers.mkdir()
         (helpers / 'python3').symlink_to(sys.executable)
@@ -60,12 +73,18 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
         (repo / 'preview.py').write_text(SERVER)
         (repo / 'marker').write_text('exact checked result')
         (repo / 'AGENTS.md').write_text('TEST authored instructions\n')
+        if case == 'worker-pending':
+            subprocess.run([sys.executable, '_system/scripts/sdlc.py', 'new', slug], cwd=repo, env=env,
+                           check=True, capture_output=True)
+            (repo / 'runs' / slug / 'seed-checks.json').write_text(json.dumps({'schema': 1, 'items': [
+                {'id': 'seed-2', 'statement': 'Inspect the original shelf line.'},
+                {'id': 'seed-4', 'statement': 'Judge the original atlas.'}]}))
         git('add', '.')
         git('commit', '-qm', 'TEST checked source')
         head = git('rev-parse', 'HEAD')
         # Later evidence is not source. The receipt still names the checked commit.
-        evidence = repo / 'runs/TEST-result/extra.log'
-        evidence.parent.mkdir(parents=True)
+        evidence = repo / 'runs' / slug / 'extra.log'
+        evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text('TEST later run evidence')
         git('add', 'runs')
         git('commit', '-qm', 'TEST evidence-only commit')
@@ -74,11 +93,49 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
         state = fixture({'source': str(seed), 'path': 'runs/TEST-result/seed-contract.md',
                          'sha256': hashlib.sha256(seed.read_bytes()).hexdigest()})
         run = state['detail']['run']
+        if case == 'worker-pending':
+            meta = json.loads((repo / 'runs' / slug / 'run.json').read_text())
+            for item in [run, state['list']['runs'][0]]:
+                item.update(slug=slug, run_id=meta['run_id'])
+        recorded_pr = run['pr']
         run.update(pr=None, closure=None, gates=[{'stage': 3, 'status': 'approved'}])
         run['verification']['candidate']['head'] = head
         if forwarded:
             run['checkout'] = str(repo)
-        if case in ('missing', 'failed', 'stale'):
+        if case.startswith('worker-'):
+            # The working checkout now contains another commit and a later uncommitted edit.
+            # The worker receipt remains the only source of proof for the reviewed commit.
+            (repo / 'marker').write_text('TEST later commit')
+            git('add', 'marker')
+            git('commit', '-qm', 'TEST subsequent source')
+            (repo / 'marker').write_text('TEST unchecked working copy')
+            later = git('rev-parse', 'HEAD')
+            proof = {'state': 'awaiting-attestation', 'commit': head, 'checkout': str(repo),
+                     'log': f'runs/{slug}/steps/build-candidates/{head}/test-log.md',
+                     'receipt': {'result': 'awaiting-attestation', 'candidate': {'head': head},
+                                 'log': 'c' * 64, 'pending_attestations': ['seed-2', 'seed-4'],
+                                 'seed_checks': {'seed-1': 'proven', 'seed-2': 'pending', 'seed-4': 'pending'}}}
+            run['steps'] = [{'name': 'build', 'state': 'stopped', 'stopped_by': 'cap',
+                             'verify_worker_commit': True, 'candidate_verification': proof}]
+            # An unrelated live receipt must never be substituted for this worker's proof.
+            run['verification']['candidate']['head'] = later
+            if case.startswith('worker-pr-'):
+                run['pr'] = recorded_pr
+                state['pr']['headRefOid'] = later if case == 'worker-pr-different' else head
+                (helpers / 'gh').write_text(f'#!{sys.executable}\n' + FAKE)
+            elif case == 'worker-latest-failed':
+                run['steps'].append({'name': 'build-2', 'state': 'completed',
+                                     'verify_worker_commit': True, 'candidate_verification': {'state': 'failed', 'commit': later,
+                                                                'reason': 'TEST failing command'}})
+            elif case == 'worker-unreadable':
+                run['steps'].append({'name': 'build-2', 'state': 'unreadable'})
+            elif case == 'worker-missing-proof':
+                run['steps'].append({'name': 'build-2', 'state': 'completed', 'verify_worker_commit': True})
+            elif case == 'worker-ungranted':
+                del run['steps'][0]['verify_worker_commit']
+            elif case == 'worker-wrong-receipt':
+                proof['receipt']['candidate']['head'] = later
+        elif case in ('missing', 'failed', 'stale'):
             run['verification_status'] = 'not-run' if case == 'missing' else case
             if case == 'missing':
                 run['verification'] = None
@@ -124,7 +181,8 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
         statefile = base / 'state.json'
         statefile.write_text(json.dumps(state))
         original = tree(repo)
-        terminal = TerminalProcess([str(REPO / 'target/debug/tinkery'), '--operator', 'agent', '--home',
+        operator = 'human' if case == 'worker-pending' else 'agent'
+        terminal = TerminalProcess([str(REPO / 'target/debug/tinkery'), '--operator', operator, '--home',
                                     '--sdlc-root', str(checkout), '--seed-session-root', str(base / 'TEST-sessions')],
                                    cwd=base, env=env, width=width, height=height)
         screen, process = terminal.screen, terminal.process
@@ -163,7 +221,12 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
                 'stale': 'current passed verification', 'dirty': 'source differs',
                 'agents-edit': 'source differs', 'agents-edit-with-rules': 'source differs',
                 'untracked': 'source has uncommitted files', 'malformed-pr': 'invalid PR URL',
-                'missing-head': 'commit is unknown',
+                'missing-head': 'commit is unknown', 'worker-latest-failed': 'Worker verification failed.',
+                'worker-wrong-receipt': 'receipt differs from its result or commit',
+                'worker-missing-proof': 'verification is missing from this step',
+                'worker-ungranted': 'no worker verification authorization',
+                'worker-unreadable': 'newest worker step is unreadable',
+                'worker-pr-different': 'PR head does not match the checked worker commit',
             }
             if case in refusals:
                 assert refusals[case] in screen.text(), 'refusal-' + case + ': ' + screen.text()
@@ -173,13 +236,49 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
                 send(b'v', refusals[case])
                 assert not started.exists() and not opened.exists()
                 return
-            label = 'Unaccepted candidate' if case.startswith('awaiting') else 'Local checked result'
+            if case == 'worker-pr-matching':
+                assert 'TEST clinic allocation comparison' in screen.text() and 'o open PR' in screen.text(), screen.text()
+                assert 'seed-2, seed-4' in screen.text(), screen.text()
+                os.write(terminal.master, b'v')
+                wait(started.exists)
+                record = json.loads(started.read_text())
+                assert record['marker'] == 'exact checked result'
+                send(b'\x1b', 'Preview stopped.')
+                stopped(record)
+                state['pr']['headRefOid'] = later
+                statefile.write_text(json.dumps(state))
+                started.unlink()
+                send(b'v', 'PR head differs from the checked worker commit')
+                assert not started.exists()
+                return
+            pending = case.startswith(('awaiting', 'worker-'))
+            label = 'Unaccepted candidate' if pending else 'Local checked result'
             assert label in screen.text(), 'candidate-label: ' + screen.text()
             assert 'v runs' in screen.text(), 'preview-offer: ' + screen.text()
-            if case.startswith('awaiting'):
+            if case.startswith('worker-'):
+                assert 'Later checkout edits are unchecked' in screen.text(), screen.text()
+            if pending:
                 shown = ' '.join(screen.text().split())
                 assert 'Pending judgments: seed-2, seed-4.' in shown, 'pending-ids: ' + shown
                 assert 'Only a person can record them in tink-sdlc.' in shown, 'human-only: ' + shown
+            if case == 'worker-pending':
+                assert 'Inspect the original shelf line.' in screen.text(), screen.text()
+                send(b'w', 'Signed as TEST.')
+                send(b'1', '1 pass')
+                send(b'Checked the shelf.', 'Checked the shelf.')
+                send(b'\x1bOQ', 'Saved your label.')
+                labels = repo / 'runs' / slug / 'labels.jsonl'
+                [verdict] = [json.loads(line) for line in labels.read_text().splitlines()]
+                assert verdict['source'] == f'taste@{head}' and verdict['kind'] == 'accepted', verdict
+                assert verdict['words'] == 'Checked the shelf.' and head != later
+                run['labels'] = {'count': 1, 'kinds': {'accepted': 1, 'rejected': 0}}
+                statefile.write_text(json.dumps(state))
+                send(b'r', 'Reading results from the named checkout')
+                wait(lambda: label in screen.text() or 'TEST café' in screen.text())
+                if label not in screen.text():
+                    send(b'\r', label)
+                assert len(labels.read_text().splitlines()) == 1
+                original = tree(repo)  # the explicit verdict is the only expected save
             assert 'o open PR' not in screen.text()
             send(b'o', 'This local result has no PR')
             send(b'a', 'This local result has no PR')
@@ -210,6 +309,13 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
                 wait(lambda: 'Preview stopped:' in screen.text() or started.exists())
                 assert not started.exists() and not opened.exists(), 'stale reading executed a command'
                 assert any(s in screen.text() for s in ['changed since reading', 'source differs', 'current passed verification']), screen.text()
+                return
+            if case == 'worker-step-changed':
+                run['steps'].append({'name': 'build-2', 'state': 'active',
+                                     'verify_worker_commit': True, 'candidate_verification': {'state': 'waiting'}})
+                statefile.write_text(json.dumps(state))
+                send(b'v', 'Waiting for a worker commit.')
+                assert not started.exists() and not opened.exists(), 'preview from a superseded step'
                 return
             listener = None
             if case == 'occupied-port':
@@ -262,6 +368,8 @@ if __name__ == '__main__':
     for case in ['missing', 'failed', 'pending-human', 'stale', 'dirty', 'untracked', 'malformed-pr', 'missing-head',
                  'generated-rules', 'agents-edit', 'agents-edit-with-rules',
                  'changed-run', 'changed-candidate', 'changed-declaration', 'changed-source',
-                 'stale-before-v', 'occupied-port']:
+                 'stale-before-v', 'occupied-port', 'worker-pending', 'worker-latest-failed',
+                 'worker-wrong-receipt', 'worker-step-changed', 'worker-missing-proof', 'worker-ungranted', 'worker-unreadable',
+                 'worker-pr-matching', 'worker-pr-different']:
         journey(case=case)
-    print('PASS 21 local-preview journeys; no provider or GitHub calls')
+    print('PASS 30 local-preview journeys; no provider or GitHub calls')

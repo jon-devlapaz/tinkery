@@ -39,6 +39,8 @@ pub(crate) struct Config {
     pub(crate) model: String,
     /// Maximum recorded responses across launch and resume; zero grants no allowance.
     pub(crate) responses: usize,
+    /// Explicit permission for SDLC to verify this step's submitted commit outside Pi.
+    pub(crate) verify_worker_commit: bool,
 }
 
 impl Config {
@@ -105,6 +107,8 @@ impl Start {
     }
 }
 
+const VERIFY_DISCLOSURE: &str = "Build and verify runs the approved machine checks in a clean copy of the worker’s submitted commit. Checks can finish after Pi stops. You judge the result in Taste.";
+
 /// `seed start`: what F2 does for `review`, through the same authorization and checks, once and
 /// in the foreground. The disclosure F2 shows goes to stderr first. Prints nothing else; returns
 /// the started worker as JSON, or the refusal with its safe follow-up.
@@ -132,6 +136,9 @@ pub(crate) fn start_command(
         authorization,
     };
     eprintln!("{}", request.disclosure(&advice));
+    if request.config.verify_worker_commit {
+        eprintln!("{VERIFY_DISCLOSURE}");
+    }
     let snapshot =
         start(request, "run seed start again").map_err(|failure| match failure.recovery {
             Recovery::Retry | Recovery::Inspect => failure.message,
@@ -150,6 +157,7 @@ pub(crate) fn start_command(
         "state": snapshot.state.words(),
         "model": snapshot.model,
         "response_cap": snapshot.responses,
+        "verify_worker_commit": snapshot.verify_worker_commit,
         "verification": snapshot.verification.as_str(),
         "next": snapshot.next,
     }))
@@ -182,6 +190,7 @@ pub(crate) fn observe(root: &Path, seed: &Path) -> Result<Option<Observed>, Stri
         run: observed.run.slug,
         state: observed.state,
         verification: observed.verification,
+        candidate: observed.candidate,
         next: observed.next,
     }))
 }
@@ -195,6 +204,8 @@ pub(crate) struct Observed {
     pub(crate) state: State,
     /// SDLC's verification word, which `snapshot_from` has already refused when unknown.
     pub(crate) verification: sdlc::Word<sdlc::Verification>,
+    /// The submitted commit and independent proof, separate from the checkout verification.
+    pub(crate) candidate: Option<sdlc::CandidateVerification>,
     /// SDLC's next action in its own words.
     pub(crate) next: String,
 }
@@ -346,7 +357,8 @@ fn step_number(name: &str) -> Option<u32> {
 }
 
 /// The newest Tinkery step SDLC reports, the one every worker action addresses.
-fn latest_step(steps: &[sdlc::Step]) -> Option<(u32, &sdlc::Step)> {
+/// The newest build step takes precedence over every earlier worker's submission.
+pub(crate) fn latest_step(steps: &[sdlc::Step]) -> Option<(u32, &sdlc::Step)> {
     steps
         .iter()
         .filter_map(|step| Some((step_number(step.data["name"].as_str()?)?, step)))
@@ -375,6 +387,10 @@ struct Snapshot {
     model: String,
     /// Effective cumulative response cap, zero when there is no step.
     responses: usize,
+    /// The prepared step's independent verification grant, rechecked before launch or resume.
+    verify_worker_commit: bool,
+    /// The source-owned outcome of checking this worker's submitted commit.
+    candidate: Option<sdlc::CandidateVerification>,
     /// The reviewed step's immutable fingerprint, absent before preparation.
     fingerprint: Option<String>,
     /// The verified Tink at this observation; an unreadable original still allows Stop.
@@ -664,6 +680,11 @@ fn start(request: Start, again: &str) -> Result<Snapshot, Failure> {
         canonical_root(&request.root)?;
         let (intake, seed) = ready::execution(&request.target, &request.root)?;
         request.authorization.check(&seed, &request.config, STEP)?;
+        if request.config.verify_worker_commit
+            && !sdlc::verifies_worker_commit(&intake.root, &AtomicBool::new(false))?
+        {
+            return Err("This SDLC runtime does not support Build and verify. Update tink-sdlc before starting.".into());
+        }
         if let Some(base) = &request.target.retry {
             base.check_checkout(&request.root)?;
             canonical_root(&intake.root)?;
@@ -812,14 +833,18 @@ fn prepare(run: &Run, step: &str, config: &Config) -> Result<Snapshot, String> {
         "--max-responses".into(),
         config.responses.to_string(),
     ]);
+    if config.verify_worker_commit {
+        args.push("--verify-worker-commit".into());
+    }
     command(&run.root, &args, sdlc::DEADLINE)?;
     let prepared = snapshot(run)?;
     if prepared.step != step
         || prepared.state != State::Prepared
         || prepared.model != config.model
         || prepared.responses != config.responses
+        || prepared.verify_worker_commit != config.verify_worker_commit
     {
-        return Err("The prepared worker differs from the displayed model or allowance. No worker was launched.".into());
+        return Err("The prepared worker differs from the displayed model, allowance or verification grant. No worker was launched.".into());
     }
     Ok(prepared)
 }
@@ -1020,6 +1045,7 @@ fn admit(gate: &Gate, run: &Run, observed: Snapshot, pin: Pin, launch: bool) -> 
         &Config {
             model: observed.model,
             responses: observed.responses,
+            verify_worker_commit: observed.verify_worker_commit,
         },
         if launch { "launch" } else { "resume" },
         step,
@@ -1047,7 +1073,9 @@ fn snapshot_from(run: &Run, value: &sdlc::Run) -> Result<Snapshot, String> {
         .unwrap_or(STEP)
         .to_owned();
     let next_step = step_name(latest.map_or(1, |(n, _)| n + 1));
-    let (state, model, responses, fingerprint) = if let Some((_, step)) = latest {
+    let (state, model, responses, verify_worker_commit, fingerprint) = if let Some((_, step)) =
+        latest
+    {
         let output = command(&run.root, &step_args(run, &name, "show"), sdlc::DEADLINE)?;
         let contract = sdlc::StepContract::read(
             serde_json::from_str(&output).map_err(|error| error.to_string())?,
@@ -1064,7 +1092,24 @@ fn snapshot_from(run: &Run, value: &sdlc::Run) -> Result<Snapshot, String> {
             .max_responses
             .and_then(|n| usize::try_from(n).ok())
             .ok_or("The worker has no response cap; this interface cannot resume it.")?;
+        let verify_worker_commit = match record.get("verify_worker_commit") {
+            None => false,
+            Some(value) => value
+                .as_bool()
+                .ok_or("The worker verification grant is malformed.")?,
+        };
+        if step
+            .data
+            .get("verify_worker_commit")
+            .map_or(Some(false), serde_json::Value::as_bool)
+            != Some(verify_worker_commit)
+        {
+            return Err(
+                "The worker verification grant differs between its step and run status.".into(),
+            );
+        }
         Config {
+            verify_worker_commit,
             model: model.clone(),
             responses,
         }
@@ -1100,16 +1145,16 @@ fn snapshot_from(run: &Run, value: &sdlc::Run) -> Result<Snapshot, String> {
             "schema": record["schema"], "run_id": record["run_id"], "checkout": record["checkout"],
             "model": record["model"], "max_responses": record["max_responses"], "session": record["session"],
             "report": record["report"], "launcher": record["launcher"], "launcher_sha256": record["launcher_sha256"],
-            "prepared_ns": record["prepared_ns"],
+            "prepared_ns": record["prepared_ns"], "verify_worker_commit": verify_worker_commit,
         });
         let pin = format!("{:x}", Sha256::digest(fixed.to_string().as_bytes()));
         let state = match State::read(&contract.state, &contract.stopped_by, step)? {
             State::Unreadable => return Err(UNSUPPORTED.into()),
             state => state,
         };
-        (state, model, responses, Some(pin))
+        (state, model, responses, verify_worker_commit, Some(pin))
     } else {
-        (State::NotStarted, String::new(), 0, None)
+        (State::NotStarted, String::new(), 0, false, None)
     };
     Ok(Snapshot {
         run: run.clone(),
@@ -1118,6 +1163,11 @@ fn snapshot_from(run: &Run, value: &sdlc::Run) -> Result<Snapshot, String> {
         model,
         responses,
         fingerprint,
+        verify_worker_commit,
+        candidate: latest
+            .map(|(_, step)| sdlc::CandidateVerification::read(step))
+            .transpose()?
+            .flatten(),
         seed: require_seed(value),
         state,
         pending_attestations: value.pending_attestations.clone()?,
