@@ -9,6 +9,7 @@ from terminal_process import wait_deadline, wait_output
 import atexit
 import base64
 import contextlib
+import copy
 import fcntl
 from functools import cache
 import hashlib
@@ -694,6 +695,42 @@ def real_runtime_journey(fail_first=False):
             terminal.close()
 
 
+def check_sibling_watch(fixture):
+    """Watch can read the failed run from a sibling. A read-only spy refuses every write."""
+    sibling = copy.copy(fixture)
+    sibling.project = fixture.root / 'TEST-sibling'
+    fixture.git('worktree', 'add', '--quiet', '--detach', str(sibling.project), 'HEAD')
+    calls = fixture.root / 'TEST-sibling-commands'
+    tools = fixture.root / 'TEST-read-only'
+    tools.mkdir()
+    python = tools / 'python3'
+    python.write_text(f'''#!{sys.executable}
+import json, os, sys
+from pathlib import Path
+if len(sys.argv) > 2 and Path(sys.argv[1]).name == 'sdlc.py' and sys.argv[2] in ('status', 'capabilities'):
+    os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])
+with Path({str(calls)!r}).open('a') as out:
+    print(json.dumps([str(Path.cwd()), sys.argv[1:]]), file=out)
+raise SystemExit('TEST read-only SDLC; no worker action executed')
+''')
+    python.chmod(0o755)
+    sibling.env = {**fixture.env, 'PATH': f'{tools}:{fixture.env["PATH"]}'}
+    watch = Terminal(sibling, 100, 30, mono=True, operator='human', authorization=None)
+    try:
+        watch.wait(lambda: '5  watch' in watch.screen.text())
+        watch.send(b'5', 'test-worker')
+        watch.send(b'b', 'Worker: not started')
+        watch.send(END, 'esc back')
+        watch.wait(lambda: 'Reading recent Pi launch logs' not in watch.flat())
+        watch.send(b'n?', 'Worker actions')
+        watch.wait(lambda: 'Request in progress' not in watch.flat())
+        attempted = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
+        assert not any(cwd == str(fixture.project) and 'step' in args for cwd, args in attempted), \
+            'Sibling Watch requested a worker step in the original checkout'
+    finally:
+        watch.close()
+
+
 def recovery_checkout_journey():
     """A refused start can recover only in the separate build checkout for the same run."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-worker-recovery-') as directory:
@@ -727,6 +764,9 @@ def recovery_checkout_journey():
             assert fixture.git('ls-files', '--stage') == index
             assert fixture.git('status', '--porcelain', '--untracked-files=all') == changes
             assert fixture.git('worktree', 'list', '--porcelain').count('worktree ') == 1
+
+            check_sibling_watch(fixture)
+            assert not adapter_log.exists() and not (run / 'steps').exists()
 
             fixture.git('branch', '-m', 'TEST-intake')
             build = fixture.root / 'TEST-build'
