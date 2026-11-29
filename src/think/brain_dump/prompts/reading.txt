@@ -33,6 +33,9 @@ Why explains the actual problem or reason, not an echo of the request.
 Done_when is a string or an array of strings with observable checks distinct from the goal line.
 If the person's words or a later correction give a concrete case and its expected result for this goal, put both in done_when.
 If that rule also binds what must or must not happen, keep the constraint in must or must_not.
+When the person gives a general goal and a narrower rule, the goal alone can be the outcome.
+Wherever you state an effect of the rule, keep its condition attached, including in the outcome.
+Keep each, every and all with the people or things they describe. Preserve any wider scope the person explicitly gives the outcome.
 Leave done_when absent when no check is supplied. A preference, scope boundary or proposed approach alone supplies no check.
 Optional when is short; don't repeat it if already in outcome.
 # Each constraint item is shown as one goal-block line in its own words, never re-split (#19).
