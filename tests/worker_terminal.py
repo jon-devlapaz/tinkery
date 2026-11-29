@@ -702,7 +702,7 @@ def check_sibling_watch(fixture):
     sibling.project = fixture.root / 'TEST-sibling'
     fixture.git('worktree', 'add', '--quiet', '--detach', str(sibling.project), 'HEAD')
     attempted = fixture.root / 'TEST-sibling-worker-attempt'
-    tools = fixture.root / 'TEST-read-only'
+    tools = fixture.root / 'TEST-worker-guard'
     tools.mkdir()
     python = tools / 'python3'
     python.write_text(f'''#!{sys.executable}
@@ -714,7 +714,7 @@ if (read or args == ['stage', 'test-worker', '3']) and Path(sys.argv[1]).name ==
     os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])
 if args[:1] == ['step'] and args[3:4] in (['prepare'], ['launch']) and Path.cwd() == Path({str(fixture.project)!r}):
     Path({str(attempted)!r}).touch()
-raise SystemExit('TEST read-only SDLC; no worker action executed')
+raise SystemExit('TEST blocked SDLC operation')
 ''')
     python.chmod(0o755)
     sibling.env = {**fixture.env, 'PATH': f'{tools}:{fixture.env["PATH"]}'}
@@ -728,7 +728,7 @@ raise SystemExit('TEST read-only SDLC; no worker action executed')
         watch.wait(lambda: 'Request in progress' not in watch.flat())
         watch.send(END, 'Request refused or uncertain:')
         assert not attempted.exists(), 'Sibling Watch requested a worker step in the original checkout'
-        assert 'TEST read-only SDLC' not in watch.flat(), watch.flat()
+        assert 'TEST blocked SDLC operation' not in watch.flat(), watch.flat()
     finally:
         watch.close()
 
