@@ -702,6 +702,58 @@ fn refused_admission_keeps_known_run_and_never_retries() {
 }
 
 #[test]
+fn prepared_worker_needs_its_build_checkout_for_launch_and_replacement() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request.clone();
+    request.authorization = relay(&fixture, Some("build"), 3);
+    fixture.edit(|value| value["refusal"] = "gate".into());
+    let Recovery::Run(run) = wait(Job::start(request)).unwrap_err().recovery else {
+        panic!("refused launch keeps its prepared step");
+    };
+    let admissions = run
+        .root
+        .join("runs")
+        .join(&run.slug)
+        .join("worker-authorization.jsonl");
+    let before = fs::read(&admissions).unwrap();
+    fixture.edit(|value| value["withhold_build_checkout"] = true.into());
+    let reviewed = wait(Job::act(
+        Gate::new(false, Ok(None)),
+        run.clone(),
+        Action::Refresh,
+    ))
+    .unwrap();
+    assert_eq!(reviewed.state, State::Prepared);
+
+    let launch = wait(Job::act(
+        relay(&fixture, Some("build"), 3),
+        run.clone(),
+        Action::Launch(reviewed.pin()),
+    ));
+    let replace = wait(Job::act(
+        relay(&fixture, Some("build-2"), 3),
+        run,
+        Action::Next {
+            pin: reviewed.pin(),
+            config: allowance(3),
+        },
+    ));
+    assert_eq!(
+        (
+            steps_named(&fixture, "prepare"),
+            steps_named(&fixture, "launch")
+        ),
+        (vec![STEP.to_string()], vec![STEP.to_string()]),
+        "only the original prepare and refused launch can reach SDLC"
+    );
+    assert_eq!(fs::read(admissions).unwrap(), before);
+    for result in [launch, replace] {
+        let refusal = result.unwrap_err();
+        assert!(refusal.message.contains("checkout"), "{}", refusal.message);
+    }
+}
+
+#[test]
 fn explicit_launch_recovers_prepared_step_but_never_uncertain_or_changed_contract() {
     for refusal in ["gate", "uncertain"] {
         let fixture = Fixture::new();
@@ -1819,7 +1871,7 @@ def view():
       'verification':{'passed':data.get('passed',data['verification']=='current')},'next_action':'TEST next action',
       'actions':{'verify':{'allowed':True,'reason':'','timeout_seconds':5}}}
  if data.get('built') and root==pathlib.Path(data['source']): run['checkout']=data['build']
- run['build_checkout']={'run_id':data['id'],'path':data['build']} if data.get('built') else None
+ run['build_checkout']={'run_id':data['id'],'path':data['build']} if data.get('built') and not data.get('withhold_build_checkout') else None
  records=({'build':data['step']} if data.get('step') else {})|data.get('more',{})
  for name,record in sorted(records.items()):
   step={'name':name,'state':record['state']}

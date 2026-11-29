@@ -265,7 +265,7 @@ pub(crate) struct Run {
     /// absolute text without NUL, never resolved or trusted to exist.
     pub(crate) checkout: Result<Option<PathBuf>, CheckoutGap>,
     /// Where stage 3 opened a separate checkout for this run. Absent support or malformed
-    /// evidence refuses first-worker recovery without affecting other reads.
+    /// evidence refuses new worker admission during recovery without affecting other reads.
     build_checkout: Result<Option<PathBuf>, &'static str>,
     /// A recognized closure outcome; open runs and unfamiliar outcomes have none.
     pub(crate) closure: Option<Closure>,
@@ -633,7 +633,7 @@ impl Run {
                 .and_then(Commit::parse),
             build_checkout: match value.get("build_checkout") {
                 None => Err(
-                    "This runtime does not report stage 3 checkout evidence. Update tink-sdlc before recovering the first worker.",
+                    "This runtime does not report stage 3 checkout evidence. Update tink-sdlc before launching a worker from recovery.",
                 ),
                 Some(Value::Null) => Ok(None),
                 Some(record) => match (record["run_id"].as_str(), record["path"].as_str()) {

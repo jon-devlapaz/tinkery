@@ -830,8 +830,16 @@ fn prepare(run: &Run, step: &str, config: &Config) -> Result<Snapshot, String> {
     Ok(prepared)
 }
 
-/// A first worker needs the checkout stage 3 opened for this run. Later steps use the
-/// existing worker contract and require the displayed step to be unchanged.
+/// Read the current run in the separate checkout stage 3 recorded before admitting a worker.
+fn build_status(run: &Run) -> Result<sdlc::Run, String> {
+    let report = current(run)?;
+    if !report.has_build_at(&run.root)? {
+        return Err("SDLC has no record that stage 3 opened this checkout for this run. No worker action was taken.".into());
+    }
+    Ok(report)
+}
+
+/// A new worker step needs a verified build checkout and the unchanged step the operator read.
 fn next_step(
     gate: &Gate,
     run: &Run,
@@ -881,38 +889,27 @@ fn next_step(
     gate.check(&seed, config, &observed.next_step)?;
     let mut run = run.clone();
     let first_worker = observed.state == State::NotStarted;
-    let seed = if first_worker {
-        if !value.has_build_at(&run.root)? {
-            if target.is_some_and(|t| t.retry.is_some()) {
-                return Err("This retry run has no build checkout. Inspect it in Watch; a retry is restarted from Taste.".into());
-            }
-            if seed.run_name.is_none() {
-                return Err("The selected Tink has no usable run name.".into());
-            }
-            committed_source(&run.root)?;
-            committer_identity(&run.root)?;
-            run = open_build(&run.root, &run)?;
+    if first_worker && !value.has_build_at(&run.root)? {
+        if target.is_some_and(|t| t.retry.is_some()) {
+            return Err("This retry run has no build checkout. Inspect it in Watch; a retry is restarted from Taste.".into());
         }
-        let report = current(&run)?;
-        if !report.has_build_at(&run.root)? {
-            return Err("SDLC has no record that stage 3 opened this checkout for this run. No worker was prepared.".into());
+        if seed.run_name.is_none() {
+            return Err("The selected Tink has no usable run name.".into());
         }
+        committed_source(&run.root)?;
+        committer_identity(&run.root)?;
+        run = open_build(&run.root, &run)?;
+    }
+    let seed = recheck_run_seed(require_seed(&build_status(&run)?), target)?;
+    if first_worker {
         check_retry_source(&run, target)?;
-        recheck_run_seed(require_seed(&report), target)?
-    } else {
-        seed
-    };
+    }
     gate.record(&run, &seed, config, "new step", &observed.next_step)?;
     let prepared = prepare(&run, &observed.next_step, config)?;
     let seed = recheck_run_seed(prepared.seed, target)?;
     gate.check(&seed, config, &observed.next_step)?;
+    build_status(&run)?;
     if first_worker {
-        if !current(&run)?.has_build_at(&run.root)? {
-            return Err(
-                "SDLC no longer reports the reviewed build checkout. No worker was launched."
-                    .into(),
-            );
-        }
         check_retry_source(&run, target)?;
     }
     command(
@@ -1020,6 +1017,7 @@ fn admit(gate: &Gate, run: &Run, observed: Snapshot, pin: Pin, launch: bool) -> 
     }
     let target = pin.target.as_ref();
     if launch {
+        build_status(run)?;
         check_retry_source(run, target)?;
     }
     let seed = recheck_run_seed(observed.seed, target)?;
