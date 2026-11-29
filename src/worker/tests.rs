@@ -509,7 +509,40 @@ fn retry_worker_refuses_project_edits_after_checkout_and_at_prepared_launch() {
         };
         assert_eq!(attempted("prepare"), edit_at == "prepare");
         assert!(!attempted("launch"));
-        if edit_at == "prepare" {
+        if edit_at == "checkout" {
+            let Recovery::Run(run) = failure.recovery else {
+                panic!("{failure:?}");
+            };
+            let gate = Gate::new(false, Ok(None));
+            let read = wait(Job::act(gate.clone(), run.clone(), Action::Refresh)).unwrap();
+            let recover = || {
+                Job::act(
+                    gate.clone(),
+                    run.clone(),
+                    Action::Next {
+                        pin: read.pin(),
+                        config: fixture.request.config.clone(),
+                    },
+                )
+            };
+            assert!(
+                wait(recover())
+                    .unwrap_err()
+                    .message
+                    .contains("Local source")
+            );
+            assert!(!attempted("prepare"));
+            git_test(&run.root, &["restore", "context.txt"]);
+            fixture.edit(|s| s["edit_at"] = "prepare".into());
+            assert!(
+                wait(recover())
+                    .unwrap_err()
+                    .message
+                    .contains("Local source")
+            );
+            assert!(attempted("prepare"));
+            assert!(!attempted("launch"));
+        } else {
             let Recovery::Run(run) = failure.recovery else {
                 panic!("{failure:?}");
             };

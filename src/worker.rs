@@ -909,6 +909,7 @@ fn next_step(
             })?;
         }
         run = separate_build(&run)?;
+        check_retry_source(&run, target)?;
         recheck_run_seed(require_seed(&current(&run)?), target)?
     } else {
         seed
@@ -917,6 +918,9 @@ fn next_step(
     let prepared = prepare(&run, &observed.next_step, config)?;
     let seed = recheck_run_seed(prepared.seed, target)?;
     gate.check(&seed, config, &observed.next_step)?;
+    if observed.state == State::NotStarted {
+        check_retry_source(&run, target)?;
+    }
     command(
         &run.root,
         &step_args(&run, &observed.next_step, "launch"),
