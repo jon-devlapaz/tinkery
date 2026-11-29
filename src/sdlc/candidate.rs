@@ -70,22 +70,25 @@ impl CandidateVerification {
                 return Err("This step has no worker verification authorization.".into());
             }
         };
-        let (event, headline) = match record["state"].as_str() {
-            Some("waiting") => (None, "Waiting for a worker commit."),
-            Some("submitted") => (None, "Worker commit submitted for verification."),
-            Some("running") => (None, "Checking the worker commit."),
-            Some("passed") => (Some("passed"), "Machine checks passed."),
-            Some("awaiting-attestation") => (
+        let state = record["state"]
+            .as_str()
+            .ok_or("Unknown worker verification state.")?;
+        let (event, headline) = match state {
+            "waiting" => (None, "Waiting for a worker commit."),
+            "submitted" => (None, "Worker commit submitted for verification."),
+            "running" => (None, "Checking the worker commit."),
+            "passed" => (Some("passed"), "Machine checks passed."),
+            "awaiting-attestation" => (
                 Some("awaiting-attestation"),
                 "Machine checks passed. Human judgment is pending.",
             ),
-            Some("failed") => (Some("failed"), "Worker verification failed."),
-            Some("interrupted") => (Some("interrupted"), "Worker verification was interrupted."),
-            Some("no-candidate") => (
+            "failed" => (Some("failed"), "Worker verification failed."),
+            "interrupted" => (Some("interrupted"), "Worker verification was interrupted."),
+            "no-candidate" => (
                 Some("no-candidate"),
                 "The worker submitted no commit for verification.",
             ),
-            Some("cancelled") => (Some("cancelled"), "Worker verification was cancelled."),
+            "cancelled" => (Some("cancelled"), "Worker verification was cancelled."),
             _ => return Err("Unknown worker verification state.".into()),
         };
         let commit = record
@@ -157,7 +160,7 @@ impl CandidateVerification {
         };
         Ok(Some(Self {
             summary,
-            state: record["state"].as_str().unwrap().to_owned(),
+            state: state.to_owned(),
             commit,
             event,
             proof,
