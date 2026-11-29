@@ -2,7 +2,7 @@
 //! commands. It knows no Tinkery session or seed rules; it never stores or discovers anything.
 
 mod candidate;
-pub(crate) use candidate::CandidateVerification;
+pub(crate) use candidate::{CandidateCheck, CandidateVerification};
 mod files;
 mod run;
 pub(crate) mod source;

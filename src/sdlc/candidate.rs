@@ -35,14 +35,34 @@ pub(crate) struct CandidateProof {
     pub(crate) pending: Vec<String>,
 }
 
+/// What the worker receipt establishes about one condition at the checked commit.
+pub(crate) enum CandidateCheck {
+    /// An executable check passed.
+    Proven,
+    /// The approved input includes the required attestation.
+    Attested,
+    /// This condition still has no proof.
+    Pending,
+    /// The source does not supply a recognized outcome.
+    Unknown,
+}
+
 impl CandidateProof {
     /// Per-condition outcomes from the checked commit, including unactivated checks.
-    pub(crate) fn checks(&self) -> impl Iterator<Item = (&str, &Value)> {
+    pub(crate) fn checks(&self) -> impl Iterator<Item = (&str, CandidateCheck)> {
         ["seed_checks", "checklist_items"]
             .into_iter()
             .filter_map(|field| self.receipt.0[field].as_object())
             .flatten()
-            .map(|(id, status)| (id.as_str(), status))
+            .map(|(id, status)| {
+                let check = match status.as_str() {
+                    Some("proven") => CandidateCheck::Proven,
+                    Some("attested") => CandidateCheck::Attested,
+                    Some("pending") => CandidateCheck::Pending,
+                    _ => CandidateCheck::Unknown,
+                };
+                (id.as_str(), check)
+            })
     }
 }
 
@@ -175,6 +195,11 @@ impl CandidateVerification {
     /// Machine-readable state and commit for an agent waiting on the same verification.
     pub(crate) fn to_json(&self) -> Value {
         serde_json::json!({"state": self.state, "commit": self.commit.as_ref().map(Commit::as_str), "summary": self.summary})
+    }
+
+    /// Whether machine verification failed on this candidate.
+    pub(crate) fn failed(&self) -> bool {
+        self.event == Some("failed")
     }
 
     /// The source's final state, or none while the check can still make progress.

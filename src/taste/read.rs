@@ -704,12 +704,18 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
                     evidence: pointer.clone(),
                 });
                 for (id, result) in proof.checks() {
-                    let (state, owner) = match result.as_str() {
-                        Some("proven") => (Check::Pass, Owner::Automated),
-                        Some("attested") => (Check::Pass, Owner::Manual),
-                        Some("pending") if proof.pending.iter().any(|owed| owed == id) => continue,
-                        Some("pending") => (Check::NotActivated, Owner::Proposed),
-                        _ => (Check::EvidenceUnavailable, Owner::Manual),
+                    let (state, owner) = match result {
+                        sdlc::CandidateCheck::Proven => (Check::Pass, Owner::Automated),
+                        sdlc::CandidateCheck::Attested => (Check::Pass, Owner::Manual),
+                        sdlc::CandidateCheck::Pending
+                            if proof.pending.iter().any(|owed| owed == id) =>
+                        {
+                            continue;
+                        }
+                        sdlc::CandidateCheck::Pending => (Check::NotActivated, Owner::Proposed),
+                        sdlc::CandidateCheck::Unknown => {
+                            (Check::EvidenceUnavailable, Owner::Manual)
+                        }
                     };
                     row.items.push(Item {
                         label: label(id),
@@ -731,7 +737,7 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
                     });
                 }
             } else {
-                row.verification_failed = candidate.event() == Some("failed");
+                row.verification_failed = candidate.failed();
                 row.gaps.push(
                     row.local
                         .as_ref()
