@@ -272,7 +272,7 @@ const STALE: Duration = Duration::from_secs(10 * 60);
 
 /// What was built: the PR title, or its link while the title is unknown.
 fn built(row: &ResultRow) -> String {
-    if row.local().is_some() {
+    if row.local().is_some() && row.url.is_err() {
         return if row.pending_attestations.is_empty() {
             "Local checked result"
         } else {
@@ -322,6 +322,15 @@ pub(super) fn review(
         width,
         p.muted,
     );
+    if let Some(step) = row.local().and_then(|local| local.step()) {
+        block(
+            &mut lines,
+            Span::raw(""),
+            &format!("Checked {step} commit. Later checkout edits are unchecked."),
+            width,
+            p.muted,
+        );
+    }
     if !row.pending_attestations.is_empty() {
         block(
             &mut lines,
@@ -345,31 +354,33 @@ pub(super) fn review(
             guess,
         );
     }
-    let mut pending = row
-        .items
-        .iter()
-        .filter(|item| item.state == Check::AwaitingHuman && !item.label.trim().is_empty());
-    if let Some(first) = pending.next() {
-        heading(&mut lines, "What to judge", p.jade);
-        block(&mut lines, Span::raw("  "), &first.label, width, p.ink);
-        let others = pending.count();
-        if others > 0 {
-            lines.push(Line::styled(
-                format!("  {} pending human checks · e shows all", others + 1),
-                p.muted,
-            ));
-        }
-    } else {
-        heading(&mut lines, "Is this good?", p.jade);
-    }
-    lines.push(Line::styled(
-        if agent {
-            super::HUMAN_VERDICT
+    if !row.worker_blocked() {
+        let mut pending = row
+            .items
+            .iter()
+            .filter(|item| item.state == Check::AwaitingHuman && !item.label.trim().is_empty());
+        if let Some(first) = pending.next() {
+            heading(&mut lines, "What to judge", p.jade);
+            block(&mut lines, Span::raw("  "), &first.label, width, p.ink);
+            let others = pending.count();
+            if others > 0 {
+                lines.push(Line::styled(
+                    format!("  {} pending human checks · e shows all", others + 1),
+                    p.muted,
+                ));
+            }
         } else {
-            "  w  answer pass or fail, in your own words"
-        },
-        if agent { p.muted } else { p.jade },
-    ));
+            heading(&mut lines, "Is this good?", p.jade);
+        }
+        lines.push(Line::styled(
+            if agent {
+                super::HUMAN_VERDICT
+            } else {
+                "  w  answer pass or fail, in your own words"
+            },
+            if agent { p.muted } else { p.jade },
+        ));
+    }
     heading(&mut lines, "Your goal", p.ink);
     block(
         &mut lines,
@@ -587,7 +598,7 @@ mod tests {
             id: "TEST-run-id".into(), slug: "TEST-run".into(),
             goal: Goal::Matched(format!("{}\nWhy: TEST reason.\nDone when: TEST result.", "TEST café 👩‍💻 goal ".repeat(12))),
             url: Ok("https://github.com/TEST/example/pull/1".into()), title: None, head: Some("a".repeat(40)),
-            merged: true, local: Ok(None), pending_attestations: Vec::new(), preview: Err("No preview declared".into()), receipts_missing: false, seed: "TEST-seed".into(), gates: vec![Gate::Attestation { label: human.into(), recheck: false }], gaps: vec![], verification_failed: false, labelled: None, rejection: None,
+            merged: true, local: Ok(None), worker_result: false, pending_attestations: Vec::new(), preview: Err("No preview declared".into()), receipts_missing: false, seed: "TEST-seed".into(), gates: vec![Gate::Attestation { label: human.into(), recheck: false }], gaps: vec![], verification_failed: false, labelled: None, rejection: None,
             items: vec![
                 Item { label: "Every original check word stays intact while this long sentence wraps with a hanging indent and no abbreviation.".into(),
                     state: Check::Fail, owner: Owner::Automated, evidence: "/TEST/log; argv: [TEST]".into() },

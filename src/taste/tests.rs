@@ -16,6 +16,7 @@ fn row() -> ResultRow {
         local: Ok(None),
         preview: Err("No preview declared".into()),
         receipts_missing: false,
+        worker_result: false,
         pending_attestations: Vec::new(),
         seed: "TEST-digest".into(),
         items: vec![Item {

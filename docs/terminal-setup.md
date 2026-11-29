@@ -204,7 +204,7 @@ A read-only command writes nothing. A command that acts makes one explicit chang
 | `tinkery [options] seed new GOAL_FILE [ORIGIN]` | Acts: saves the file's words as a confirmed goal and prints the session folder. | None |
 | `tinkery [options] seed step DIR confirm DRAFT_SHA256` | Acts: confirms only the draft with that SHA-256. | None |
 | `tinkery [options] seed step DIR look\|delegate\|answer WORDS\|answer --relayed FILE` | Acts: takes one Shape step. | Needs `--shape-pi`, `--model` and an approved `--shape-budget` |
-| `tinkery --operator human\|agent --sdlc-root ROOT --worker-model PIN --worker-responses N [--worker-authorization FILE] [--driver-session ID] seed start DIR` | Acts: does what F2 does for the Tink in DIR, then prints the worker as JSON. | Starts a worker that sends the Tink to its model within the response cap |
+| `tinkery --operator human\|agent --sdlc-root ROOT --worker-model PIN --worker-responses N [--worker-authorization FILE] [--driver-session ID] [--verify-worker-commit] seed start DIR` | Acts: does what F2 does for the Tink in DIR, then prints the worker as JSON. | Starts a worker that sends the Tink to its model within the response cap |
 
 [Shape without a screen](design/shape-and-handoff.md#without-a-screen) states what each Shape
 `seed` command promises and refuses. [Start a worker](design/approve.md#start-a-worker) states
@@ -214,11 +214,17 @@ the operator's relayed words in `--worker-authorization FILE`, as F2 does. An ag
 `--driver-session ID`, its own session ID, which each admission records for [the trace](design/tracing.md#second-slice). Launch, resume,
 verify, finish and stop still use the worker screen.
 
+For independent checks on the submitted commit, add `--verify-worker-commit` or choose
+**Build and verify** on the worker review screen. An agent needs the operator’s separate
+`verification_words`. See [worker authorization](design/approve.md).
+
 `seed wait` replaces polling. It returns once the agent is needed: a Shape question or draft, a
 confirmed Tink with no run, or a worker that is neither running nor being verified. A confirmed
 Tink needs `--sdlc-root`. Its JSON
 `event` names what happened and `next` the next allowed action. It exits 0 for an event and 2 for
-a timeout. It does not follow GitHub CI.
+a timeout. With **Build and verify**, `worker_commit` reports the submitted SHA and its check
+state. The separate `verification` field reports ordinary checkout verification. The worker
+state preserves a response-cap stop even when the checks pass.
 
 This example makes no model calls. From the repository root, it builds once, then runs every
 command with a temporary TEST HOME and TEST roots, away from operator data and saved setup:

@@ -38,6 +38,9 @@ pub(crate) struct Exact {
     /// the operator's file unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     step: Option<String>,
+    /// Separate verbatim permission to run the approved checks on the submitted commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    verification_words: Option<String>,
     model: String,
     responses: usize,
 }
@@ -73,7 +76,7 @@ impl Relay {
                 return Err("Relayed authorization exceeds 16 KiB.".to_string());
             }
             let relay: Self = serde_json::from_slice(&bytes).map_err(|_| {
-                "Relayed authorization must hold exactly words, seed_sha256, model and responses, \
+                "Relayed authorization needs words, seed_sha256, model and responses, with optional step and verification_words, \
                  or a standing grant: words, granted, class, model and responses."
                     .to_string()
             })?;
@@ -165,6 +168,11 @@ impl Gate {
             .target
             .as_ref()
             .ok_or("Agent worker admission requires a readable confirmed Tink Contract.")?;
+        if config.verify_worker_commit
+            && !matches!(relay, Relay::Exact(exact) if exact.verification_words.as_deref().is_some_and(|words| !words.trim().is_empty()))
+        {
+            return Err("Build and verify needs verification_words in the exact worker authorization for this step.".into());
+        }
         let (digest, model, responses) = match relay {
             Relay::Exact(exact) => (Some(&exact.seed_sha256), &exact.model, exact.responses),
             Relay::Standing(grant) => (None, &grant.model, grant.responses),
@@ -220,12 +228,19 @@ impl Gate {
                 .and_then(|relay| relay.as_ref().map(Some).ok_or_else(|| REQUIRED.into())),
         };
         match input {
-            Ok(Some(Relay::Exact(exact))) => format!(
-                "\nAuthority: operator, relayed\nOperator declaration: agent\n{PROVENANCE}\n\
+            Ok(Some(Relay::Exact(exact))) => {
+                format!(
+                    "\nAuthority: operator, relayed\nOperator declaration: agent\n{PROVENANCE}\n\
                  Relayed words (verbatim):\n{}\n\
                  Confirm the goal, confirm the Tink and approve the worker start separately.\n",
-                exact.words
-            ),
+                    exact.words
+                ) + &exact
+                    .verification_words
+                    .as_ref()
+                    .map_or_else(String::new, |words| {
+                        format!("Verification permission (verbatim):\n{words}\n")
+                    })
+            }
             Ok(Some(Relay::Standing(grant))) => format!(
                 "\nAuthority: operator, standing grant, relayed\nOperator declaration: agent\n\
                  {PROVENANCE}\nGranted: {}\nAgent's class: {}\nGray items: {}\n\
@@ -266,6 +281,9 @@ impl Gate {
             "provenance": PROVENANCE, "authorization": relay, "action": action,
             "run_id": run.id, "step": step, "checkout": run.root,
         });
+        if config.verify_worker_commit {
+            value["verify_worker_commit"] = true.into();
+        }
         if let Some(driver) = &self.driver {
             value["driver_session"] = driver.as_str().into();
         }

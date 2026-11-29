@@ -23,7 +23,7 @@ ALLOWED = ('matching', 'standing')
 REFUSED = ('absent', 'seed', 'model', 'cap', 'malformed', 'standing-gray')
 
 
-def command(fixture, path, operator='agent', budget=True, driver=None):
+def command(fixture, path, operator='agent', budget=True, driver=None, verify=False):
     args = [str(REPO / 'target/debug/tinkery'), '--operator', operator,
             '--sdlc-root', str(fixture.project), '--seed-session-root', str(fixture.sessions),
             '--record-root', str(fixture.root / 'TEST-records'),
@@ -34,6 +34,8 @@ def command(fixture, path, operator='agent', budget=True, driver=None):
         args.extend(['--worker-model', MODEL, '--worker-responses', str(CAP)])
     if driver is not None:
         args.extend(['--driver-session', driver])
+    if verify:
+        args.append('--verify-worker-commit')
     args.extend(['seed', 'start', str(fixture.session)])
     return subprocess.run(args, cwd=fixture.project, env=fixture.env, capture_output=True,
                           text=True, timeout=120)
@@ -173,7 +175,44 @@ def the_driver_session_is_a_recorded_link():
     print('PASS seed start records the driver session ID only for an agent, and refuses a malformed ID')
 
 
+def verify_only_with_a_grant():
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-start-verify-') as directory:
+        fixture = Fixture(Path(directory).resolve())
+        path = authorization(fixture, 'matching')
+        refused = command(fixture, path, verify=True)
+        assert 'verification_words' in refused.stderr and not fixture.mutations(), refused
+        words = 'TEST check the exact commit submitted by this worker.'
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), verification_words=words)))
+        refused = command(fixture, path, verify=True)
+        assert 'does not support Build and verify' in refused.stderr and not fixture.mutations(), refused
+        fixture.change(lambda state: state.update(capabilities=['verify-worker-commit']))
+        started = command(fixture, path, verify=True)
+        assert started.returncode == 0 and json.loads(started.stdout)['verify_worker_commit'], started
+        recorded = json.loads(record(fixture).splitlines()[0])
+        assert recorded['verify_worker_commit'] and recorded['authorization']['verification_words'] == words
+        assert len(fixture.admissions()) == 1 and fixture.read()['step']['verify_worker_commit']
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-start-verify-') as directory:
+        fixture = Fixture(Path(directory).resolve())
+        fixture.change(lambda state: state.update(capabilities=['verify-worker-commit'], drop_grant=True))
+        refused = command(fixture, None, operator='human', verify=True)
+        assert refused.returncode and not fixture.admissions(), refused
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-screen-verify-') as directory:
+        fixture = Fixture(Path(directory).resolve())
+        fixture.change(lambda state: state.update(capabilities=['verify-worker-commit']))
+        terminal = Terminal(fixture, 100, 30, operator='human', mono=True)
+        try:
+            open_review(terminal)
+            terminal.send(END, 'v Build and verify')
+            assert not fixture.mutations()
+            terminal.send(b'v', 'Worker: turn ended')
+            assert fixture.read()['step']['verify_worker_commit'] and len(fixture.admissions()) == 1
+        finally:
+            terminal.close()
+    print('PASS screen and command authorize only the disclosed worker commit checks')
+
+
 if __name__ == '__main__':
+    verify_only_with_a_grant()
     the_driver_session_is_a_recorded_link()
     needs_allowance_and_checkout()
     a_human_types_the_start()

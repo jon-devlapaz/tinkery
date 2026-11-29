@@ -163,6 +163,13 @@ with only these fields:
 {"words":"The operator's verbatim start authorization", "seed_sha256":"64 lowercase hex characters", "step":"build", "model":"provider/model:thinking", "responses":7}
 ```
 
+**Build and verify** is a separate start action. On the worker review screen, press `v`. For
+`seed start`, add `--verify-worker-commit`. Both actions require a runtime with the
+`verify-worker-commit` capability. An agent must also include `verification_words` in
+the exact grant above, with the operator’s verbatim permission to verify the submitted commit.
+SDLC checks that commit in a clean checkout using the approved checks. The worker can read a
+failure and submit a repair under the same cap. Taste shows the checked commit for human judgment.
+
 The seed SHA-256, step, model pin and response cap must exactly match the reviewed admission.
 `step` defaults to `build`. An exact file pays for one step: a [new worker step](#new-worker-step)
 needs new words naming it, such as `"step":"build-2"`. A standing grant names no step, so it

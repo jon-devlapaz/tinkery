@@ -93,6 +93,8 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   cannot be verified. Each admission appends to `runs/<slug>/worker-authorization.jsonl`.
   An agent can add `--driver-session ID`, its own session ID; each admission records it there.
   Human and undeclared F2, `l` and `u` keep their existing direct consent without a relay file.
+  Choose **Build and verify** to have SDLC check the commit the worker submits. Taste shows
+  that commit for your judgment. [Start options](docs/design/approve.md).
   Goal confirmation, Tink confirmation and worker start remain separate yeses, unless the
   operator gave a standing grant for two-way, small work (Yohaku Art. 2). A standing grant file
   starts only a Tink with no `gray` item; the review shows authority `operator, standing grant, relayed`.

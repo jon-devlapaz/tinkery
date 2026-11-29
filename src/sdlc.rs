@@ -1,6 +1,8 @@
 //! tink-sdlc's API 1 in one explicitly named checkout: its run reports, parsed once, and its
 //! commands. It knows no Tinkery session or seed rules; it never stores or discovers anything.
 
+mod candidate;
+pub(crate) use candidate::{CandidateCheck, CandidateVerification};
 mod files;
 mod run;
 pub(crate) mod source;
@@ -106,6 +108,23 @@ impl Sha256 {
 /// Whether the named checkout has tink-sdlc's run reader. Callers keep their own refusal words.
 pub(crate) fn installed(root: &Path) -> bool {
     root.join(SCRIPT).is_file()
+}
+
+/// Whether this API 1 runtime advertises independent verification of a submitted commit.
+pub(crate) fn verifies_worker_commit(root: &Path, cancel: &AtomicBool) -> Result<bool, String> {
+    let raw = command(
+        root,
+        &["capabilities".into(), "--json".into()],
+        cancel,
+        DEADLINE,
+    )?;
+    Ok(envelope(&raw)?["capabilities"]
+        .as_array()
+        .is_some_and(|items| {
+            items
+                .iter()
+                .any(|item| item.as_str() == Some("verify-worker-commit"))
+        }))
 }
 
 /// One run's API 1 status, parsed once; an unsupported envelope refuses.
@@ -504,37 +523,11 @@ impl Run {
             receipt: Receipt(value["verification"].clone()),
             verification: word(value.get("verification_status"), Verification::read),
             receipt_result: word(value["verification"].get("result"), ReceiptResult::read),
-            pending_attestations: match value["verification"].get("pending_attestations") {
-                None if Verification::read(&value["verification_status"])
-                    != Some(Verification::AwaitingAttestation) =>
-                {
-                    Ok(Vec::new())
-                }
-                ids => (|| {
-                    let invalid = "The run has no readable pending_attestations list.";
-                    let ids = ids.and_then(Value::as_array).ok_or(invalid)?;
-                    if ids.is_empty() {
-                        return Err(invalid);
-                    }
-                    let mut pending = Vec::new();
-                    for id in ids {
-                        let id = id
-                            .as_str()
-                            .filter(|id| {
-                                !id.is_empty()
-                                    && id
-                                        .bytes()
-                                        .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
-                            })
-                            .ok_or(invalid)?;
-                        if pending.iter().any(|other| other == id) {
-                            return Err(invalid);
-                        }
-                        pending.push(id.to_owned());
-                    }
-                    Ok(pending)
-                })(),
-            },
+            pending_attestations: candidate::pending_attestations(
+                &value["verification"],
+                Verification::read(&value["verification_status"])
+                    == Some(Verification::AwaitingAttestation),
+            ),
             gates: value["gates"].as_array().map(|gates| {
                 gates
                     .iter()

@@ -71,6 +71,9 @@ def run():
                         observed_turn=observed())
         if step['state'] == 'stopped':
             fact['stopped_by'] = step['stopped_by']
+        if step.get('verify_worker_commit'):
+            fact['verify_worker_commit'] = True
+            fact['candidate_verification'] = state.get('candidate', {'state': 'waiting'})
         row['steps'].append(fact)
     return row
 
@@ -82,7 +85,9 @@ def observed():
 def option(name):
     return args[args.index(name) + 1]
 
-if args[0] == 'status':
+if args[0] == 'capabilities':
+    print(json.dumps(envelope(capabilities=state.get('capabilities', []))))
+elif args[0] == 'status':
     if len(args) == 2:
         rows = state.get('history', []) + ([run()] if state.get('run') else [])
         print(json.dumps(envelope(runs=rows)))
@@ -163,6 +168,8 @@ elif args[0] == 'step':
             launcher_sha256=hashlib.sha256(launcher.read_bytes()).hexdigest(),
             state='prepared', session=None, prepared_ns=time.time_ns(),
             max_responses=int(option('--max-responses')))
+        if '--verify-worker-commit' in args and not state.get('drop_grant'):
+            state['step']['verify_worker_commit'] = True
         save()
     elif action in ('launch', 'resume'):
         assert len(args) == 4, 'pin, cap and report must not be overridden'

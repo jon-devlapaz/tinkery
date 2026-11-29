@@ -90,6 +90,7 @@ pub fn session(directory: &Path, root: Option<PathBuf>, seconds: usize) -> Resul
                     "run": run.as_ref().map(|r| &r.run),
                     "worker": run.as_ref().map(|r| r.state.words()),
                     "verification": run.as_ref().and_then(|r| r.verification.as_str()),
+                    "worker_commit": run.as_ref().and_then(|r| r.candidate.as_ref()).map(|c| c.to_json()),
                     "waited_seconds": now.duration_since(started).as_secs(),
                 }),
                 happened,
@@ -101,6 +102,38 @@ pub fn session(directory: &Path, root: Option<PathBuf>, seconds: usize) -> Resul
 
 /// `None` while the worker or verification still runs; otherwise the event and SDLC's next step.
 fn worker_event(run: &Observed) -> Option<(&'static str, String)> {
+    if let Some(candidate) = &run.candidate {
+        if let Some(result) = candidate.event() {
+            let event = match result {
+                "awaiting-attestation" => "decision",
+                "passed" => "verified",
+                "failed" | "interrupted" => "check-failed",
+                _ if matches!(
+                    run.state,
+                    State::Stopped { cap: true } | State::Active { turn: Turn::AtCap }
+                ) =>
+                {
+                    "cap"
+                }
+                _ => "inspect",
+            };
+            return Some((
+                event,
+                format!("Worker: {}. {}", run.state.words(), candidate.summary()),
+            ));
+        }
+        // A submitted commit can still be under verification when the worker reaches its cap.
+        if matches!(
+            run.state,
+            State::Stopped { .. }
+                | State::Completed
+                | State::Active {
+                    turn: Turn::AtCap | Turn::Ended
+                }
+        ) {
+            return None;
+        }
+    }
     let event = match (run.state, run.verification.known()) {
         (_, Some(Verification::Running))
         | (

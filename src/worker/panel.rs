@@ -33,23 +33,26 @@ pub(crate) enum Destination {
 }
 
 enum Request {
-    Start,
+    Start { verify: bool },
     Run(Action),
 }
 
 /// Cap guidance read from recent launch logs off the terminal thread; F2 and n wait for it.
 struct Advice {
-    landed: mpsc::Receiver<String>,
+    landed: mpsc::Receiver<(String, bool)>,
     stop: Arc<AtomicBool>,
 }
 
 impl Advice {
-    fn read(checkout: PathBuf, cap: usize) -> Self {
+    fn read(checkout: PathBuf, cap: usize, start: bool) -> Self {
         let (send, landed) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let (cancel, owner) = (stop.clone(), thread::current());
         thread::spawn(move || {
-            let _ = send.send(cap_advice(&checkout, cap, &cancel));
+            let advice = cap_advice(&checkout, cap, &cancel);
+            let can_verify =
+                start && crate::sdlc::verifies_worker_commit(&checkout, &cancel).unwrap_or(false);
+            let _ = send.send((advice, can_verify));
             owner.unpark();
         });
         Self { landed, stop }
@@ -67,6 +70,7 @@ pub(crate) struct Panel {
     goal: String,
     disclosure: String,
     advice: Option<Advice>,
+    can_verify_start: bool,
     /// Cap guidance for `n`, read again after each fresh read that offers a new step.
     step_advice: Option<String>,
     gate: Gate,
@@ -101,7 +105,7 @@ impl Panel {
         let allowance = config.clone();
         let (start, disclosure, advice) = match (seed.target.as_ref(), config) {
             (Some(target), Some(config)) => {
-                let advice = Advice::read(root.clone(), config.responses);
+                let advice = Advice::read(root.clone(), config.responses, true);
                 let start = Start {
                     target: target.clone(),
                     authority_note: gate.disclosure(Some((&seed, &config))),
@@ -141,6 +145,7 @@ impl Panel {
             scroll: 0,
             page: 1,
             read_to_end: false,
+            can_verify_start: false,
         }
     }
 
@@ -175,6 +180,7 @@ impl Panel {
             scroll: 0,
             page: 1,
             read_to_end: false,
+            can_verify_start: false,
         }
     }
 
@@ -186,16 +192,25 @@ impl Panel {
     /// Land one source-owned outcome, never an inferred success or automatic next action.
     pub(crate) fn poll(&mut self) {
         if let Some(advice) = &self.advice
-            && let Some(words) = match advice.landed.try_recv() {
+            && let Some((words, can_verify)) = match advice.landed.try_recv() {
                 Ok(words) => Some(words),
                 Err(mpsc::TryRecvError::Empty) => None,
                 // The reading thread ended without guidance; F2 is offered without it.
-                Err(mpsc::TryRecvError::Disconnected) => Some("Cap guidance unavailable.".into()),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    Some(("Cap guidance unavailable.".into(), false))
+                }
             }
         {
             self.advice = None;
+            self.can_verify_start = can_verify;
             match self.start.as_ref().or(self.starting.as_ref()) {
-                Some(start) => self.disclosure = start.disclosure(&words),
+                Some(start) => {
+                    self.disclosure = start.disclosure(&words);
+                    if can_verify {
+                        self.disclosure.push_str("\nv: ");
+                        self.disclosure.push_str(super::VERIFY_DISCLOSURE);
+                    }
+                }
                 None => self.step_advice = Some(words),
             }
             self.read_to_end = false;
@@ -221,7 +236,7 @@ impl Panel {
                     .allowance
                     .as_ref()
                     .filter(|_| self.can_start_new_step())
-                    .map(|config| Advice::read(checkout, config.responses));
+                    .map(|config| Advice::read(checkout, config.responses, false));
                 self.notice =
                     "Read from tink-sdlc. r reads again; nothing resumes automatically.".into();
             }
@@ -289,8 +304,9 @@ impl Panel {
             return None;
         }
         match row.and_then(|(_, _, request)| request) {
-            Some(Request::Start) => {
-                let start = self.start.take().expect("offered start");
+            Some(Request::Start { verify }) => {
+                let mut start = self.start.take().expect("offered start");
+                start.config.verify_worker_commit = verify;
                 self.starting = Some(start.clone());
                 self.job = Some(Job::start(start));
                 self.notice =
@@ -327,7 +343,15 @@ impl Panel {
                 KeyCode::F(2),
                 "F2 start worker",
                 Some("End to start"),
-                (idle && self.start.is_some() && self.advice.is_none()).then_some(Request::Start),
+                (idle && self.start.is_some() && self.advice.is_none())
+                    .then_some(Request::Start { verify: false }),
+            ),
+            (
+                KeyCode::Char('v'),
+                "v Build and verify",
+                Some("End to build and verify"),
+                (idle && self.start.is_some() && self.advice.is_none() && self.can_verify_start)
+                    .then_some(Request::Start { verify: true }),
             ),
             (
                 KeyCode::Char('l'),
@@ -471,7 +495,7 @@ impl Panel {
         };
         if self.help {
             add(
-                "Worker actions\n\nF2 starts only the reviewed Tink with its separate worker allowance.\n\
+                "Worker actions\n\nF2 starts only the reviewed Tink with its separate worker allowance. On the start screen, v authorizes independent checks on the submitted commit.\n\
                  r reads status. l launches a prepared step; u resumes an ended turn, or one whose worker process is gone, on its existing model/session and cumulative cap.\n\
                  n starts a new step (build-2, build-3…) when the current one can do nothing more:\n\
                  no step yet, launch uncertain, completed or stopped. Its cap is this launch's worker allowance.\n\
@@ -507,6 +531,9 @@ impl Panel {
                 snapshot.verification.as_str().unwrap_or("unknown"),
                 snapshot.next
             ));
+            if let Some(candidate) = &snapshot.candidate {
+                add(&candidate.summary());
+            }
             if snapshot.verification.is(Verification::AwaitingAttestation) {
                 add(&format!(
                     "waiting on your judgment: {}\nOnly a person can record these judgments in tink-sdlc. Then v verifies again and f records the ended turn.",

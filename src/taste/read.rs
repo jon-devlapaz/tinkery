@@ -180,6 +180,8 @@ pub(super) struct ResultRow {
     pub(super) local: Result<Option<super::preview::Local>, String>,
     /// Exact-head declaration, or an honest absence/read refusal.
     pub(super) preview: Result<Option<super::preview::Spec>, String>,
+    /// This open run expects a checked worker commit before asking for a verdict.
+    pub(super) worker_result: bool,
     /// Source-reported judgments still pending for this unaccepted candidate.
     pub(super) pending_attestations: Vec<String>,
     /// Snapshot identity of the imported seed, not approval.
@@ -209,7 +211,7 @@ impl ResultRow {
     /// Freeze the known source for an explicit preview; a PR gap never becomes a guessed URL.
     pub(super) fn preview_source(&self) -> Option<super::preview::Source> {
         if let Some(local) = self.local() {
-            return Some(super::preview::Source::Local(local.clone()));
+            return Some(super::preview::Source::Local(Box::new(local.clone())));
         }
         Some(super::preview::Source::GitHub {
             url: self.url.as_ref().ok()?.clone(),
@@ -221,6 +223,11 @@ impl ResultRow {
     pub(super) fn gates_owed(&self) -> String {
         let words: Vec<_> = self.gates.iter().map(Gate::to_string).collect();
         words.join("; ")
+    }
+
+    /// Only a checked worker result is eligible for a human judgment.
+    pub(super) fn worker_blocked(&self) -> bool {
+        self.worker_result && self.head.is_none()
     }
 
     /// Only a known PR or checked local result can supply a preview declaration.
@@ -535,6 +542,7 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
             merged: false,
             local: Ok(None),
             preview: Err("Preview identity unknown; press r.".into()),
+            worker_result: false,
             pending_attestations: Vec::new(),
             seed: String::new(),
             items: Vec::new(),
@@ -562,8 +570,25 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
         {
             return Err("Unknown run verification state.".into());
         }
-        row.pending_attestations = parsed.pending_attestations.clone()?;
         row.goal = runs::goal(&parsed);
+        let candidate = if run["closure"].is_null() {
+            match super::preview::Local::candidate(&parsed) {
+                Ok(candidate) => candidate,
+                Err(why) => {
+                    row.worker_result = true;
+                    row.gaps.push(why.clone());
+                    row.local = Err(why);
+                    rows.push(row);
+                    continue;
+                }
+            }
+        } else {
+            None
+        };
+        row.worker_result = candidate.is_some();
+        if candidate.is_none() {
+            row.pending_attestations = parsed.pending_attestations.clone()?;
+        }
         row.seed = run["seed_contract"]["sha256"]
             .as_str()
             .unwrap_or("unknown")
@@ -590,17 +615,44 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
                 ),
             }
         }
-        if let (Ok(url), Some(head)) = (&row.url, &row.head) {
-            row.preview = super::preview::declaration(&root, url, head, stop);
+        if !parsed.local
+            && let Some(candidate) = &candidate
+        {
+            let mismatch = match &candidate.proof {
+                None => Some(candidate.summary()),
+                Some(proof)
+                    if row.head.as_deref() != Some(proof.commit.as_str()) || row.url.is_err() =>
+                {
+                    Some(format!(
+                        "The PR head does not match the checked worker commit {}. Inspect the PR and press r.",
+                        proof.commit.as_str()
+                    ))
+                }
+                _ => None,
+            };
+            if let Some(why) = mismatch {
+                row.head = None;
+                row.items.clear();
+                row.local = Err(why.clone());
+                row.gaps.push(why);
+                rows.push(row);
+                continue;
+            }
         }
-        if parsed.local {
-            row.local = super::preview::Local::read(&root, &parsed, stop).map(Some);
+        if parsed.local || candidate.is_some() {
+            row.local =
+                super::preview::Local::from_run(&root, &parsed, candidate.as_ref(), stop).map(Some);
             if let Some(local) = row.local() {
                 let head = local.head().to_owned();
                 let declaration = local.declaration(stop);
                 row.head = Some(head);
                 row.preview = declaration;
+            } else {
+                row.head = None;
+                row.items.clear();
             }
+        } else if let (Ok(url), Some(head)) = (&row.url, &row.head) {
+            row.preview = super::preview::declaration(&root, url, head, stop);
         }
         // A known result, from GitHub or a checked local candidate, has a review Taste cannot see.
         if row.head.is_some() {
@@ -617,7 +669,86 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
             .local()
             .map_or(root.as_path(), |local| local.checkout())
             .to_path_buf();
-        local(&source, &parsed, &mut row)?;
+        if let Some(candidate) = candidate {
+            if let Some(proof) = candidate.proof.as_ref().filter(|_| row.local().is_some()) {
+                let approved = parsed.gates.as_ref().is_some_and(|gates| {
+                    gates.iter().any(|gate| {
+                        gate.stage == Some(sdlc::Stage::Plan)
+                            && gate.status.is(sdlc::GateStatus::Approved)
+                    })
+                });
+                let label = |id: &str| {
+                    let words = parsed
+                        .checklist
+                        .as_deref()
+                        .unwrap_or_default()
+                        .iter()
+                        .find(|item| item.data["id"] == id)
+                        .and_then(|item| item.data["verify"].as_str())
+                        .filter(|words| approved && !words.trim().is_empty());
+                    words.map_or_else(
+                        || id.into(),
+                        |words| format!("{id}: {}", crate::shown_line(words)),
+                    )
+                };
+                row.pending_attestations.clone_from(&proof.pending);
+                let pointer = format!(
+                    "Log: {}; receipt log SHA-256: {}",
+                    source.join(&proof.log).display(),
+                    proof.digest.as_str()
+                );
+                row.items.push(Item {
+                    label: "Project checks".into(),
+                    state: Check::Pass,
+                    owner: Owner::Automated,
+                    evidence: pointer.clone(),
+                });
+                for (id, result) in proof.checks() {
+                    let (state, owner) = match result {
+                        sdlc::CandidateCheck::Proven => (Check::Pass, Owner::Automated),
+                        sdlc::CandidateCheck::Attested => (Check::Pass, Owner::Manual),
+                        sdlc::CandidateCheck::Pending
+                            if proof.pending.iter().any(|owed| owed == id) =>
+                        {
+                            continue;
+                        }
+                        sdlc::CandidateCheck::Pending => (Check::NotActivated, Owner::Proposed),
+                        sdlc::CandidateCheck::Unknown => {
+                            (Check::EvidenceUnavailable, Owner::Manual)
+                        }
+                    };
+                    row.items.push(Item {
+                        label: label(id),
+                        state,
+                        owner,
+                        evidence: pointer.clone(),
+                    });
+                }
+                for id in &proof.pending {
+                    row.items.push(Item {
+                        label: label(id),
+                        state: Check::AwaitingHuman,
+                        owner: Owner::Human,
+                        evidence: "Pending in the worker commit’s receipt.".into(),
+                    });
+                    row.gates.push(Gate::Attestation {
+                        label: label(id),
+                        recheck: false,
+                    });
+                }
+            } else {
+                row.verification_failed = candidate.failed();
+                row.gaps.push(
+                    row.local
+                        .as_ref()
+                        .err()
+                        .cloned()
+                        .unwrap_or_else(|| candidate.summary()),
+                );
+            }
+        } else {
+            local(&source, &parsed, &mut row)?;
+        }
         match super::label::read(&source, &parsed, row.head.as_deref()) {
             Ok((status, rejection)) => {
                 row.labelled = status.map(|state| matches!(state, Check::Pass | Check::Fail));
@@ -794,6 +925,7 @@ mod tests {
             merged: false,
             local: Ok(None),
             preview: Err("No preview declared".into()),
+            worker_result: false,
             pending_attestations: Vec::new(),
             seed: "TEST".into(),
             items: vec![],
