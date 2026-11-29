@@ -264,6 +264,9 @@ pub(crate) struct Run {
     /// The run's own build checkout. `None` means the named checkout; a present path is
     /// absolute text without NUL, never resolved or trusted to exist.
     pub(crate) checkout: Result<Option<PathBuf>, CheckoutGap>,
+    /// Where stage 3 opened a separate checkout for this run. Absent support or malformed
+    /// evidence refuses first-worker recovery without affecting other reads.
+    build_checkout: Result<Option<PathBuf>, &'static str>,
     /// A recognized closure outcome; open runs and unfamiliar outcomes have none.
     pub(crate) closure: Option<Closure>,
     /// Gate decision receipts, oldest first. Omission means none; a malformed list is `None`.
@@ -464,6 +467,18 @@ impl StepContract {
 }
 
 impl Run {
+    /// Whether stage 3 recorded this exact checkout. A conflicting record cannot trigger setup.
+    pub(crate) fn has_build_at(&self, root: &Path) -> Result<bool, &'static str> {
+        match &self.build_checkout {
+            Err(why) => Err(why),
+            Ok(None) => Ok(false),
+            Ok(Some(path)) if path.as_os_str() == root.as_os_str() => Ok(true),
+            Ok(Some(_)) => Err(
+                "The stage 3 checkout differs from the selected run. No worker action was taken.",
+            ),
+        }
+    }
+
     /// The sole API-word parse entry point. Optional detail fields and unknown words retain their
     /// distinctions so each operation can preserve its existing requirements and refusal wording.
     pub(crate) fn parse(value: &Value) -> Self {
@@ -616,6 +631,23 @@ impl Run {
             receipt_head: value["verification"]["candidate"]["head"]
                 .as_str()
                 .and_then(Commit::parse),
+            build_checkout: match value.get("build_checkout") {
+                None => Err(
+                    "This runtime does not report stage 3 checkout evidence. Update tink-sdlc before recovering the first worker.",
+                ),
+                Some(Value::Null) => Ok(None),
+                Some(record) => match (record["run_id"].as_str(), record["path"].as_str()) {
+                    (Some(id), Some(path))
+                        if value["run_id"].as_str() == Some(id)
+                            && canonical_run_id(id)
+                            && Path::new(path).is_absolute()
+                            && !path.contains('\0') =>
+                    {
+                        Ok(Some(PathBuf::from(path)))
+                    }
+                    _ => Err("The stage 3 checkout record does not match this run."),
+                },
+            },
             checkout: match value.get("checkout") {
                 None => Ok(None),
                 Some(path) => match path.as_str() {

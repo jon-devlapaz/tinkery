@@ -768,7 +768,6 @@ fn run_ids_preserve_canonical_uuid_v4_contract() {
     ] {
         fixture.edit(|value| value["id"] = id.into());
         let run = Run {
-            lookup_root: fixture.root.clone(),
             root: fixture.root.clone(),
             slug: "test".into(),
             id: id.into(),
@@ -802,7 +801,6 @@ fn run_ids_preserve_canonical_uuid_v4_contract() {
         let failure = wait(Job::act(
             Gate::new(false, Ok(None)),
             Run {
-                lookup_root: fixture.root.clone(),
                 root: fixture.root.clone(),
                 slug: "test".into(),
                 id: id.into(),
@@ -1821,6 +1819,7 @@ def view():
       'verification':{'passed':data.get('passed',data['verification']=='current')},'next_action':'TEST next action',
       'actions':{'verify':{'allowed':True,'reason':'','timeout_seconds':5}}}
  if data.get('built') and root==pathlib.Path(data['source']): run['checkout']=data['build']
+ run['build_checkout']={'run_id':data['id'],'path':data['build']} if data.get('built') else None
  records=({'build':data['step']} if data.get('step') else {})|data.get('more',{})
  for name,record in sorted(records.items()):
   step={'name':name,'state':record['state']}

@@ -296,11 +296,11 @@ other step, whatever its name, is active or unreadable, since it may still write
 SDLC's. `n` uses this launch's `--worker-model` and `--worker-responses` as a new cap,
 separate from earlier steps, and the screen states the step, model and cap before the key
 works. Without that allowance it names the relaunch instead. An agent needs relayed
-words bound to that exact cap. Before preparing the first worker, `n` reads the run from the
-original checkout. SDLC must identify the same run ID in a separate build checkout.
-If no build exists yet, `n` checks the confirmed Tink and committed source and asks stage 3
-to open one. A retry without a build must restart from Taste. To recover an existing build
-with no step, open Watch from the original checkout. Tinkery records the new step's
+words bound to that exact cap. Before preparing the first worker, `n` checks the run ID and
+path that SDLC recorded when stage 3 opened the build checkout. Watch can read that record
+from the original checkout, the build, or a sibling worktree. If no record exists, `n`
+checks the committed source and asks stage 3 to open a separate checkout. A retry without
+a recorded build must restart from Taste. Tinkery records the new step's
 authorization, prepares it with a fresh `worker-report-N.md`, confirms the prepared model
 and cap, then launches. It refuses when the step changed since the read. A finding for the
 new step goes in `runs/<slug>/brief.md` before `n`.

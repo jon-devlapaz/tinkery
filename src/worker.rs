@@ -139,7 +139,7 @@ pub(crate) fn start_command(
                 "{} Run {} exists; read it with the worker screen (--sdlc-root {}).",
                 failure.message,
                 run.slug,
-                run.lookup_root.display()
+                run.root.display()
             ),
         })?;
     Ok(serde_json::json!({
@@ -202,9 +202,7 @@ pub(crate) struct Observed {
 /// Source-owned run identity pinned across later actions, not a new workflow store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Run {
-    /// Where Start or Watch first read this run. SDLC can report a separate build from here.
-    lookup_root: PathBuf,
-    /// Where SDLC currently reads this run, including intake before a build exists.
+    /// The exact canonical checkout where the build lives.
     root: PathBuf,
     /// SDLC run name, never interpreted as shell text.
     slug: String,
@@ -559,14 +557,14 @@ fn read_status(
     Ok(run)
 }
 
-fn identity(lookup_root: &Path, slug: &str, report: &sdlc::Run) -> Result<Run, String> {
+fn identity(root: &Path, slug: &str, report: &sdlc::Run) -> Result<Run, String> {
     let value = &report.data;
     let id = value["run_id"]
         .as_str()
         .filter(|id| sdlc::canonical_run_id(id))
         .ok_or("The run has no stable identity.")?;
     let root = match &report.checkout {
-        Ok(path) => path.clone().unwrap_or_else(|| lookup_root.to_path_buf()),
+        Ok(path) => path.clone().unwrap_or_else(|| root.to_path_buf()),
         Err(sdlc::CheckoutGap::NotText) => return Err("The build checkout is unreadable.".into()),
         Err(sdlc::CheckoutGap::Nul | sdlc::CheckoutGap::Relative) => {
             return Err(MOVED.into());
@@ -574,7 +572,6 @@ fn identity(lookup_root: &Path, slug: &str, report: &sdlc::Run) -> Result<Run, S
     };
     canonical_root(&root)?;
     Ok(Run {
-        lookup_root: lookup_root.to_path_buf(),
         root,
         slug: slug.into(),
         id: id.into(),
@@ -583,27 +580,10 @@ fn identity(lookup_root: &Path, slug: &str, report: &sdlc::Run) -> Result<Run, S
 
 fn current(run: &Run) -> Result<sdlc::Run, String> {
     let value = status(&run.root, &run.slug)?;
-    let local = identity(&run.root, &run.slug, &value)?;
-    if local.id != run.id || local.root != run.root {
+    if identity(&run.root, &run.slug, &value)? != *run {
         return Err("This run or its build checkout changed. No worker action was taken.".into());
     }
     Ok(value)
-}
-
-/// The same run in a separate checkout identified by SDLC from the original lookup.
-fn separate_build(run: &Run) -> Result<Run, String> {
-    let report = status(&run.lookup_root, &run.slug)?;
-    let build = identity(&run.lookup_root, &run.slug, &report)?;
-    if build.id != run.id || build.root == run.lookup_root {
-        return Err(
-            "SDLC did not report this run's separate build checkout. Open Watch from the original checkout and read the run again."
-                .into(),
-        );
-    }
-    if run.root != run.lookup_root && build.root != run.root {
-        return Err("The build checkout changed. Read the worker again before starting it.".into());
-    }
-    Ok(build)
 }
 
 fn require_seed(value: &sdlc::Run) -> Result<ready::ReadySeed, String> {
@@ -759,12 +739,7 @@ fn start(request: Start, again: &str) -> Result<Snapshot, Failure> {
         if source_head(&intake.root)? != source_commit {
             return Err("The selected source commit changed during intake. Inspect the run before starting a worker.".into());
         }
-        command(
-            &intake.root,
-            &["stage".into(), intake.slug.clone(), "3".into()],
-            STAGE,
-        )?;
-        let build = separate_build(&run)?;
+        let build = open_build(&intake.root, &run)?;
         known = Some(build.clone());
         check_retry_source(&build, Some(&request.target))?;
         let seed = recheck_run_seed(require_seed(&current(&build)?), Some(&request.target))?;
@@ -792,6 +767,24 @@ fn start(request: Start, again: &str) -> Result<Snapshot, Failure> {
             recovery: Recovery::Inspect,
         },
     })
+}
+
+/// Open stage 3 and require SDLC to move the same run to a different canonical checkout.
+fn open_build(intake: &Path, run: &Run) -> Result<Run, String> {
+    command(
+        intake,
+        &["stage".into(), run.slug.clone(), "3".into()],
+        STAGE,
+    )?;
+    let report = status(intake, &run.slug)?;
+    let build = identity(intake, &run.slug, &report)?;
+    if build.id != run.id || build.root == intake || build.root == run.root {
+        return Err(
+            "Stage 3 did not report this run's separate build checkout; no worker was started."
+                .into(),
+        );
+    }
+    Ok(build)
 }
 
 fn step_args(run: &Run, step: &str, action: &str) -> Vec<String> {
@@ -837,8 +830,8 @@ fn prepare(run: &Run, step: &str, config: &Config) -> Result<Snapshot, String> {
     Ok(prepared)
 }
 
-/// Prepare a new step only after the displayed step is checked. The first worker needs a
-/// separate build checkout reported for this run, including when a refused start is recovered.
+/// A first worker needs the checkout stage 3 opened for this run. Later steps use the
+/// existing worker contract and require the displayed step to be unchanged.
 fn next_step(
     gate: &Gate,
     run: &Run,
@@ -887,8 +880,9 @@ fn next_step(
     let seed = recheck_run_seed(observed.seed, target)?;
     gate.check(&seed, config, &observed.next_step)?;
     let mut run = run.clone();
-    let seed = if observed.state == State::NotStarted {
-        if run.root == run.lookup_root {
+    let first_worker = observed.state == State::NotStarted;
+    let seed = if first_worker {
+        if !value.has_build_at(&run.root)? {
             if target.is_some_and(|t| t.retry.is_some()) {
                 return Err("This retry run has no build checkout. Inspect it in Watch; a retry is restarted from Taste.".into());
             }
@@ -897,20 +891,14 @@ fn next_step(
             }
             committed_source(&run.root)?;
             committer_identity(&run.root)?;
-            command(
-                &run.root,
-                &["stage".into(), run.slug.clone(), "3".into()],
-                STAGE,
-            )
-            .map_err(|why| {
-                format!(
-                    "{why} To recover an existing build, open Watch from the original checkout."
-                )
-            })?;
+            run = open_build(&run.root, &run)?;
         }
-        run = separate_build(&run)?;
+        let report = current(&run)?;
+        if !report.has_build_at(&run.root)? {
+            return Err("SDLC has no record that stage 3 opened this checkout for this run. No worker was prepared.".into());
+        }
         check_retry_source(&run, target)?;
-        recheck_run_seed(require_seed(&current(&run)?), target)?
+        recheck_run_seed(require_seed(&report), target)?
     } else {
         seed
     };
@@ -918,7 +906,13 @@ fn next_step(
     let prepared = prepare(&run, &observed.next_step, config)?;
     let seed = recheck_run_seed(prepared.seed, target)?;
     gate.check(&seed, config, &observed.next_step)?;
-    if observed.state == State::NotStarted {
+    if first_worker {
+        if !current(&run)?.has_build_at(&run.root)? {
+            return Err(
+                "SDLC no longer reports the reviewed build checkout. No worker was launched."
+                    .into(),
+            );
+        }
         check_retry_source(&run, target)?;
     }
     command(
@@ -931,8 +925,8 @@ fn next_step(
 
 fn act(gate: &Gate, run: &Run, action: Action) -> Result<Snapshot, String> {
     if matches!(action, Action::Refresh) {
-        let value = status(&run.lookup_root, &run.slug)?;
-        let observed = identity(&run.lookup_root, &run.slug, &value)?;
+        let value = status(&run.root, &run.slug)?;
+        let observed = identity(&run.root, &run.slug, &value)?;
         if observed.id != run.id {
             return Err("This run changed. No worker action was taken.".into());
         }

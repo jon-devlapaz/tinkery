@@ -107,7 +107,7 @@ elif args[0] == 'new':
         checklist=[], checklist_state='empty', checklist_summary={'total': 0, 'passed': 0},
         errors=[], next_action='TEST worker has not started', decisions=[], artifacts={},
         actions={'verify': {'allowed': True, 'reason': '', 'timeout_seconds': 30}},
-        pr=None, closure=None)
+        pr=None, closure=None, build_checkout=None)
     folder = root / 'runs' / slug
     folder.mkdir(parents=True)
     (folder / 'brief.md').write_text('TEST brief, not real implementation permission.\n')
@@ -141,6 +141,7 @@ elif args[0] == 'stage':
         subprocess.run(['git', 'worktree', 'add', '-qb', slug, str(target)], cwd=root, check=True)
         (target / 'runs' / slug / '03-build' / 'output').mkdir(parents=True, exist_ok=True)
         state['run']['checkout'] = str(target.resolve())
+        state['run']['build_checkout'] = dict(run_id=state['run']['run_id'], path=str(target.resolve()))
         save()
     else:
         refuse('Unexpected stage in TEST worker journey')
@@ -696,42 +697,43 @@ def real_runtime_journey(fail_first=False):
 
 
 def check_sibling_watch(fixture):
-    """Watch can read the failed run from a sibling. A read-only spy refuses every write."""
+    """Watch must refuse recovery from a sibling. The worker boundary cannot start a worker."""
     sibling = copy.copy(fixture)
     sibling.project = fixture.root / 'TEST-sibling'
     fixture.git('worktree', 'add', '--quiet', '--detach', str(sibling.project), 'HEAD')
-    calls = fixture.root / 'TEST-sibling-commands'
+    attempted = fixture.root / 'TEST-sibling-worker-attempt'
     tools = fixture.root / 'TEST-read-only'
     tools.mkdir()
     python = tools / 'python3'
     python.write_text(f'''#!{sys.executable}
-import json, os, sys
+import os, sys
 from pathlib import Path
-if len(sys.argv) > 2 and Path(sys.argv[1]).name == 'sdlc.py' and sys.argv[2] in ('status', 'capabilities'):
+args = sys.argv[2:]
+read = args[:1] in (['status'], ['capabilities']) or (args[:1] == ['step'] and args[3:4] == ['show'])
+if (read or args == ['stage', 'test-worker', '3']) and Path(sys.argv[1]).name == 'sdlc.py':
     os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])
-with Path({str(calls)!r}).open('a') as out:
-    print(json.dumps([str(Path.cwd()), sys.argv[1:]]), file=out)
+if args[:1] == ['step'] and args[3:4] in (['prepare'], ['launch']) and Path.cwd() == Path({str(fixture.project)!r}):
+    Path({str(attempted)!r}).touch()
 raise SystemExit('TEST read-only SDLC; no worker action executed')
 ''')
     python.chmod(0o755)
     sibling.env = {**fixture.env, 'PATH': f'{tools}:{fixture.env["PATH"]}'}
-    watch = Terminal(sibling, 100, 30, mono=True, operator='human', authorization=None)
+    watch = Terminal(sibling, 100, 30, mono=True)
     try:
         watch.wait(lambda: '5  watch' in watch.screen.text())
         watch.send(b'5', 'test-worker')
         watch.send(b'b', 'Worker: not started')
-        watch.send(END, 'esc back')
-        watch.wait(lambda: 'Reading recent Pi launch logs' not in watch.flat())
-        watch.send(b'n?', 'Worker actions')
+        watch.send(END, 'n new worker step')
+        watch.send(b'n', 'Request in progress')
         watch.wait(lambda: 'Request in progress' not in watch.flat())
-        attempted = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
-        assert not any(cwd == str(fixture.project) and 'step' in args for cwd, args in attempted), \
-            'Sibling Watch requested a worker step in the original checkout'
+        watch.send(END, 'Request refused or uncertain:')
+        assert not attempted.exists(), 'Sibling Watch requested a worker step in the original checkout'
+        assert 'TEST read-only SDLC' not in watch.flat(), watch.flat()
     finally:
         watch.close()
 
 
-def recovery_checkout_journey():
+def recovery_checkout_journey(reopen_build=False):
     """A refused start can recover only in the separate build checkout for the same run."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-worker-recovery-') as directory:
         fixture = Fixture(Path(directory).resolve())
@@ -745,8 +747,8 @@ def recovery_checkout_journey():
         adapter_log = fixture.root / 'adapter-calls.jsonl'
         fixture.env['TEST_WORKER_ADAPTER_CALLS'] = str(adapter_log)
         run = fixture.project / 'runs/test-worker'
-        terminal = Terminal(fixture, 100, 30, mono=True)
-        try:
+        with contextlib.ExitStack() as opened:
+            terminal = opened.enter_context(contextlib.closing(Terminal(fixture, 100, 30, mono=True)))
             open_review(terminal)
             terminal.send(F2, 'Worker result unavailable')
             run_id = json.loads((run / 'run.json').read_text())['run_id']
@@ -765,8 +767,10 @@ def recovery_checkout_journey():
             assert fixture.git('status', '--porcelain', '--untracked-files=all') == changes
             assert fixture.git('worktree', 'list', '--porcelain').count('worktree ') == 1
 
-            check_sibling_watch(fixture)
-            assert not adapter_log.exists() and not (run / 'steps').exists()
+            if not reopen_build:
+                check_sibling_watch(fixture)
+                assert not adapter_log.exists() and not (run / 'steps').exists()
+                assert not (run / 'worker-authorization.jsonl').exists()
 
             fixture.git('branch', '-m', 'TEST-intake')
             build = fixture.root / 'TEST-build'
@@ -779,9 +783,20 @@ def recovery_checkout_journey():
             note.write_text('TEST keep these unsaved words\n')
             head = fixture.git('rev-parse', 'HEAD')
             index = fixture.git('ls-files', '--stage')
-            terminal.send(b'r', 'Worker: not started')
+            if reopen_build:
+                opened.close()
+                selected = copy.copy(fixture)
+                selected.project = build
+                terminal = opened.enter_context(contextlib.closing(Terminal(selected, 100, 30, mono=True)))
+                terminal.wait(lambda: '5  watch' in terminal.screen.text())
+                terminal.send(b'5', 'test-worker')
+                terminal.send(b'b', 'Worker: not started')
+            else:
+                terminal.send(b'r', 'Worker: not started')
             terminal.send(END, 'n new worker step')
-            terminal.send(b'n', 'Worker: turn ended; completion still unrecorded')
+            terminal.send(b'n', 'Request in progress')
+            terminal.wait(lambda: 'Request in progress' not in terminal.flat())
+            assert 'Worker: turn ended; completion still unrecorded' in terminal.flat(), terminal.flat()
             receipt, = (build / 'runs/test-worker/worker-authorization.jsonl').read_text().splitlines()
             receipt = json.loads(receipt)
             assert receipt['run_id'] == run_id and receipt['checkout'] == str(build)
@@ -792,9 +807,8 @@ def recovery_checkout_journey():
             assert note.read_text() == 'TEST keep these unsaved words\n'
             calls = [json.loads(line)['operation'] for line in adapter_log.read_text().splitlines()]
             assert calls.count('launch') == 1
-            print("PASS worker recovery 100x30: refused the collision, launched once in the same run's build checkout")
-        finally:
-            terminal.close()
+            origin = 'reopened build Watch' if reopen_build else 'original checkout'
+            print(f'PASS worker recovery 100x30: one launch from {origin} in the verified build checkout')
 
 
 def check_cli():
@@ -1189,5 +1203,6 @@ if __name__ == '__main__':
         journey(80, 24, scenario, mono=True)
     real_runtime_journey(fail_first=True)
     recovery_checkout_journey()
+    recovery_checkout_journey(reopen_build=True)
     crash_resume_journey()
     crash_resume_journey(exhausted=True)
