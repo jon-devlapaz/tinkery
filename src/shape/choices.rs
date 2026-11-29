@@ -111,22 +111,14 @@ impl Shape {
                 Choice::Revisit(target.clone(), expected),
             ));
         }
-        if agent
-            && let (
-                Shaped::Drafted {
-                    revision: Some(_),
-                    text: Some(seed),
-                },
-                Some(expected),
-            ) = (&shaping.stage, shaping.version)
-        {
+        if agent && let Some((expected, seed)) = shaping.editable_draft() {
             for check in &shaping.checks {
                 let number = check.index + 1;
                 let edit = |method| {
                     Choice::EditCheck(
                         CheckEdit {
                             expected,
-                            seed: seed.clone(),
+                            seed: seed.to_owned(),
                             target: check.clone(),
                             method,
                         },

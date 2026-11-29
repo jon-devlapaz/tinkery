@@ -24,6 +24,10 @@ use crate::seed_me::{
 
 const STALE: &str = "Another writer changed this session first; nothing more was saved.";
 
+const REVISE_DRAFT: &str = "Reopen Tinkery with --home, the same --operator and authorized drafting options, \
+    and --seed-session-root set to the session folder's parent. Choose 3 (Shape), open this goal, \
+    then press F1 and choose Revise the draft.";
+
 /// The one thing a `seed step` call does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -123,6 +127,7 @@ pub fn show(session: &Path) -> Result<serde_json::Value, String> {
         Shaped::Waiting => serde_json::json!({"stage": "waiting", "next": "seed step DIR look"}),
         Shaped::Drafted { revision, text } => serde_json::json!({
             "stage": "draft", "revision": revision,
+            "revise": shaping.editable_draft().map(|_| REVISE_DRAFT),
             "sha256": text.as_deref().map(sha256),
             "text": text, "needs_check": shaping.checks.iter().find(|check| check.gap().is_some()).map(|check| check.statement()), "signoff": shaping.signoff,
             "risks": shaping.review_lines(false).collect::<Vec<_>>(),
@@ -161,6 +166,13 @@ pub fn step(
     let expected = shaping
         .version
         .ok_or("This session's ledger version is unknown; nothing was changed.")?;
+    if matches!(action, Action::Answer(_) | Action::Relayed(_))
+        && shaping.editable_draft().is_some()
+    {
+        return Err(format!(
+            "An answer cannot revise this draft. Nothing was changed. {REVISE_DRAFT}"
+        ));
+    }
     let steps = Steps::new(agent, confirmation);
     let work = if let Action::Confirm(sha) = &action {
         let Shaped::Drafted {

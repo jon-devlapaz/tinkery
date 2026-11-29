@@ -45,6 +45,17 @@ pub struct Shaping {
 }
 
 impl Shaping {
+    /// The ledger version and text a caller needs to offer edits to this draft.
+    pub(super) fn editable_draft(&self) -> Option<(u64, &str)> {
+        match &self.stage {
+            Shaped::Drafted {
+                revision: Some(_),
+                text: Some(seed),
+            } => Some((self.version?, seed)),
+            _ => None,
+        }
+    }
+
     /// The draft's proposed failure for this check if its statement still matches.
     pub(crate) fn failure_case(&self, check: &ledger::DraftCheck) -> Option<&str> {
         self.review
