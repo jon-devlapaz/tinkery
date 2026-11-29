@@ -1024,6 +1024,9 @@ tinkery [options] seed step DIR look|delegate|answer WORDS|answer --relayed FILE
   was shown it. It calls no model and confirms no seed.
 - `show` prints the goal, the ledger version, the open questions and the one current thing as JSON:
   a question with its findings and suggestion, a draft with its text and SHA-256, or a ready seed.
+  An editable draft includes a `revise` instruction for opening Shape from the same project folder.
+  It identifies the goal by its session path, even when two drafts have the same title.
+  A refused answer on that draft gives the same instruction.
   The screen and command read one published revision for the ledger, contract text and matching checks.
   If a writer is publishing a change, reopen the screen or repeat the command after it finishes.
   `decided_without_you` lists each settled answer whose authority is not `user`, with that
