@@ -222,7 +222,9 @@ For independent checks on the submitted commit, add `--verify-worker-commit` or 
 confirmed Tink with no run, or a worker that is neither running nor being verified. A confirmed
 Tink needs `--sdlc-root`. Its JSON
 `event` names what happened and `next` the next allowed action. It exits 0 for an event and 2 for
-a timeout. It does not follow GitHub CI.
+a timeout. With **Build and verify**, `worker_commit` reports the submitted SHA and its check
+state. The separate `verification` field reports ordinary checkout verification. The worker
+state preserves a response-cap stop even when the checks pass.
 
 This example makes no model calls. From the repository root, it builds once, then runs every
 command with a temporary TEST HOME and TEST roots, away from operator data and saved setup:

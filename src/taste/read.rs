@@ -180,6 +180,8 @@ pub(super) struct ResultRow {
     pub(super) local: Result<Option<super::preview::Local>, String>,
     /// Exact-head declaration, or an honest absence/read refusal.
     pub(super) preview: Result<Option<super::preview::Spec>, String>,
+    /// This open run expects a checked worker commit before asking for a verdict.
+    pub(super) worker_result: bool,
     /// Source-reported judgments still pending for this unaccepted candidate.
     pub(super) pending_attestations: Vec<String>,
     /// Snapshot identity of the imported seed, not approval.
@@ -209,7 +211,7 @@ impl ResultRow {
     /// Freeze the known source for an explicit preview; a PR gap never becomes a guessed URL.
     pub(super) fn preview_source(&self) -> Option<super::preview::Source> {
         if let Some(local) = self.local() {
-            return Some(super::preview::Source::Local(local.clone()));
+            return Some(super::preview::Source::Local(Box::new(local.clone())));
         }
         Some(super::preview::Source::GitHub {
             url: self.url.as_ref().ok()?.clone(),
@@ -221,6 +223,11 @@ impl ResultRow {
     pub(super) fn gates_owed(&self) -> String {
         let words: Vec<_> = self.gates.iter().map(Gate::to_string).collect();
         words.join("; ")
+    }
+
+    /// Only a checked worker result is eligible for a human judgment.
+    pub(super) fn worker_blocked(&self) -> bool {
+        self.worker_result && self.head.is_none()
     }
 
     /// Only a known PR or checked local result can supply a preview declaration.
@@ -535,6 +542,7 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
             merged: false,
             local: Ok(None),
             preview: Err("Preview identity unknown; press r.".into()),
+            worker_result: false,
             pending_attestations: Vec::new(),
             seed: String::new(),
             items: Vec::new(),
@@ -567,6 +575,7 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
             match super::preview::Local::candidate(&parsed) {
                 Ok(candidate) => candidate,
                 Err(why) => {
+                    row.worker_result = true;
                     row.gaps.push(why.clone());
                     row.local = Err(why);
                     rows.push(row);
@@ -576,6 +585,7 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
         } else {
             None
         };
+        row.worker_result = candidate.is_some();
         if candidate.is_none() {
             row.pending_attestations = parsed.pending_attestations.clone()?;
         }
@@ -661,11 +671,25 @@ pub(super) fn collect(root: &Path, stop: &AtomicBool) -> Result<(Vec<ResultRow>,
             .to_path_buf();
         if let Some(candidate) = candidate {
             if let Some(proof) = candidate.proof.as_ref().filter(|_| row.local().is_some()) {
-                let statements = row.local().unwrap().seed_statements(stop);
+                let approved = parsed.gates.as_ref().is_some_and(|gates| {
+                    gates.iter().any(|gate| {
+                        gate.stage == Some(sdlc::Stage::Plan)
+                            && gate.status.is(sdlc::GateStatus::Approved)
+                    })
+                });
                 let label = |id: &str| {
-                    statements
-                        .get(id)
-                        .map_or_else(|| id.to_owned(), |words| format!("{id}: {words}"))
+                    let words = parsed
+                        .checklist
+                        .as_deref()
+                        .unwrap_or_default()
+                        .iter()
+                        .find(|item| item.data["id"] == id)
+                        .and_then(|item| item.data["verify"].as_str())
+                        .filter(|words| approved && !words.trim().is_empty());
+                    words.map_or_else(
+                        || id.into(),
+                        |words| format!("{id}: {}", crate::shown_line(words)),
+                    )
                 };
                 row.pending_attestations.clone_from(&proof.pending);
                 let pointer = format!(
@@ -895,6 +919,7 @@ mod tests {
             merged: false,
             local: Ok(None),
             preview: Err("No preview declared".into()),
+            worker_result: false,
             pending_attestations: Vec::new(),
             seed: "TEST".into(),
             items: vec![],

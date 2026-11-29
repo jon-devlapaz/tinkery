@@ -119,7 +119,7 @@ fn worker_event(run: &Observed) -> Option<(&'static str, String)> {
             };
             return Some((
                 event,
-                format!("{}. {}", run.state.words(), candidate.summary()),
+                format!("Worker: {}. {}", run.state.words(), candidate.summary()),
             ));
         }
         // A submitted commit can still be under verification when the worker reaches its cap.

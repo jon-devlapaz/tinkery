@@ -328,7 +328,9 @@ impl Taste {
                     && self.reading.is_none()
                     && self.rows.get(self.selected).is_some() =>
             {
-                if self.agent {
+                if self.rows[self.selected].worker_blocked() {
+                    self.notice = "No checked worker commit is available for a verdict.".into();
+                } else if self.agent {
                     self.notice =
                         "Labels are the operator's; an agent launch can't record one.".into();
                 } else if let Some(root) = self.label_root() {
@@ -596,7 +598,9 @@ impl Taste {
             } else {
                 ""
             };
-            let verdict = if self.agent {
+            let verdict = if selected.is_some_and(ResultRow::worker_blocked) {
+                ""
+            } else if self.agent {
                 "Human verdict only"
             } else {
                 "w write verdict"

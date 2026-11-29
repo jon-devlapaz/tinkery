@@ -238,33 +238,13 @@ impl Local {
         }
         Ok(parsed)
     }
-
-    /// Display check statements from this exact commit. Missing older definitions leave their IDs visible.
-    pub(super) fn seed_statements(
-        &self,
-        stop: &AtomicBool,
-    ) -> std::collections::HashMap<String, String> {
-        let mut statements = std::collections::HashMap::new();
-        let blob = format!("{}:runs/{}/seed-checks.json", self.head, self.slug);
-        if let Ok(text) = git(&self.checkout, &["show", &blob], false, stop)
-            && let Ok(records) = serde_json::from_str::<Value>(&text)
-            && let Some(items) = records["items"].as_array()
-        {
-            for item in items {
-                if let (Some(id), Some(words)) = (item["id"].as_str(), item["statement"].as_str()) {
-                    statements.insert(id.into(), crate::shown_line(words));
-                }
-            }
-        }
-        statements
-    }
 }
 
 /// An explicit PR result or a fresh machine-checked local result; never a guessed repository.
 #[derive(Clone, Debug)]
 pub(super) enum Source {
     GitHub { url: PrUrl, head: String },
-    Local(Local),
+    Local(Box<Local>),
 }
 
 impl Source {

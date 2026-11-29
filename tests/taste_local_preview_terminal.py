@@ -77,7 +77,7 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
             subprocess.run([sys.executable, '_system/scripts/sdlc.py', 'new', slug], cwd=repo, env=env,
                            check=True, capture_output=True)
             (repo / 'runs' / slug / 'seed-checks.json').write_text(json.dumps({'schema': 1, 'items': [
-                {'id': 'seed-2', 'statement': 'Inspect the original shelf line.'},
+                {'id': 'seed-2', 'statement': 'Unapproved words in the candidate.'},
                 {'id': 'seed-4', 'statement': 'Judge the original atlas.'}]}))
         git('add', '.')
         git('commit', '-qm', 'TEST checked source')
@@ -95,6 +95,7 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
         run = state['detail']['run']
         if case == 'worker-pending':
             meta = json.loads((repo / 'runs' / slug / 'run.json').read_text())
+            run['checklist'][1]['verify'] = 'Inspect the original shelf line.'
             for item in [run, state['list']['runs'][0]]:
                 item.update(slug=slug, run_id=meta['run_id'])
         recorded_pr = run['pr']
@@ -181,7 +182,7 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
         statefile = base / 'state.json'
         statefile.write_text(json.dumps(state))
         original = tree(repo)
-        operator = 'human' if case == 'worker-pending' else 'agent'
+        operator = 'human' if case in ('worker-pending', 'worker-pr-different') else 'agent'
         terminal = TerminalProcess([str(REPO / 'target/debug/tinkery'), '--operator', operator, '--home',
                                     '--sdlc-root', str(checkout), '--seed-session-root', str(base / 'TEST-sessions')],
                                    cwd=base, env=env, width=width, height=height)
@@ -230,6 +231,10 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
             }
             if case in refusals:
                 assert refusals[case] in screen.text(), 'refusal-' + case + ': ' + screen.text()
+                if case == 'worker-pr-different':
+                    assert 'w write verdict' not in screen.text() and 'Is this good?' not in screen.text()
+                    send(b'w', 'No checked worker commit is available for a verdict.')
+                    assert 'Signed as' not in screen.text()
                 if case == 'pending-human':
                     # The loop: inspection needs a pass, the pass needs this person's judgment.
                     assert 'Only a human can record the verdict.' in screen.text(), screen.text()
@@ -263,6 +268,7 @@ def journey(width=100, height=30, mono=False, forwarded=True, case='ready'):
                 assert 'Only a person can record them in tink-sdlc.' in shown, 'human-only: ' + shown
             if case == 'worker-pending':
                 assert 'Inspect the original shelf line.' in screen.text(), screen.text()
+                assert 'Unapproved words' not in screen.text(), screen.text()
                 send(b'w', 'Signed as TEST.')
                 send(b'1', '1 pass')
                 send(b'Checked the shelf.', 'Checked the shelf.')
