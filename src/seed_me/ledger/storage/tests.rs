@@ -352,3 +352,39 @@ fn an_answer_action_names_a_busy_writer_instead_of_folder_permissions() {
     assert_eq!(error.kind, PublishKind::Busy);
     assert_eq!(error.to_string(), "session already has a writer");
 }
+
+#[test]
+fn a_finished_read_releases_its_lock_while_a_forked_child_still_shares_it() {
+    let (root, ledger, state) = fixture();
+    // The lock file exists, so the read below takes the shared lock.
+    drop(Writer::acquire(root.path()).unwrap());
+    let mut child = 0;
+    read_consistent(root.path(), || {
+        // Any thread that forks mid-read gives its child a copy of the read's lock descriptor.
+        // SAFETY: the child only sleeps and exits, touching nothing the fork could have broken.
+        child = unsafe { libc::fork() };
+        if child == 0 {
+            unsafe {
+                libc::sleep(30);
+                libc::_exit(0);
+            }
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(child > 0, "fork failed");
+    let saved = publish(
+        root.path(),
+        &state,
+        &ledger["version"],
+        &"TEST update".into(),
+        None,
+        STAMP,
+    );
+    // SAFETY: `child` is this test's own child process; it is killed and reaped exactly once.
+    unsafe {
+        libc::kill(child, libc::SIGKILL);
+        libc::waitpid(child, std::ptr::null_mut(), 0);
+    }
+    saved.unwrap();
+}
