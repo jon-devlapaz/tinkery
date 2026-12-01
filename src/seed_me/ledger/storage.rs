@@ -150,7 +150,7 @@ pub(in crate::seed_me) fn read_consistent<T>(
         "the session's writer lock is not a regular file",
     ) {
         Ok(file) => {
-            // The open descriptor holds the shared lock until the captured read finishes.
+            // The shared lock is held until the captured read finishes, then released by name.
             if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) } != 0 {
                 let error = io::Error::last_os_error();
                 return Err(if error.kind() == io::ErrorKind::WouldBlock {
@@ -159,7 +159,7 @@ pub(in crate::seed_me) fn read_consistent<T>(
                     error.to_string()
                 });
             }
-            Some(file)
+            Some(Held(file))
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(error.to_string()),
@@ -172,7 +172,24 @@ pub(in crate::seed_me) fn read_consistent<T>(
     Ok(result)
 }
 
-struct Writer(File);
+/// A flock on the session's lock file, released by name when dropped. Closing the descriptor
+/// alone is not enough: a child forked by any thread while it was open shares the lock until that
+/// child execs or exits, and a writer that tries meanwhile is refused as busy.
+struct Held(File);
+impl Drop for Held {
+    fn drop(&mut self) {
+        // SAFETY: `self` still owns this descriptor. Unlocking it releases the lock for every
+        // descriptor that shares it, including copies in forked children.
+        unsafe {
+            libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
+        }
+    }
+}
+
+/// The exclusive lock one publication holds from its first read to its read-back.
+struct Writer {
+    _held: Held,
+}
 impl Writer {
     fn acquire(directory: &Path) -> Result<Self, PublishError> {
         let file = crate::regular_file::open(
@@ -194,15 +211,7 @@ impl Writer {
                 error.to_string().into()
             });
         }
-        Ok(Self(file))
-    }
-}
-impl Drop for Writer {
-    fn drop(&mut self) {
-        // SAFETY: `self` still owns this descriptor. Closing it also releases the lock.
-        unsafe {
-            libc::flock(self.0.as_raw_fd(), libc::LOCK_UN);
-        }
+        Ok(Self { _held: Held(file) })
     }
 }
 
