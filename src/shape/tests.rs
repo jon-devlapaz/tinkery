@@ -2386,6 +2386,13 @@ fn prompt_recovery_separates_existing_checks_from_missing_assertions() {
 }
 
 #[test]
+fn prompt_drafts_an_observable_must_not_as_a_command() {
+    let prompt = step::prompt();
+    assert!(prompt.contains("A must-not that a command can observe"));
+    assert!(prompt.contains("is an objective check: give it a cmd"));
+}
+
+#[test]
 fn prompt_recovery_does_not_turn_existing_behavior_into_a_new_goal_choice() {
     let prompt = step::prompt();
     assert!(prompt.contains("If the repo already appears to meet the confirmed goal, propose verification and repairs only for demonstrated gaps"));

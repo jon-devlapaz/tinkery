@@ -138,6 +138,10 @@ elif args[0] == 'stage':
     elif number == '3':
         if state['run']['gates'][0]['status'] != 'approved':
             refuse('TEST definition approval is pending; no worker was launched')
+        if state.get('scenario') == 'stage3-refused' and not state.get('refused'):
+            state['refused'] = True
+            save()
+            refuse('TEST skills missing; stage 3 not opened')
         assert '--here' not in args, 'build must use an isolated checkout'
         target = Path(option('--worktree')) if '--worktree' in args else Path(state['build'])
         subprocess.run(['git', 'add', 'runs'], cwd=root, check=True)

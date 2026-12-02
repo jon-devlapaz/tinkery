@@ -209,7 +209,7 @@ A read-only command writes nothing. A command that acts makes one explicit chang
 [Shape without a screen](design/shape-and-handoff.md#without-a-screen) states what each Shape
 `seed` command promises and refuses. [Start a worker](design/approve.md#start-a-worker) states
 it for `seed start`, which uses the same authorization and checks as F2. It prints F2's disclosure on stderr. It
-refuses what Approve refuses, and it starts a Tink only once. With `--operator agent`, it needs
+refuses what Approve refuses, and it starts a Tink only once. It continues a run whose worker never launched. With `--operator agent`, it needs
 the operator's relayed words in `--worker-authorization FILE`, as F2 does. An agent can add
 `--driver-session ID`, its own session ID, which each admission records for [the trace](design/tracing.md#second-slice). Launch, resume,
 verify, finish and stop still use the worker screen.

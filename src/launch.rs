@@ -724,9 +724,28 @@ impl Launch {
                     .sdlc_root
                     .clone()
                     .ok_or("seed start needs --sdlc-root")?;
-                let review =
-                    crate::approve::review(Path::new(directory), root, self.roots.records.clone())
-                        .map_err(|why| format!("{why} Nothing was started."))?;
+                let review = match crate::approve::review(
+                    Path::new(directory),
+                    root.clone(),
+                    self.roots.records.clone(),
+                ) {
+                    Ok(review) => review,
+                    // A run that never launched its worker continues rather than refusing
+                    // (2026-12-02 dogfood: a refused stage 3 left the Tink "already started").
+                    Err(why) => match crate::worker::resume_command(
+                        &root,
+                        &Path::new(directory).join(crate::seed_me::files::SEED),
+                        self.worker.clone(),
+                        crate::worker::Gate::new(self.agent, self.worker_authorization.clone())
+                            .driven_by(self.driver_session.clone()),
+                    )? {
+                        Some(resumed) => {
+                            println!("{}", serde_json::to_string_pretty(&resumed)?);
+                            return Ok(());
+                        }
+                        None => return Err(format!("{why} Nothing was started.").into()),
+                    },
+                };
                 let started = crate::worker::start_command(
                     review,
                     self.roots.records.clone(),
