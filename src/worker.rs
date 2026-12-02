@@ -149,7 +149,11 @@ pub(crate) fn start_command(
                 run.root.display()
             ),
         })?;
-    Ok(serde_json::json!({
+    Ok(started(&snapshot))
+}
+
+fn started(snapshot: &Snapshot) -> serde_json::Value {
+    serde_json::json!({
         "run": snapshot.run.slug,
         "run_id": snapshot.run.id,
         "checkout": snapshot.run.root,
@@ -160,13 +164,66 @@ pub(crate) fn start_command(
         "verify_worker_commit": snapshot.verify_worker_commit,
         "verification": snapshot.verification.as_str(),
         "next": snapshot.next,
-    }))
+    })
 }
 
-/// One read of the run whose recorded Tink is `seed`'s current bytes, for `seed wait`; `None`
-/// before any run records it. If several runs record it, the last one SDLC lists is read. Reads only. A run whose seed record is unreadable refuses, as
-/// Approve refuses, because it could be this Tink's.
-pub(crate) fn observe(root: &Path, seed: &Path) -> Result<Option<Observed>, String> {
+/// `seed start` again for a Tink whose run exists but whose worker never launched, as after a
+/// refused stage 3: it opens the build and launches the step through the same authorization as a
+/// first start. `None` when no run records this Tink. A launched worker is refused; Watch owns it.
+pub(crate) fn resume_command(
+    root: &Path,
+    seed: &Path,
+    config: Option<Config>,
+    authorization: Gate,
+) -> Result<Option<serde_json::Value>, String> {
+    // An unreadable runs list or seed record leaves Approve's own refusal standing.
+    let Some((run, report)) = recorded_run(root, seed).ok().flatten() else {
+        return Ok(None);
+    };
+    let observed = snapshot_from(&run, &report)?;
+    if !matches!(observed.state, State::NotStarted | State::Prepared) {
+        return Err(format!(
+            "This Tink has already started: its {} step is {}. Open Watch to inspect run {}.",
+            observed.step,
+            observed.state.words(),
+            run.slug
+        ));
+    }
+    let config = config.ok_or(
+        "No worker allowance. Pass --worker-model provider/model:thinking and --worker-responses N. Nothing was launched.",
+    )?;
+    let seed = recheck_run_seed(observed.seed.clone(), observed.pin().target.as_ref())?;
+    eprintln!(
+        "Run {} exists, but its worker never launched. seed start continues it.\n\
+         Tink Contract SHA-256: {}\nPi model: {}\nResponse cap: {}\nCheckout: {}\n\
+         Your goal, confirmed Tink Contract and relevant source files go to that provider.{}",
+        run.slug,
+        seed.target
+            .as_ref()
+            .map_or("", |target| target.sha256.as_str()),
+        config.model,
+        config.responses,
+        run.root.display(),
+        authorization.disclosure(Some((&seed, &config)))
+    );
+    let snapshot = if observed.state == State::Prepared {
+        if observed.model != config.model
+            || observed.responses != config.responses
+            || observed.verify_worker_commit != config.verify_worker_commit
+        {
+            return Err("The prepared worker differs from this model, allowance or verification grant. Nothing was launched.".into());
+        }
+        admit(&authorization, &run, observed.clone(), observed.pin(), true)?;
+        snapshot(&run)?
+    } else {
+        next_step(&authorization, &run, &report, observed.pin(), &config)?
+    };
+    Ok(Some(started(&snapshot)))
+}
+
+/// The run SDLC lists for `seed`'s current bytes, and its report. If several runs record it, the
+/// last one SDLC lists. A run whose seed record is unreadable refuses, because it could be this Tink's.
+fn recorded_run(root: &Path, seed: &Path) -> Result<Option<(Run, sdlc::Run)>, String> {
     canonical_root(root)?;
     let runs = sdlc::list(root, &AtomicBool::new(false), sdlc::DEADLINE)?
         .ok_or("The checkout reported no runs list.")?;
@@ -185,7 +242,17 @@ pub(crate) fn observe(root: &Path, seed: &Path) -> Result<Option<Observed>, Stri
         .as_str()
         .ok_or("The run has no name.")?;
     let report = status(root, slug)?;
-    let observed = snapshot_from(&identity(root, slug, &report)?, &report)?;
+    Ok(Some((identity(root, slug, &report)?, report)))
+}
+
+/// One read of the run whose recorded Tink is `seed`'s current bytes, for `seed wait`; `None`
+/// before any run records it. If several runs record it, the last one SDLC lists is read. Reads only. A run whose seed record is unreadable refuses, as
+/// Approve refuses, because it could be this Tink's.
+pub(crate) fn observe(root: &Path, seed: &Path) -> Result<Option<Observed>, String> {
+    let Some((run, report)) = recorded_run(root, seed)? else {
+        return Ok(None);
+    };
+    let observed = snapshot_from(&run, &report)?;
     Ok(Some(Observed {
         run: observed.run.slug,
         state: observed.state,

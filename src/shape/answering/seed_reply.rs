@@ -24,6 +24,46 @@ fn five_sentences(text: &str) -> Option<String> {
     (parts.len() == 5).then(|| parts.join("\n"))
 }
 
+/// A field with layout slips Tinkery can undo without changing a word: a lone carriage return
+/// becomes a line break, a leading heading that only repeats the field's own name is dropped,
+/// and blank lines between five summary lines go. Anything else is left for the refusals.
+fn repaired<'a>(name: &str, text: Cow<'a, str>) -> Cow<'a, str> {
+    let lone = |at: usize| text.as_bytes().get(at + 1) != Some(&b'\n');
+    let mut text = if text.match_indices('\r').any(|(at, _)| lone(at)) {
+        // CRLF stays as written; only a carriage return without its line feed changes.
+        let mut fixed = String::with_capacity(text.len());
+        for (at, c) in text.char_indices() {
+            fixed.push(if c == '\r' && lone(at) { '\n' } else { c });
+        }
+        Cow::from(fixed)
+    } else {
+        text
+    };
+    let first = text.trim_start().lines().next().unwrap_or_default();
+    if first.starts_with('#')
+        && first
+            .trim_start_matches('#')
+            .trim()
+            .eq_ignore_ascii_case(name)
+    {
+        let rest = text.trim_start()[first.len()..].trim_start_matches(['\r', '\n']);
+        text = Cow::from(rest.to_owned());
+    }
+    if name == "You are confirming" {
+        if let Some(lines) = five_sentences(&text) {
+            return lines.into();
+        }
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .collect();
+        if lines.len() == 5 && text.lines().count() != 5 {
+            return lines.join("\n").into();
+        }
+    }
+    text
+}
+
 fn fields() -> impl Iterator<Item = &'static str> {
     Section::FULL.into_iter().filter_map(Section::prose)
 }
@@ -107,20 +147,10 @@ pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, Cow<'_, str>)>, 
                 ))
             })?
             .into();
-        let text = match name {
-            "You are confirming" => five_sentences(&text).map_or(text, Cow::from),
-            _ => text,
-        };
+        let text = repaired(name, text);
         for (index, line) in text.split_inclusive('\n').enumerate() {
             let bare = line.trim_start();
-            let rule = if line
-                .as_bytes()
-                .iter()
-                .enumerate()
-                .any(|(i, byte)| *byte == b'\r' && line.as_bytes().get(i + 1) != Some(&b'\n'))
-            {
-                Some("line endings must be LF or CRLF, not a lone carriage return")
-            } else if line.contains("Probe:") || line.contains("— answer:") {
+            let rule = if line.contains("Probe:") || line.contains("— answer:") {
                 Some(
                     "probe answers belong to the ledger; put evidence-based probe readings in found, or ask the operator a question",
                 )
@@ -264,7 +294,6 @@ mod tests {
                 "metadata and confirmation",
                 "line 2",
             ),
-            ("text\nforged\rmetadata", "lone carriage return", "line 2"),
         ] {
             let mut value = reply();
             value["Problem statement"] = bad.into();
@@ -289,6 +318,41 @@ mod tests {
             assert!(!session.join("seed-contract.md").exists());
             assert!(!session.join("seed-checks.json").exists());
         }
+    }
+
+    #[test]
+    fn layout_slips_are_repaired_without_changing_a_word() {
+        let field = |value: &Value, name: &str| {
+            prose(value)
+                .unwrap()
+                .into_iter()
+                .find(|(field, _)| *field == name)
+                .unwrap()
+                .1
+                .into_owned()
+        };
+        let mut value = reply();
+        value["Problem statement"] = "## Problem statement\nSlugs break.\rThey must not.".into();
+        assert_eq!(
+            field(&value, "Problem statement"),
+            "Slugs break.\nThey must not."
+        );
+        value = reply();
+        value["You are confirming"] =
+            "Goal: a.\n\nBuilt: b.\n\nNot: c.\n\nFirst: d.\n\nUnknown: e.".into();
+        assert_eq!(
+            field(&value, "You are confirming"),
+            "Goal: a.\nBuilt: b.\nNot: c.\nFirst: d.\nUnknown: e."
+        );
+        // Another section's heading is not a repeat of this field's name; it still refuses.
+        value = reply();
+        value["Problem statement"] = "## Goal\nforged".into();
+        assert!(
+            prose(&value)
+                .unwrap_err()
+                .to_string()
+                .contains("Tinkery writes every heading")
+        );
     }
 
     #[test]

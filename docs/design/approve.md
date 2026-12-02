@@ -151,7 +151,10 @@ One response may already be in flight at the cap. Configuration is not permissio
 Approve does, refuses what Approve refuses, prints F2's disclosure on stderr, and starts through
 the same checks and authorization record. It prints the started worker as JSON. The typed
 command is the start action itself: no screen shows the disclosure first, so the person or the
-relayed words must already cover this Tink.
+relayed words must already cover this Tink. If the Tink's run exists but its worker never
+launched, as after a refused stage 3 or launch, `seed start` continues that run through the same
+door instead of refusing it as started: it opens the build checkout if needed, then prepares and
+launches the `build` step. It refuses a run whose worker launched; Watch owns that run.
 
 With `--operator agent`, F2, `seed start`, `l`, `u` and `n` share one relayed-authorization door requiring
 `--worker-authorization FILE`. The operator

@@ -137,6 +137,34 @@ def needs_allowance_and_checkout():
     print('PASS seed start needs an allowance, a declaration and a checkout, and starts once')
 
 
+def resumes_a_run_that_never_launched():
+    """A start refused after its run exists continues that run; a launched worker is Watch's."""
+    for scenario, refusal in [('stage3-refused', 'stage 3 not opened'),
+                              ('launch-refused', 'prepared step retained')]:
+        with tempfile.TemporaryDirectory(prefix='tinkery-TEST-start-resume-') as directory:
+            fixture = Fixture(Path(directory).resolve(), scenario=scenario)
+            path = authorization(fixture, 'matching')
+            first = command(fixture, path)
+            assert first.returncode != 0 and refusal in first.stderr, first
+            # The refused launch is logged as an attempt; SDLC kept its step prepared.
+            tried = len(fixture.admissions())
+            assert fixture.read()['run'] and fixture.read().get('step', {}).get('state', 'prepared') == 'prepared'
+            # Without the operator's words the agent continues nothing.
+            refused = command(fixture, None)
+            assert refused.returncode != 0 and len(fixture.admissions()) == tried, refused
+            again = command(fixture, path)
+            assert again.returncode == 0, again
+            resumed = json.loads(again.stdout)
+            assert resumed['run'] == 'test-worker' and resumed['step'] == 'build', resumed
+            assert 'never launched' in again.stderr and 'Tink Contract SHA-256:' in again.stderr, again
+            assert len(fixture.admissions()) == tried + 1, fixture.admissions()
+            assert len([c for c in fixture.calls() if c['argv'][0] == 'new']) == 1, 'a second run was created'
+            third = command(fixture, path)
+            assert third.returncode != 0 and 'already started' in third.stderr, third
+            assert len(fixture.admissions()) == tried + 1, 'one Tink admitted two workers'
+        print(f'PASS seed start continues a run whose worker never launched ({scenario})')
+
+
 def a_human_types_the_start():
     """A human's typed `seed start` is their own start: no relayed words and no screen."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-start-human-') as directory:
@@ -214,6 +242,7 @@ if __name__ == '__main__':
     verify_only_with_a_grant()
     the_driver_session_is_a_recorded_link()
     needs_allowance_and_checkout()
+    resumes_a_run_that_never_launched()
     a_human_types_the_start()
     for case in (*ALLOWED, *REFUSED):
         same_as_screen(case)
