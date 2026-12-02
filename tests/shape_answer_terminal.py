@@ -7,7 +7,7 @@ model failure, stopping a step, a helper refusal, a reply that tries to confirm 
 seed finding that looks like a secret, a practice session's confirmation, a citation that isn't in the folder,
 and steps that found nothing."""
 from terminal_process import wait_deadline, wait_output
-import fcntl, hashlib, importlib.util, json, os, select, signal, struct, tempfile, termios, time
+import fcntl, hashlib, json, os, select, struct, tempfile, termios, time
 import test_launch as subprocess
 from pathlib import Path
 from vt_screen import Screen

@@ -4,9 +4,7 @@ import json
 from datetime import datetime, timezone
 import os
 from pathlib import Path
-import select
 import tempfile
-import time
 from unittest.mock import patch
 
 from shape_answer_terminal import Run, ESC, F1, F2

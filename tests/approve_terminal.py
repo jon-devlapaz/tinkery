@@ -8,7 +8,6 @@ import hashlib
 import json
 import os
 import re
-import select
 import shlex
 import shutil
 import struct

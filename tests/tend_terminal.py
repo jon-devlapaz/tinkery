@@ -1,6 +1,6 @@
 """Tend journeys with synthetic sessions and explicit TEST links; no model calls."""
 from terminal_process import wait_deadline, wait_output
-import base64, fcntl, json, os, re, select, struct, tempfile, termios, time
+import fcntl, json, os, re, struct, tempfile, termios, time
 import test_launch as subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -116,7 +116,6 @@ def journey(width, height, kind='garden'):
             wait(lambda: selected(0))
             assert ended_goal not in screen.text(), screen.text()
             assert screen.text().splitlines()[height-4].strip().startswith('1 ended not shown'), screen.text()
-            visible = [label for label in labels if any(label in line for line in garden_lines())]
             assert any('\u2801' <= char <= '\u28ff' for line in garden_lines() for char in line), screen.text()
             assert 'page ' not in screen.text(), screen.text()
             if width == 100 and kind == 'garden':

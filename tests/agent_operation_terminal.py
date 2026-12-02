@@ -5,10 +5,8 @@ import copy
 import json
 import os
 import re
-import select
 import shlex
 import tempfile
-import time
 from pathlib import Path
 import test_launch as subprocess
 from shape_answer_terminal import Run, BINARY, QUESTION, SEED, ESC, F2, helper, files

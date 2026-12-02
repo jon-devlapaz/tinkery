@@ -6,7 +6,6 @@ from pathlib import Path
 import re
 import sys
 import tempfile
-import time
 
 import session_fixture as ledger
 import test_launch as subprocess

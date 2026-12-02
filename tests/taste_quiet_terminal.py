@@ -8,12 +8,10 @@ import json
 import os
 from pathlib import Path
 import re
-import select
 import struct
 import sys
 import tempfile
 import termios
-import time
 import test_launch as subprocess
 from taste_terminal import FAKE, GOAL, HEAD, REPO, RUN_ID, URL, confirmed_seed, fixture, tree
 from vt_screen import Screen

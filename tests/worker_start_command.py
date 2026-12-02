@@ -3,7 +3,6 @@ with stub SDLC admissions and no provider."""
 import json
 import os
 from pathlib import Path
-import sys
 import tempfile
 
 import test_launch as subprocess

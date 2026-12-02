@@ -2,7 +2,7 @@
 Opening and reading write nothing; answering (F2) is covered by shape_answer_terminal.py. Under an agent
 launch declaration Shape only reads: F2 and every writing F1 action are held and say why (#247)."""
 from terminal_process import wait_deadline, wait_output
-import base64, fcntl, importlib.util, os, re, select, struct, tempfile, termios, time
+import base64, fcntl, os, re, select, struct, tempfile, termios, time
 import test_launch as subprocess
 from pathlib import Path
 from vt_screen import Screen

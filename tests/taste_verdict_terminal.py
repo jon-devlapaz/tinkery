@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-import time
 
 import test_launch as subprocess
 from terminal_process import wait_deadline, TerminalProcess, wait_output

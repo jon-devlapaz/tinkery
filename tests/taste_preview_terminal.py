@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import select
 import shutil
 import socket
 import struct
@@ -14,7 +13,7 @@ import tempfile
 import termios
 import time
 import test_launch as subprocess
-from taste_terminal import FAKE, REPO, RUN_ID, URL, confirmed_seed, fixture, tree
+from taste_terminal import FAKE, REPO, confirmed_seed, fixture, tree
 from vt_screen import Screen
 
 SERVER = '''import http.server, json, os, socket, socketserver, subprocess, sys, time

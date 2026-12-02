@@ -8,7 +8,6 @@ import re
 import stat
 import sys
 import tempfile
-import time
 
 import test_launch as subprocess
 from terminal_process import wait_deadline, TerminalProcess, wait_output
