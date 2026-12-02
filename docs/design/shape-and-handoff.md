@@ -950,7 +950,8 @@ is recorded as unknown. It blocks nothing, and a goal that names no issue reads 
   in their own words, or types `skip`, as the screen says. Asked after findings were already recorded, it carries
   `NOT independent: asked after findings were shown.`
 - A seed reply's `risks` lists each risk the operator's own pre-mortem answer names: its words, copied
-  on one line, with either one check (its exact statement, or text quoting its command) or an
+  on one line, with either one check (its number in `checks`, which the prompt asks for; its exact
+  statement; or text quoting its command) or an
   `out_of_scope` line. Tinkery refuses the draft when the answer is substantive and the list is empty,
   when the words are not in the answer, or when the check names no saved check. Skipped, "not sure" and delegated answers owe no list,
   but a draft may copy risks from a delegated agent's answer; Tinkery labels them as that agent's words.

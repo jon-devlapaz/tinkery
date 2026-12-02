@@ -946,7 +946,7 @@ Commit tinkery.preview at the project root: one JSON object on one line with exa
 
 /// The Tink's pre-mortem lines: each risk in the answer's words, with the check that must fail if
 /// it happens or the out-of-scope line confirmed with the Tink. Refuses words not in the settled
-/// `answer`, a check named by neither its exact statement nor its command, and an operator's
+/// `answer`, a check named by neither its number, its exact statement nor its command, and an operator's
 /// substantive answer with no
 /// risk named. A delegated answer owes no list. It cannot tell whether every risk was named (#1010).
 fn pre_mortem_block(
@@ -979,6 +979,19 @@ fn pre_mortem_block(
             ));
         }
         let line = match &risk.covered {
+            Cover::Numbered(number) => {
+                let Some(saved) = checks
+                    .get(number - 1)
+                    .and_then(|c| c["statement"].as_str())
+                    .map(str::trim)
+                else {
+                    return refuse(format!(
+                        "risk {} names check {number}, and the draft has no check {number}",
+                        n + 1
+                    ));
+                };
+                format!("Check: {saved}")
+            }
             // Decode may restore a Done when line's letter case in the check only (#432).
             // A risk may name its check by statement or quote its command; the longest quoted
             // command wins, so `pytest` never claims a risk that quotes `pytest -k flip`.
@@ -1094,6 +1107,8 @@ pub(super) struct Risk {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Cover {
+    /// The number of the check that would fail if the risk happened, 1 for the first (#1100).
+    Numbered(usize),
     /// The exact statement of the check that would fail if the risk happened.
     Check(String),
     /// Why this Tink leaves the risk out; the operator confirms it with the Tink.
@@ -1115,7 +1130,9 @@ fn risks(value: &Value) -> Option<Vec<Risk>> {
                         .map(str::to_owned)
                 })
             };
+            let number = r.get("check").and_then(Value::as_u64).filter(|n| *n > 0);
             let covered = match (field("check"), field("out_of_scope")) {
+                (Some(None), None) if number.is_some() => Cover::Numbered(number? as usize),
                 (Some(Some(check)), None) => Cover::Check(check),
                 (None, Some(Some(line))) => Cover::OutOfScope(line),
                 _ => return None,
@@ -1255,7 +1272,7 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
             let Some(risks) = value.get("risks").map_or(Some(Vec::new()), risks) else {
                 return Err(concat!(
                     "Tink draft reply field risks must list each risk the operator's pre-mortem names, each with ",
-                    "risk (their words, one line), and either check (one check's exact statement) or out_of_scope."
+                    "risk (their words, one line), and either check (the number of one check in checks, 1 for the first) or out_of_scope."
                 )
                 .to_owned());
             };
