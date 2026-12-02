@@ -72,7 +72,9 @@ pub(super) fn names(directory: &File, folders_only: bool) -> io::Result<Listing<
                 }
             }
         } else if !bytes.ends_with(b".md")
-            || !(bytes.starts_with(b"thought-") || bytes.starts_with(b"goal-"))
+            || ![&b"thought-"[..], b"decision-", b"goal-"]
+                .iter()
+                .any(|kind| bytes.starts_with(kind))
         {
             continue;
         }
@@ -127,7 +129,12 @@ pub(super) fn publish(directory: &File, name: &str, page: &str) -> io::Result<()
             AtFlags::empty(),
         ) {
             Ok(()) => Ok(()),
-            Err(Errno::EXIST) if read_page(directory, name)? == page => Ok(()),
+            // The same page saved again keeps the first one and its stamp.
+            Err(Errno::EXIST)
+                if super::undated(&read_page(directory, name)?).1 == super::undated(page).1 =>
+            {
+                Ok(())
+            }
             Err(Errno::EXIST) => Err(io::Error::new(
                 ErrorKind::AlreadyExists,
                 "A different Think page already has this identity. The existing page was kept.",

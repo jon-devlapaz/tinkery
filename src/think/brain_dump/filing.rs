@@ -18,6 +18,8 @@ pub(super) struct Filing {
 /// What the operator asked to file. Only a confirmed goal can start the ledger save.
 pub(super) enum Item {
     FreshThought,
+    /// The fresh words, filed as a decision. Only a project garden can hold one.
+    FreshDecision,
     Original(usize),
     Goal,
 }
@@ -45,7 +47,7 @@ impl BrainDump {
 
     /// List available destinations without filing anything.
     pub(super) fn choose_garden(&mut self, item: Item) {
-        if matches!(item, Item::FreshThought) && self.input.text.is_empty() {
+        if matches!(item, Item::FreshThought | Item::FreshDecision) && self.input.text.is_empty() {
             self.screen.show(Overlay::None);
             self.refuse("Write something first. Nothing saved.");
             return;
@@ -98,7 +100,7 @@ impl BrainDump {
                 }
                 return;
             }
-            Item::FreshThought => &self.input.text,
+            Item::FreshThought | Item::FreshDecision => &self.input.text,
             Item::Original(index) => &self.conversation.sources()[index].text,
         };
         let wiki = self
@@ -107,9 +109,15 @@ impl BrainDump {
             .wiki
             .as_ref()
             .expect("project filing enabled");
-        match wiki.file_thought(&name, words) {
+        let decision = matches!(item, Item::FreshDecision);
+        let filed = if decision {
+            wiki.file_decision(&name, words)
+        } else {
+            wiki.file_thought(&name, words)
+        };
+        match filed {
             Ok(()) => {
-                let fresh = matches!(item, Item::FreshThought);
+                let fresh = matches!(item, Item::FreshThought | Item::FreshDecision);
                 if fresh {
                     self.input = Note::new("");
                     self.shaping.encoded_bytes = None;
@@ -117,10 +125,12 @@ impl BrainDump {
                 self.notice = Notice::Receipt(layout::Receipt::FiledThought {
                     garden: name,
                     fresh,
+                    decision,
                 });
             }
             Err(reason) => self.refuse(format!(
-                "Could not file thought in {}: {}",
+                "Could not file {} in {}: {}",
+                if decision { "decision" } else { "thought" },
                 crate::shown_line(&name),
                 crate::shown_line(&reason)
             )),

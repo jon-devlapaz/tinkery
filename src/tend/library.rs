@@ -196,7 +196,9 @@ impl Library {
                     match key.code {
                         KeyCode::Esc => *reader = None,
                         KeyCode::Char('g') => {
-                            if let Some(WikiEntry::Thought(words)) = entry {
+                            if let Some(WikiEntry::Thought(words) | WikiEntry::Decision(words)) =
+                                entry
+                            {
                                 return Action::Next(Next::Think(Some(words.clone())));
                             }
                         }
@@ -221,7 +223,7 @@ impl Library {
                         KeyCode::Enter => {
                             *reader = entry.map(|entry| {
                                 Page::plain(match entry {
-                                    WikiEntry::Thought(words) => words,
+                                    WikiEntry::Thought(words) | WikiEntry::Decision(words) => words,
                                     WikiEntry::Goal { goal, .. } => goal,
                                 })
                             });
@@ -280,7 +282,9 @@ impl Library {
                 {
                     let session = live(entry, ids);
                     let keys = match entry {
-                        WikiEntry::Thought(_) => "g open in Think   esc back",
+                        WikiEntry::Thought(_) | WikiEntry::Decision(_) => {
+                            "g open in Think   esc back"
+                        }
                         WikiEntry::Goal { .. } => match session {
                             Some(s) if s.stage.can_shape() => "s shape   r history   esc back",
                             Some(_) => "r history   esc back",
@@ -355,6 +359,7 @@ impl Library {
                     let (kind, words, style) = match &rows.items[i] {
                         WikiEntry::Goal { goal, .. } => ("Goal", goal, palette.ink),
                         WikiEntry::Thought(words) => ("Thought", words, palette.violet),
+                        WikiEntry::Decision(words) => ("Decision", words, palette.ink),
                     };
                     (
                         format!("{kind} · {}", words.lines().next().unwrap_or("")),
