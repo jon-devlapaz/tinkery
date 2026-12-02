@@ -730,6 +730,9 @@ impl Launch {
                     self.roots.records.clone(),
                 ) {
                     Ok(review) => review,
+                    Err(why) if !why.starts_with(crate::approve::ALREADY_STARTED) => {
+                        return Err(format!("{why} Nothing was started.").into());
+                    }
                     // A run that never launched its worker continues rather than refusing
                     // (2026-12-02 dogfood: a refused stage 3 left the Tink "already started").
                     Err(why) => match crate::worker::resume_command(

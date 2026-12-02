@@ -163,6 +163,19 @@ def resumes_a_run_that_never_launched():
             assert third.returncode != 0 and 'already started' in third.stderr, third
             assert len(fixture.admissions()) == tried + 1, 'one Tink admitted two workers'
         print(f'PASS seed start continues a run whose worker never launched ({scenario})')
+    # A prepared later step follows a worker that ran: Watch owns that run, so seed start refuses it.
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-start-resume-') as directory:
+        fixture = Fixture(Path(directory).resolve(), scenario='launch-refused')
+        path = authorization(fixture, 'matching')
+        assert command(fixture, path).returncode != 0
+        tried = len(fixture.admissions())
+        state = json.loads(fixture.state.read_text())
+        state['step']['name'] = 'build-2'
+        fixture.state.write_text(json.dumps(state))
+        later = command(fixture, path)
+        assert later.returncode != 0 and 'already started' in later.stderr, later
+        assert len(fixture.admissions()) == tried, 'seed start launched a later step'
+    print('PASS seed start refuses a prepared later step')
 
 
 def a_human_types_the_start():

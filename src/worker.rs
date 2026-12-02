@@ -181,7 +181,11 @@ pub(crate) fn resume_command(
         return Ok(None);
     };
     let observed = snapshot_from(&run, &report)?;
-    if !matches!(observed.state, State::NotStarted | State::Prepared) {
+    // Only the first step can be unlaunched in a run that never launched; a prepared later step
+    // follows a worker that ran, and Watch owns that run.
+    let never_launched = observed.state == State::NotStarted
+        || (observed.state == State::Prepared && observed.step == "build");
+    if !never_launched {
         return Err(format!(
             "This Tink has already started: its {} step is {}. Open Watch to inspect run {}.",
             observed.step,
@@ -196,7 +200,9 @@ pub(crate) fn resume_command(
     eprintln!(
         "Run {} exists, but its worker never launched. seed start continues it.\n\
          Tink Contract SHA-256: {}\nPi model: {}\nResponse cap: {}\nCheckout: {}\n\
-         Your goal, confirmed Tink Contract and relevant source files go to that provider.{}",
+         Your goal, confirmed Tink Contract and relevant source files go to that provider. \
+         The worker may edit, run commands and commit inside its build checkout.\n\
+         Definition gates still apply; passing checks is not your acceptance.{}",
         run.slug,
         seed.target
             .as_ref()
@@ -206,6 +212,9 @@ pub(crate) fn resume_command(
         run.root.display(),
         authorization.disclosure(Some((&seed, &config)))
     );
+    if config.verify_worker_commit {
+        eprintln!("{VERIFY_DISCLOSURE}");
+    }
     let snapshot = if observed.state == State::Prepared {
         if observed.model != config.model
             || observed.responses != config.responses

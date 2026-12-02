@@ -91,7 +91,7 @@ Keep suite runs as separate cmd checks; never duplicate another check's command 
 For an objective browser check, use cmd for an existing targeted test or provisional for a test that needs to be added. The authorized delivery agent owns setup and execution.
 Write the complete procedure in expect for an objective check: starting state, exact sample input including punctuation, ordered actions and observable pass results. Keep linked actions together, and put what must fail in failure_case.
 # 2026-12-02 Mac dogfood: "no new dependencies" became a judge check, so verify waited on a person.
-A must-not that a command can observe, such as no new dependency, no new file outside one folder or no network import, is an objective check: give it a cmd that reads the changed files or the manifest and fails when the forbidden thing is present, never a judge record.
+A must-not that a command can observe, such as no new dependency, no new file outside one folder or no network import, is an objective check: give it a cmd that reads the checkout's current source files and manifests (no git base, no diff) and fails when the forbidden thing is present, never a judge record. Such a cmd counts as a form known to fail when absent.
 Keep judge records (you judge) for decisions that need human judgment. In how_to_judge, say what concrete result to inspect, what question to answer and what the answer can change.
 Do not run checks in Shape. Leave execution to the explicitly authorized delivery agent. Seed confirmation does not authorize a run or accept the result.
 
