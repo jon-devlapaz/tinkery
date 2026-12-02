@@ -1321,6 +1321,22 @@ fn the_reply_is_a_question_or_a_seed_and_never_a_confirmation() {
         (found[0].checked.as_str(), found[0].observed.as_str()),
         ("src/lib.rs:9", "the palette")
     );
+    // A field name with stray spaces is that field, so later steps that add to it by name find it.
+    let padded = r#"{"next":"seed","readings":[],"assumed":[],"review":{"contradictions":[],"decided":[],"done":[],"failure_cases":["TEST wrong result must fail"]},"confirming":{"Risks and verification ":"TEST risks","Downstream handoff ":"TEST handoff"},"checks":[{"statement":"TEST","kind":"judge","source":"TEST"}],"found":[]}"#;
+    let Next::Seed { confirming, .. } = decode(padded, "").unwrap() else {
+        panic!("not a seed")
+    };
+    assert_eq!(
+        confirming,
+        serde_json::json!({"Risks and verification":"TEST risks","Downstream handoff":"TEST handoff"})
+    );
+    let twice = padded.replace(r#""Downstream handoff ""#, r#""Risks and verification""#);
+    assert!(
+        decode(&twice, "")
+            .unwrap_err()
+            .contains("names Risks and verification twice"),
+        "{twice}"
+    );
     for reply in [
         "{\"next\":\"confirm\",\"revision\":\"r1\"}",
         "{\"next\":\"question\"}",
@@ -2390,6 +2406,13 @@ fn prompt_drafts_an_observable_must_not_as_a_command() {
     let prompt = step::prompt();
     assert!(prompt.contains("A must-not that a command can observe"));
     assert!(prompt.contains("is an objective check: give it a cmd"));
+}
+
+#[test]
+fn prompt_keeps_machine_facts_out_of_provisional_checks() {
+    let prompt = step::prompt();
+    assert!(prompt.contains("A provisional check must fail before the change and pass after it."));
+    assert!(prompt.contains("never in a check of its own"));
 }
 
 #[test]
