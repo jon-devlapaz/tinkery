@@ -38,6 +38,9 @@ def environment(base=None, *, home=None):
             atexit.register(_home.cleanup)
         home = _home.name
     env['HOME'] = str(home)
+    # A dogfood kit points Pi at the operator's own login; a TEST HOME never reads it.
+    for name in ('PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR'):
+        env.pop(name, None)
     env.setdefault('TINKERY_NODE', '/tinkery-TEST-no-node')
     return _checked_environment(env, create=True)
 

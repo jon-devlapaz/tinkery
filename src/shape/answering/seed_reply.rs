@@ -2,6 +2,27 @@
 
 use super::{Refusal, Value, ledger};
 use crate::seed_me::files::Section;
+use std::borrow::Cow;
+
+/// The five summary lines when a draft wrote them as five sentences on one line (2026-12-02 Haiku
+/// dogfood). Splits only before a capitalised sentence, keeps every word, and gives nothing unless
+/// exactly five sentences result.
+fn five_sentences(text: &str) -> Option<String> {
+    let line = text.trim();
+    if line.contains('\n') {
+        return None;
+    }
+    let mut parts = vec![];
+    let mut start = 0;
+    for (at, _) in line.match_indices(". ") {
+        if line[at + 2..].starts_with(|c: char| c.is_uppercase()) {
+            parts.push(&line[start..=at]);
+            start = at + 2;
+        }
+    }
+    parts.push(&line[start..]);
+    (parts.len() == 5).then(|| parts.join("\n"))
+}
 
 fn fields() -> impl Iterator<Item = &'static str> {
     Section::FULL.into_iter().filter_map(Section::prose)
@@ -57,7 +78,7 @@ pub(super) fn instructions(reference: &str) -> Result<String, Refusal> {
     ))
 }
 
-pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, &str)>, Refusal> {
+pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, Cow<'_, str>)>, Refusal> {
     let refuse = |reason: String| {
         Refusal::Rejected(format!("Tink draft reply {reason}; nothing was saved."))
     };
@@ -76,7 +97,7 @@ pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, &str)>, Refusal>
     }
     let mut result = Vec::new();
     for name in fields() {
-        let text = object
+        let text: Cow<'_, str> = object
             .get(name)
             .and_then(Value::as_str)
             .filter(|text| !text.trim().is_empty())
@@ -84,7 +105,12 @@ pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, &str)>, Refusal>
                 refuse(format!(
                     "field confirming / {name} must be a non-empty string"
                 ))
-            })?;
+            })?
+            .into();
+        let text = match name {
+            "You are confirming" => five_sentences(&text).map_or(text, Cow::from),
+            _ => text,
+        };
         for (index, line) in text.split_inclusive('\n').enumerate() {
             let bare = line.trim_start();
             let rule = if line
@@ -118,7 +144,7 @@ pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, &str)>, Refusal>
                 )));
             }
         }
-        let headings = ledger::prose_headings(text)
+        let headings = ledger::prose_headings(&text)
             .map_err(|reason| refuse(format!("field confirming / {name}: {reason}")))?;
         if let Some((offset, heading)) = headings.first() {
             let line = text[..*offset]
@@ -301,6 +327,54 @@ mod tests {
                 .to_string()
                 .contains("exactly five non-empty summary lines")
         );
+    }
+
+    #[test]
+    fn a_one_line_summary_of_five_sentences_is_split_word_for_word() {
+        // 2026-12-02 Haiku 5.5 dogfood, draft 1: five summary sentences on one line.
+        let haiku = "Goal: add slugify(text) to slug.py with lowercase output, single-hyphen word joins and punctuation dropped, covered by python3 -m unittest. What gets built: the slugify body in slug.py and assertions for spaces, punctuation and the empty string in test_slug.py. What does not: new dependencies. Proposed first slice: implement slugify and run python3 -m unittest -v test_slug from the repository root. Unknowns: non-ASCII handling is not settled.";
+        let mut value = reply();
+        value["You are confirming"] = haiku.into();
+        let fields = prose(&value).unwrap();
+        let summary = &fields
+            .iter()
+            .find(|(name, _)| *name == "You are confirming")
+            .unwrap()
+            .1;
+        assert_eq!(summary.lines().count(), 5, "{summary}");
+        assert_eq!(summary.replace('\n', " "), haiku, "a word changed");
+        assert!(
+            summary.lines().nth(2) == Some("What does not: new dependencies."),
+            "{summary}"
+        );
+        // Four or six sentences, or a blank or non-string handoff, still refuse.
+        for (field, bad, refusal) in [
+            (
+                "You are confirming",
+                Value::from("Goal: one. Built: two. Not: three. Unknown: four."),
+                "exactly five non-empty summary lines",
+            ),
+            (
+                "You are confirming",
+                Value::from("A: 1. B: 2. C: 3. D: 4. E: 5. F: 6."),
+                "exactly five non-empty summary lines",
+            ),
+            (
+                "Downstream handoff",
+                Value::from(" "),
+                "Downstream handoff must be a non-empty string",
+            ),
+            (
+                "Downstream handoff",
+                Value::Null,
+                "Downstream handoff must be a non-empty string",
+            ),
+        ] {
+            let mut value = reply();
+            value[field] = bad;
+            let error = prose(&value).unwrap_err().to_string();
+            assert!(error.contains(refusal), "{refusal}: {error}");
+        }
     }
 
     #[test]
