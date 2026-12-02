@@ -728,7 +728,7 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   (2026-12-02 Haiku dogfood: two whole drafts were lost to these slips).
   Other layout slips that change no word are repaired too: a lone carriage return becomes a
   line break, a leading heading that repeats the field's own name is dropped, and blank lines
-  between exactly five summary lines go. Any other heading, fence, comment or metadata line
+  between exactly five summary lines go. A field name with stray spaces around it names that field; two spellings of one field refuse. Any other heading, fence, comment or metadata line
   still refuses.
   Counts and reversal indicators belong to the ledger-computed confirmation summary.
   Drafting instructions retain names supplied
