@@ -2393,6 +2393,13 @@ fn prompt_drafts_an_observable_must_not_as_a_command() {
 }
 
 #[test]
+fn prompt_keeps_machine_facts_out_of_provisional_checks() {
+    let prompt = step::prompt();
+    assert!(prompt.contains("A provisional check must fail before the change and pass after it."));
+    assert!(prompt.contains("never in a check of its own"));
+}
+
+#[test]
 fn prompt_recovery_does_not_turn_existing_behavior_into_a_new_goal_choice() {
     let prompt = step::prompt();
     assert!(prompt.contains("If the repo already appears to meet the confirmed goal, propose verification and repairs only for demonstrated gaps"));
