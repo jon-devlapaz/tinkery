@@ -132,6 +132,10 @@ def journey(agent):
         assert ready == {'stage': 'ready', 'revision': 'r1', 'ended': False}
         confirmed = json.loads((Path(session) / 'seed-confirmation.json').read_text())
         assert confirmed['source'] == f'tinkery seed step confirm {draft["sha256"]}', confirmed
+        # #1055: a headless confirm names the command it ran and claims no terminal typing.
+        assert 'typed confirm' not in json.dumps(confirmed), confirmed
+        if agent:
+            assert 'tinkery seed step confirm' in confirmed['actor']['action'], confirmed
         assert helper.status(Path(session))['handoff']['verified']
         assert len(run.calls()) == 2, 'Confirming called a model'
         print(f'seed command journey passed: {"agent" if agent else "human"}, 6 commands, 2 stub calls, decided-without-you listed, verified seed')

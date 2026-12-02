@@ -10,6 +10,7 @@ const DECLARED_AGENT: &str = "declared: agent";
 const NOT_DECLARED: &str = "not declared";
 const TYPED_CONFIRM: &str = "typed confirm at this terminal";
 const TEND_SAVE: &str = "pressed F2 to save the displayed Tend goal";
+const HEADLESS_CONFIRM: &str = "ran tinkery seed step confirm; nobody typed at a terminal";
 const UNVERIFIED: &str = "declaration is not verified identity";
 
 /// Whether an action is cheap to undo, as the caller classified it.
@@ -222,6 +223,23 @@ impl GoalConfirmation {
         }
     }
 
+    /// The same declaration, recorded as the headless `seed step confirm` command (#1055).
+    /// Named context is kept unchanged; only a terminal declaration names a terminal action.
+    pub(crate) fn headless_confirm(self) -> Self {
+        match self {
+            Self::Terminal {
+                declaration,
+                identity,
+                ..
+            } => Self::Terminal {
+                declaration,
+                action: HEADLESS_CONFIRM.into(),
+                identity,
+            },
+            named => named,
+        }
+    }
+
     /// Checks completeness and delegation eligibility, not whether the cited source grants authority.
     pub(crate) fn validate(&self) -> Result<(), String> {
         let nonblank = |text: &str| !text.trim().is_empty();
@@ -233,7 +251,7 @@ impl GoalConfirmation {
                 identity,
             } => {
                 if ![DECLARED_HUMAN, DECLARED_AGENT, NOT_DECLARED].contains(&declaration.as_str())
-                    || ![TYPED_CONFIRM, TEND_SAVE].contains(&action.as_str())
+                    || ![TYPED_CONFIRM, TEND_SAVE, HEADLESS_CONFIRM].contains(&action.as_str())
                     || identity != UNVERIFIED
                 {
                     return Err("Invalid terminal confirmation declaration or action.".into());
