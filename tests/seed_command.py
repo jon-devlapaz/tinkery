@@ -134,6 +134,10 @@ def journey(agent):
         assert confirmed['source'] == f'tinkery seed step confirm {draft["sha256"]}', confirmed
         # #1055: a headless confirm names the command it ran and claims no terminal typing.
         assert 'typed confirm' not in json.dumps(confirmed), confirmed
+        # Look and answer were commands too: no session file claims typing at a terminal.
+        typed = [f.name for f in Path(session).rglob('*') if f.is_file()
+                 and 'typed confirm at this terminal' in f.read_text(errors='replace')]
+        assert not typed, f'A headless step claimed terminal typing in {typed}'
         if agent:
             action = confirmed['actor']['action']
             assert 'tinkery seed step confirm' in action, confirmed

@@ -11,6 +11,7 @@ const NOT_DECLARED: &str = "not declared";
 const TYPED_CONFIRM: &str = "typed confirm at this terminal";
 const TEND_SAVE: &str = "pressed F2 to save the displayed Tend goal";
 const HEADLESS_CONFIRM: &str = "ran tinkery seed step confirm, and nobody typed at a terminal";
+const HEADLESS_STEP: &str = "ran a tinkery seed step command, and nobody typed at a terminal";
 const UNVERIFIED: &str = "declaration is not verified identity";
 
 /// Whether an action is cheap to undo, as the caller classified it.
@@ -223,9 +224,9 @@ impl GoalConfirmation {
         }
     }
 
-    /// The same declaration, recorded as the headless `seed step confirm` command (#1055).
-    /// Named context is kept unchanged; only a terminal declaration names a terminal action.
-    pub(crate) fn headless_confirm(self) -> Self {
+    /// The same declaration, recorded as a headless `seed step` command: `confirm` names itself
+    /// (#1055). Named context is kept unchanged; only a terminal declaration names a terminal action.
+    pub(crate) fn headless(self, confirming: bool) -> Self {
         match self {
             Self::Terminal {
                 declaration,
@@ -233,7 +234,12 @@ impl GoalConfirmation {
                 ..
             } => Self::Terminal {
                 declaration,
-                action: HEADLESS_CONFIRM.into(),
+                action: if confirming {
+                    HEADLESS_CONFIRM
+                } else {
+                    HEADLESS_STEP
+                }
+                .into(),
                 identity,
             },
             named => named,
@@ -251,7 +257,8 @@ impl GoalConfirmation {
                 identity,
             } => {
                 if ![DECLARED_HUMAN, DECLARED_AGENT, NOT_DECLARED].contains(&declaration.as_str())
-                    || ![TYPED_CONFIRM, TEND_SAVE, HEADLESS_CONFIRM].contains(&action.as_str())
+                    || ![TYPED_CONFIRM, TEND_SAVE, HEADLESS_CONFIRM, HEADLESS_STEP]
+                        .contains(&action.as_str())
                     || identity != UNVERIFIED
                 {
                     return Err("Invalid terminal confirmation declaration or action.".into());
