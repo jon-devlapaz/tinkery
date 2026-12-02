@@ -1,6 +1,7 @@
 //! The Git repository Tinkery was started in, found by looking for `.git` from the launch folder
-//! upward. It runs no `git` command and opens nothing inside the repository: finding one only
-//! names where the operator is, never what a goal is about, and grants nothing.
+//! upward. Finding one runs no `git` command and opens nothing inside the repository: it only
+//! names where the operator is, never what a goal is about, and grants nothing. Only
+//! [`Repo::create`], on the operator's own keystroke, runs `git init`; it never commits.
 
 use std::path::{Path, PathBuf};
 
@@ -20,6 +21,26 @@ impl Repo {
             .map(|root| Self {
                 root: root.to_path_buf(),
             })
+    }
+
+    /// Make `folder` a new, empty Git repository with `git init`. Refuses a folder that is
+    /// already inside one. Writes nothing but what `git init` writes; commits nothing.
+    pub fn create(folder: &Path) -> Result<Self, String> {
+        if Self::enclosing(folder).is_some() {
+            return Err(format!("{} is already in a Git project.", folder.display()));
+        }
+        let output = std::process::Command::new("git")
+            .args(["init", "--quiet"])
+            .current_dir(folder)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .output()
+            .map_err(|e| format!("git init could not run: {e}"))?;
+        if !output.status.success() {
+            let error = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("git init failed: {}", error.trim()));
+        }
+        Self::enclosing(folder).ok_or_else(|| "git init made no .git folder.".into())
     }
 
     /// The root's absolute path, as found.
@@ -49,6 +70,17 @@ mod tests {
         let repo = Repo::enclosing(&root.join("a/b")).unwrap();
         assert_eq!(repo.root(), root);
         assert_eq!(repo.name(), "TEST-repo");
+    }
+
+    #[test]
+    fn create_refuses_a_folder_already_in_a_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("TEST-repo");
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::create_dir_all(root.join("inner")).unwrap();
+        let refused = Repo::create(&root.join("inner")).unwrap_err();
+        assert!(refused.contains("already in a Git project"), "{refused}");
+        assert!(!root.join("inner/.git").exists());
     }
 
     #[test]

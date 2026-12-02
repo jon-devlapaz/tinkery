@@ -80,5 +80,13 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-link-cli-') as directory:
         result = subprocess.run([str(BINARY), *arguments], env=ENV, capture_output=True)
         assert result.returncode != 0 and b'--link-root needs a folder' in result.stderr
     assert not (root / 'TEST-links').exists()
+home = Path(ENV['HOME'])
+outside = home / 'TEST-not-a-project'
+outside.mkdir(exist_ok=True)
+for folder, offered in ((outside, True), (home, False), (Path('/'), False)):
+    shown = subprocess.run([str(BINARY), '--home', '--snapshot'], env=ENV, cwd=folder,
+                           capture_output=True, check=True).stdout
+    assert (b'No Git project here. g makes one in' in shown) == offered, (folder, shown)
+assert not (outside / '.git').exists(), 'Showing the offer must not create a project'
 assert b'--link-root PATH' in subprocess.check_output([str(BINARY), '--help'], env=ENV)
-print('PASS: guarded TEST-HOME CLI modes, removed flags, explicit errors and practice link roots')
+print('PASS: guarded TEST-HOME CLI modes, removed flags, explicit errors and practice link roots, Git offer only outside HOME and /')

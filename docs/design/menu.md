@@ -42,9 +42,13 @@ digits, Enter, movement and row clicks; paste still does nothing. Esc closes hel
 Closing restores selection; other places own their help.
 
 Inside a launch Git repository, the title shows muted `tinkery  in <folder>` once.
-Outside, show nothing: no creation offer or warning. Find the root by looking upward
-for a `.git` folder or worktree file; run no Git command or read its contents.
-This names location, not the goal's subject or permission.
+Find the root by looking upward for a `.git` folder or worktree file; run no Git command
+or read its contents. This names location, not the goal's subject or permission.
+Outside one, below the places, a muted line offers `No Git project here. g makes one in <folder>.`
+`g` runs `git init` in the launch folder, then the title names it. It commits nothing.
+`$HOME` and `/` get no offer. Starting Tinkery never creates a project by itself.
+In a main checkout without `tink-wiki/`, the line says the first save into a garden makes it.
+A linked worktree gets no wiki line, because only Git can name its main checkout.
 
 Digits or arrows followed by Enter open a place; home `q` quits.
 [Think's exit guard](think.md#sending-and-leaving) protects unsaved work.

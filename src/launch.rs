@@ -404,6 +404,9 @@ pub struct Launch {
     pub(crate) default_sessions: bool,
     /// The repository Tinkery was started in, found by looking for `.git`.
     pub(crate) repo: Option<Repo>,
+    /// The launch folder when no repository encloses it and it is neither `$HOME` nor `/`:
+    /// Home offers to make it one.
+    pub(crate) folder: Option<PathBuf>,
     /// The launch's model transport and allowance, which Shape and Tend's connections share.
     pub(crate) drafting: Option<Drafting>,
     /// The model Shape answers and drafts through; without one, Shape only reads.
@@ -418,6 +421,13 @@ pub struct Launch {
 }
 
 impl Launch {
+    /// Start working in `repo`, which the operator just created in the launch folder.
+    pub(crate) fn adopt(&mut self, repo: Repo) {
+        self.think.repo = Some(repo.clone());
+        self.repo = Some(repo);
+        self.folder = None;
+    }
+
     /// A practice launch over `roots`: no model, no declaration, no repository and no worker.
     /// It reads nothing.
     pub fn practice(roots: DataRoots) -> Self {
@@ -438,6 +448,7 @@ impl Launch {
             roots,
             default_sessions: false,
             repo: None,
+            folder: None,
             drafting: None,
             shape_agent: None,
             sdlc_root: None,
@@ -596,9 +607,12 @@ impl Launch {
         if live && !options.snapshot {
             roots.sessions.clone()?;
         }
-        let repo = std::env::current_dir()
-            .ok()
-            .and_then(|dir| Repo::enclosing(&dir));
+        let cwd = std::env::current_dir().ok();
+        let repo = cwd.as_deref().and_then(Repo::enclosing);
+        let home = std::env::var_os("HOME").and_then(|home| Path::new(&home).canonicalize().ok());
+        let folder = cwd.filter(|dir| {
+            repo.is_none() && dir.parent().is_some() && dir.canonicalize().ok() != home
+        });
         // Shape's agent step reads files where the goal was made, else in the named SDLC
         // checkout's repository, else where Tinkery started.
         let drafting = launch
@@ -653,6 +667,7 @@ impl Launch {
             roots,
             default_sessions,
             repo,
+            folder,
             drafting,
             shape_agent,
             think,
