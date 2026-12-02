@@ -310,8 +310,9 @@ If no step or record exists, `n` checks the committed source and asks stage 3 to
 separate checkout. A retry without
 a recorded build must restart from Taste. Tinkery records the new step's
 authorization, prepares it with a fresh `worker-report-N.md`, confirms the prepared model
-and cap, then launches. It refuses when the step changed since the read. A finding for the
-new step goes in `runs/<slug>/brief.md` before `n`.
+and cap, then launches. It refuses when the step changed since the read. The new step reads the
+confirmed Tink, its checks, what the previous step left and why the last verify failed. A seed-bound
+step never reads `runs/<slug>/brief.md`.
 
 `w` opens Watch and `t` opens Taste; neither navigation starts a preview. Completion,
 current verification and human acceptance remain separate. The shared `worker`

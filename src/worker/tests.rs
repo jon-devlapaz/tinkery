@@ -1575,6 +1575,10 @@ fn worker_screen_names_the_new_step_and_its_cap_or_the_missing_allowance() {
     let rows = screen(&mut panel).join("\n");
     assert!(rows.contains("n prepares step build-2"), "{rows}");
     assert!(rows.contains("a new cap of 6 responses"), "{rows}");
+    // 2026-12-02 Mac dogfood: the screen sent a repair note to brief.md, which a seed-bound step never reads.
+    let words = rows.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(words.contains("why the last verify failed"), "{rows}");
+    assert!(!words.contains("brief.md"), "{rows}");
     let press = |panel: &mut Panel, code| {
         panel.key(KeyEvent::new(code, KeyModifiers::NONE));
     };
