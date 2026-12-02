@@ -1097,6 +1097,65 @@ fn the_menu_names_the_repository_once_and_says_nothing_outside_one() {
 }
 
 #[test]
+fn g_makes_the_launch_folder_a_git_project_and_commits_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("TEST-new-project");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut h = Home::new(Launch {
+        folder: Some(folder.clone()),
+        ..Launch::practice(DataRoots {
+            sessions: Ok(PathBuf::from("/TEST/sessions")),
+            tend: Err("TEST links unavailable".into()),
+            ..DataRoots::from_home(None)
+        })
+    })
+    .with_discovery_source(Arc::new(|_| found(vec![])));
+    let offer = "No Git project here. g makes one in TEST-new-project.";
+    assert!(screen(&mut h).contains(offer), "{}", screen(&mut h));
+    assert!(!folder.join(".git").exists());
+    h.handle_key(key(KeyCode::Char('g')));
+    let made = screen(&mut h);
+    assert!(folder.join(".git").is_dir());
+    assert!(
+        made.contains("Made a Git project in TEST-new-project."),
+        "{made}"
+    );
+    assert!(
+        made.lines()
+            .nth(1)
+            .unwrap()
+            .contains("tinkery  in TEST-new-project"),
+        "{made}"
+    );
+    let head = std::process::Command::new("git")
+        .args(["rev-parse", "--verify", "--quiet", "HEAD"])
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert!(!head.status.success(), "git init must not commit");
+    h.handle_key(key(KeyCode::Down));
+    let after = screen(&mut h);
+    assert!(!after.contains("No Git project here"), "{after}");
+    assert!(
+        !after.contains("tink-wiki"),
+        "Tend, not Home, offers the wiki: {after}"
+    );
+    assert!(!folder.join("tink-wiki").exists());
+}
+
+#[test]
+fn g_does_nothing_without_an_offered_folder() {
+    let mut h = home(Arc::new(|_| found(vec![])));
+    h.handle_key(key(KeyCode::Char('g')));
+    let menu = screen(&mut h);
+    assert!(
+        !menu.contains("Git project") && !menu.contains("tink-wiki"),
+        "{menu}"
+    );
+    assert!(at(&mut h) == "menu", "{menu}");
+}
+
+#[test]
 fn a_standalone_agent_launch_keeps_its_shape_hold_after_saving_a_goal() {
     let tmp = tempfile::Builder::new()
         .prefix("tinkery-TEST-receipt-launch-")

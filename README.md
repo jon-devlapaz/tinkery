@@ -42,11 +42,13 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   After a send, F1’s “Save my words as a thought” saves the original shown on the left.
   Ctrl-PgUp/PgDn switches originals. Saving changes no reading or goal and calls no model.
   When started in Git, the menu names the repository and the record keeps its origin.
+  Outside Git, the menu offers `g` to run `git init` in the launch folder. It commits nothing.
   In a Git project, choose a goal garden when you save. Select an existing garden or name a new one.
   A saved thought keeps your exact words. A confirmed goal also keeps its private session and Think record.
 - **Tend:** open Tend, pick a goal garden, then open a saved thought or goal.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).
   Linked Git worktrees share the wiki in the main checkout.
+  Without a wiki, Tend offers `w` to make it; the first save also makes it.
   Choose **Earlier project view** to open the repository graph, link goals, or find older saves.
   In that view, arrows select a node and Enter opens it.
   In this repository, press `f` to review an

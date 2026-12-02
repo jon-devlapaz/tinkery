@@ -23,6 +23,10 @@ pub(super) struct Library {
     view: View,
     help: bool,
     page: u16,
+    /// The project has no `tink-wiki` folder yet, so `w` offers to make one.
+    missing: bool,
+    /// What `w` did, shown until the next key.
+    note: Option<String>,
 }
 
 enum View {
@@ -56,11 +60,13 @@ impl Library {
     pub(super) fn open(wiki: ProjectWiki) -> Self {
         Self {
             names: wiki.gardens(),
+            missing: wiki.exists() == Ok(false),
             wiki,
             selected: 0,
             view: View::Index,
             help: false,
             page: 1,
+            note: None,
         }
     }
 
@@ -84,6 +90,7 @@ impl Library {
         self.view = View::Index;
         self.help = false;
         self.names = self.wiki.gardens();
+        self.missing = self.wiki.exists() == Ok(false);
         self.selected = self
             .selected
             .min(self.names.as_ref().map_or(0, |list| list.items.len()));
@@ -140,7 +147,17 @@ impl Library {
             _ if self.help => return stay,
             _ => {}
         }
+        self.note = None;
         match &mut self.view {
+            View::Index if key.code == KeyCode::Char('w') && self.missing => {
+                self.note = Some(match self.wiki.create() {
+                    Ok(()) => {
+                        self.missing = false;
+                        "Made tink-wiki in this project. Your first save adds a garden.".into()
+                    }
+                    Err(error) => format!("Could not make tink-wiki: {error}"),
+                });
+            }
             View::Index => {
                 let names = self
                     .names
@@ -230,10 +247,23 @@ impl Library {
         let (heading, keys, selected, count, message) = match &mut self.view {
             View::Index => (
                 "Goal gardens",
-                "↑↓ select   enter open   t think   esc back",
+                if self.missing {
+                    "↑↓ select   enter open   w make wiki   t think   esc back"
+                } else {
+                    "↑↓ select   enter open   t think   esc back"
+                },
                 self.selected,
                 self.names.as_ref().map_or(1, |list| list.items.len() + 1),
-                list_notice(&self.names, "Finish a Think to create the first garden."),
+                self.note.clone().or_else(|| {
+                    if self.missing {
+                        Some(
+                            "No tink-wiki yet. w makes it here; your first save also makes it."
+                                .into(),
+                        )
+                    } else {
+                        list_notice(&self.names, "Finish a Think to create the first garden.")
+                    }
+                }),
             ),
             View::Garden {
                 name,

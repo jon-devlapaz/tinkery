@@ -236,6 +236,8 @@ pub struct Home {
     help: bool,
     /// `m` on the menu, or a place, asked for the Model panel, which the launch owns.
     model_request: bool,
+    /// What `g` did, shown until the next menu key.
+    project_note: Option<String>,
 }
 
 impl Home {
@@ -273,6 +275,7 @@ impl Home {
             selected: Place::Think,
             help: false,
             model_request: false,
+            project_note: None,
         }
     }
 
@@ -585,7 +588,29 @@ impl Home {
             }
             return Outcome::Stay;
         }
+        self.project_note = None;
         match key.code {
+            KeyCode::Char('g') if key.modifiers == KeyModifiers::NONE => {
+                if let Some(folder) = self.kept.launch.folder.clone() {
+                    self.project_note = Some(match crate::repo::Repo::create(&folder) {
+                        Ok(repo) => {
+                            self.kept.launch.adopt(repo);
+                            self.kept.wiki = Default::default();
+                            self.kept.request_sessions();
+                            format!(
+                                "Made a Git project in {}.",
+                                self.kept
+                                    .launch
+                                    .repo
+                                    .as_ref()
+                                    .map_or_else(String::new, |r| r.name())
+                            )
+                        }
+                        Err(reason) => reason,
+                    });
+                }
+                Outcome::Stay
+            }
             KeyCode::Char(c @ '1'..='7') => to(Open::Place(PLACES[c as usize - '1' as usize])),
             KeyCode::Down | KeyCode::Char('j') | KeyCode::Up | KeyCode::Char('k') => {
                 let index = PLACES
@@ -718,6 +743,25 @@ pub fn render(frame: &mut Frame, home: &mut Home, palette: Palette) {
                 area.width.saturating_sub(7),
                 1,
             ),
+        );
+    }
+    let launch = &home.kept.launch;
+    let note = home.project_note.clone().or_else(|| {
+        launch.folder.as_ref().map(|folder| {
+            format!(
+                "No Git project here. g makes one in {}.",
+                folder.file_name().map_or_else(
+                    || folder.display().to_string(),
+                    |n| n.to_string_lossy().into_owned()
+                )
+            )
+        })
+    });
+    let y = FIRST_ROW + PLACES.len() as u16 * ROW_GAP + 3;
+    if let Some(note) = note.filter(|_| y < area.height.saturating_sub(2)) {
+        frame.render_widget(
+            Paragraph::new(note).style(palette.muted),
+            Rect::new(5, y, area.width.saturating_sub(7), 1),
         );
     }
     if home.help {

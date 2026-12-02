@@ -31,6 +31,7 @@ Open Think in a Git checkout, directly or from Home.
 When you save a thought or confirm a goal, select a garden and press Enter.
 To start a garden, select **New garden**, type its name, and press Enter.
 Esc returns to the previous step. Browsing creates no files.
+If the project has no `tink-wiki/`, Tend's garden list says so and `w` makes the empty wiki.
 
 Tinkery writes a Markdown page under `tink-wiki/gardens/<garden>/thinks/` in the project's main checkout.
 Linked worktrees share this folder. Each confirmed goal keeps its private session.
