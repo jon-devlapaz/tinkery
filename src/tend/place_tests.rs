@@ -802,6 +802,39 @@ fn named_garden_reader_reaches_the_last_line_of_a_long_filed_thought() {
 }
 
 #[test]
+fn w_makes_a_missing_wiki_only_when_pressed() {
+    use crate::project_wiki::ProjectWiki;
+    let (_tmp, project) = garden_project();
+    let wiki = project.root().join("tink-wiki");
+    let mut tend = bare();
+    tend.open_wiki(ProjectWiki::from_repo(&project).unwrap());
+    let mut h = H::new(tend);
+    let offer = screen(&mut h);
+    assert!(
+        offer.contains("No tink-wiki yet. w makes it here"),
+        "{offer}"
+    );
+    assert!(offer.contains("w make wiki"), "{offer}");
+    h.handle_key(key(KeyCode::Down));
+    h.handle_key(key(KeyCode::Up));
+    assert!(!wiki.exists(), "browsing must not make the wiki");
+    let mut tend = bare();
+    tend.open_wiki(ProjectWiki::from_repo(&project).unwrap());
+    let mut h = H::new(tend);
+    h.handle_key(key(KeyCode::Char('w')));
+    let made = screen(&mut h);
+    assert!(wiki.join("gardens").is_dir());
+    assert!(made.contains("Made tink-wiki in this project."), "{made}");
+    assert!(!made.contains("w make wiki"), "{made}");
+    h.handle_key(key(KeyCode::Down));
+    let after = screen(&mut h);
+    assert!(
+        after.contains("Finish a Think to create the first garden."),
+        "{after}"
+    );
+}
+
+#[test]
 fn project_gardens_keep_exact_words_and_private_actions_in_their_scope() {
     use crate::project_wiki::ProjectWiki;
     use std::fs;

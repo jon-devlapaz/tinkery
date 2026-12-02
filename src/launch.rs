@@ -611,7 +611,11 @@ impl Launch {
         let repo = cwd.as_deref().and_then(Repo::enclosing);
         let home = std::env::var_os("HOME").and_then(|home| Path::new(&home).canonicalize().ok());
         let folder = cwd.filter(|dir| {
-            repo.is_none() && dir.parent().is_some() && dir.canonicalize().ok() != home
+            // An unknown HOME could be this folder, so it gets no offer.
+            repo.is_none()
+                && dir.parent().is_some()
+                && home.is_some()
+                && dir.canonicalize().ok() != home
         });
         // Shape's agent step reads files where the goal was made, else in the named SDLC
         // checkout's repository, else where Tinkery started.

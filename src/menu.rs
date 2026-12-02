@@ -746,25 +746,17 @@ pub fn render(frame: &mut Frame, home: &mut Home, palette: Palette) {
         );
     }
     let launch = &home.kept.launch;
-    let note = home
-        .project_note
-        .clone()
-        .or_else(|| match (&launch.repo, &launch.folder) {
-            (_, Some(folder)) => Some(format!(
+    let note = home.project_note.clone().or_else(|| {
+        launch.folder.as_ref().map(|folder| {
+            format!(
                 "No Git project here. g makes one in {}.",
                 folder.file_name().map_or_else(
                     || folder.display().to_string(),
                     |n| n.to_string_lossy().into_owned()
                 )
-            )),
-            // A linked worktree's wiki lives in its main checkout, which only Git can name.
-            (Some(repo), None)
-                if repo.root().join(".git").is_dir() && !repo.root().join("tink-wiki").exists() =>
-            {
-                Some("No tink-wiki yet. Your first save into a garden makes it.".into())
-            }
-            _ => None,
-        });
+            )
+        })
+    });
     let y = FIRST_ROW + PLACES.len() as u16 * ROW_GAP + 3;
     if let Some(note) = note.filter(|_| y < area.height.saturating_sub(2)) {
         frame.render_widget(

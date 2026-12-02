@@ -1135,11 +1135,11 @@ fn g_makes_the_launch_folder_a_git_project_and_commits_nothing() {
     assert!(!head.status.success(), "git init must not commit");
     h.handle_key(key(KeyCode::Down));
     let after = screen(&mut h);
-    assert!(
-        after.contains("No tink-wiki yet. Your first save into a garden makes it."),
-        "{after}"
-    );
     assert!(!after.contains("No Git project here"), "{after}");
+    assert!(
+        !after.contains("tink-wiki"),
+        "Tend, not Home, offers the wiki: {after}"
+    );
     assert!(!folder.join("tink-wiki").exists());
 }
 
