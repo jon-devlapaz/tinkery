@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import tempfile
-import time
 
 import test_launch as subprocess
 from terminal_process import wait_deadline, TerminalProcess, wait_output

@@ -9,12 +9,10 @@ from terminal_process import wait_deadline, wait_output
 import base64
 import fcntl
 import hashlib
-import importlib.util
 import json
 import os
 import re
 from pathlib import Path
-import select
 import shlex
 import shutil
 import struct
@@ -214,7 +212,6 @@ def approve_watch(root, env, session, project):
     def wait(text):
         deadline = wait_deadline(25)
         def consume_wait_output(chunk):
-            data = chunk
             screen.feed(chunk)
             output.extend(chunk)
         for returncode in wait_output(master, process, consume_wait_output, deadline):

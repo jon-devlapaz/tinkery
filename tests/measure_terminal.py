@@ -5,7 +5,6 @@ from pathlib import Path
 import select
 import test_launch as subprocess
 import tempfile
-import time
 
 from terminal_process import wait_deadline, wait_output, TerminalProcess
 

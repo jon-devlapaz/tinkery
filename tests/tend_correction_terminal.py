@@ -1,6 +1,5 @@
 """Saved correction transfer and format compatibility through the public terminal flow."""
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path

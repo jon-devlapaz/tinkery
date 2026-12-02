@@ -1,6 +1,5 @@
 from terminal_process import wait_deadline, wait_output
 from pathlib import Path
-import hashlib
 import json
 import os
 import re
@@ -290,10 +289,8 @@ class SessionRootTests(unittest.TestCase):
 
     def run_ordinary(self, home):
         import fcntl
-        import select
         import struct
         import termios
-        import time
         from vt_screen import Screen
         master, slave = os.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))

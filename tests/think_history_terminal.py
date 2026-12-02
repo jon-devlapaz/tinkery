@@ -3,13 +3,10 @@ from terminal_process import wait_deadline, wait_output
 import fcntl
 import json
 import os
-import select
-import signal
 import struct
 import test_launch as subprocess
 import tempfile
 import termios
-import time
 from pathlib import Path
 
 from vt_screen import Screen

@@ -1,6 +1,6 @@
 """Actual binary + Rust ledger, isolated TEST roots; no provider charge/browser."""
 from terminal_process import wait_deadline, wait_output
-import ast, base64, fcntl, json, os, re, select, struct, sys, tempfile, termios, time
+import ast, fcntl, json, os, re, struct, sys, tempfile, termios, time
 import test_launch as subprocess
 from pathlib import Path
 from vt_screen import Screen

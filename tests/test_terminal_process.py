@@ -4,7 +4,6 @@ import fcntl
 import io
 import os
 from pathlib import Path
-import select
 import struct
 import sys
 import tempfile

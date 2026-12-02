@@ -13,7 +13,7 @@ the PTY output has delivered a finished synchronized update that shows all seven
 shows the selection moved (tend's description appears). Page cache is warm: fixtures are written
 just before sampling and every sample reuses them; nothing here drops caches or claims a cold disk.
 """
-import argparse, fcntl, json, math, os, platform, select, shutil, statistics, struct, subprocess, sys
+import argparse, fcntl, json, math, os, platform, select, statistics, struct, subprocess, sys
 import tempfile, termios, time
 from pathlib import Path
 

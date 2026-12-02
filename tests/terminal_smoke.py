@@ -1,6 +1,5 @@
 """Noninteractive CLI checks; every actual launch has a temporary guarded TEST HOME."""
 from pathlib import Path
-import os
 import tempfile
 
 import test_launch as subprocess

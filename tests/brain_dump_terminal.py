@@ -1,6 +1,6 @@
 """Plain POSIX PTY: no Herdr routing/pacing, no actual provider charges."""
 from terminal_process import wait_deadline, wait_output
-import fcntl, json, os, select, struct, tempfile, termios, time
+import fcntl, json, os, struct, tempfile, termios, time
 import test_launch as subprocess
 from pathlib import Path
 from vt_screen import Screen

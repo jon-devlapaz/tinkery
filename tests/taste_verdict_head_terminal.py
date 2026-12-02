@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-import time
 
 import test_launch as subprocess
 from taste_label_terminal import checkout, labels, sdlc, F2, ESC

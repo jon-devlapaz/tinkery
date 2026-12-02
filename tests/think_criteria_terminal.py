@@ -4,11 +4,9 @@ import fcntl
 import json
 import os
 from pathlib import Path
-import select
 import struct
 import tempfile
 import termios
-import time
 
 import test_launch as subprocess
 from think_question_terminal import prepare

@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import select
 import struct
 import test_launch as subprocess
 import sys

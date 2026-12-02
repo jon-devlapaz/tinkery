@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-import time
 
 import test_launch as subprocess
 from taste_terminal import FAKE, REPO, confirmed_seed, fixture, tree
