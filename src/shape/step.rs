@@ -946,7 +946,8 @@ Commit tinkery.preview at the project root: one JSON object on one line with exa
 
 /// The Tink's pre-mortem lines: each risk in the answer's words, with the check that must fail if
 /// it happens or the out-of-scope line confirmed with the Tink. Refuses words not in the settled
-/// `answer`, a check that is not one exact statement, and an operator's substantive answer with no
+/// `answer`, a check named by neither its exact statement nor its command, and an operator's
+/// substantive answer with no
 /// risk named. A delegated answer owes no list. It cannot tell whether every risk was named (#1010).
 fn pre_mortem_block(
     answer: Option<answering::PreMortem<'_>>,
@@ -979,16 +980,26 @@ fn pre_mortem_block(
         }
         let line = match &risk.covered {
             // Decode may restore a Done when line's letter case in the check only (#432).
+            // A risk may name its check by statement or quote its command; the longest quoted
+            // command wins, so `pytest` never claims a risk that quotes `pytest -k flip`.
             Cover::Check(check) => {
-                let Some(saved) = checks
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|c| c["statement"].as_str().map(str::trim))
+                let checks = || checks.as_array().into_iter().flatten();
+                fn statement(c: &Value) -> Option<&str> {
+                    c["statement"].as_str().map(str::trim)
+                }
+                let Some(saved) = checks()
+                    .filter_map(statement)
                     .find(|s| s.to_lowercase() == check.to_lowercase())
+                    .or_else(|| {
+                        checks()
+                            .filter_map(|c| Some((c["cmd"].as_str()?.trim(), statement(c)?)))
+                            .filter(|(cmd, _)| !cmd.is_empty() && check.contains(cmd))
+                            .max_by_key(|(cmd, _)| cmd.len())
+                            .map(|(_, saved)| saved)
+                    })
                 else {
                     return refuse(format!(
-                        "risk {} names check \"{check}\", which is not one check's exact statement",
+                        "risk {} names check \"{check}\", which is neither one check's exact statement nor quotes its command",
                         n + 1
                     ));
                 };
@@ -1009,13 +1020,20 @@ fn append(confirming: &mut Value, field: &str, block: Option<String>) {
 }
 
 /// Restore the operator's exact Done when line where one check kept it whole but changed only its
-/// letter case (#432). Other words, and checks that split or reword a line, are left to refuse.
-fn restore_case(goal: &str, checks: &mut [Value]) {
+/// letter case (#432) or repeated the goal's "Done when:" label. Other words, and checks that
+/// split or reword a line, are left to refuse.
+fn restore_done_when(goal: &str, checks: &mut [Value]) {
+    const LABEL: &str = "done when:";
     for criterion in ledger::goal_criteria(goal) {
-        let keeps = |check: &Value, ignore_case| {
-            check["statement"]
-                .as_str()
-                .is_some_and(|statement| ledger::keeps_criterion(statement, criterion, ignore_case))
+        let keeps = |check: &Value, loose: bool| {
+            check["statement"].as_str().is_some_and(|statement| {
+                let statement = statement.trim_start();
+                let statement = statement
+                    .get(..LABEL.len())
+                    .filter(|head| loose && head.eq_ignore_ascii_case(LABEL))
+                    .map_or(statement, |_| statement[LABEL.len()..].trim_start());
+                ledger::keeps_criterion(statement, criterion, loose)
+            })
         };
         if !checks.iter().any(|check| keeps(check, false))
             && let Some(check) = checks.iter_mut().find(|check| keeps(check, true))
@@ -1241,7 +1259,7 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                 )
                 .to_owned());
             };
-            restore_case(goal, &mut checks);
+            restore_done_when(goal, &mut checks);
             let review = review_reply::decode(value["review"].clone(), &mut checks);
             let checks = Value::Array(checks);
             Ok(Next::Seed {

@@ -386,6 +386,26 @@ def capped():
     print('seed command cap passed: a final reply on the 3rd of 3 responses is kept after a 4 s exit; 3 tool calls are stopped')
 
 
+def launcher_form():
+    """The installed launcher adds --home to every command; --sdlc-root names what a step reads."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-seed-command-') as directory:
+        run = Run(directory, [QUESTION], budget=0, agent=True)
+        checkout = run.cwd / 'TEST-checkout'
+        checkout.mkdir()
+        subprocess.run(['git', 'init', '-q', str(checkout)], env=subprocess.environment(), check=True)
+        launcher = ['--home', *run.options]
+        session = run.ok('new', 'goal.txt', drafting=False, options=launcher).strip()
+        result = run.seed('step', session, 'look', options=[*launcher, '--sdlc-root', str(checkout)])
+        assert result.returncode == 0, result.stderr.decode()
+        assert f'A model step reads only this folder: {checkout}' in result.stderr.decode(), result.stderr.decode()
+        result = run.seed('step', session, 'answer', 'TEST sample: calc.py', options=[*run.options, '--sdlc-root', str(checkout)])
+        assert result.returncode != 0 and b'No drafting responses are left' in result.stderr, result.stderr.decode()
+        run.refused('no longer verified ready', 'start', session, drafting=False,
+                    options=[*launcher, '--sdlc-root', str(checkout), '--worker-model', 'test/model:off', '--worker-responses', '1'])
+        assert run.calls() == [], 'A launcher-form command called a model'
+        print('seed command launcher form passed: --home accepted by new, step and start; --sdlc-root names the folder read')
+
+
 if __name__ == '__main__':
     for agent in [False, True]:
         journey(agent)
@@ -396,3 +416,4 @@ if __name__ == '__main__':
     question_options()
     capped()
     refusals()
+    launcher_form()
