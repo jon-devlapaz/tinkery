@@ -1253,7 +1253,8 @@ def verify(args, *, before_check=None):
                                     copied.append(name)
                             if not copied:
                                 raise ValueError(f'{unrelated}names no file that is new since base {base[:12]} and its '
-                                                 f'activation lists no changed test{log_hint}')
+                                                 f'activation lists no changed test; if the test is in a file that existed at base, '
+                                                 f'list it in the activation\'s "tests" (path from the repository root){log_hint}')
                             (Path(export) / check['cwd']).mkdir(parents=True, exist_ok=True)
                             log.write(f"\n# {item['id']} at base {base}, with {', '.join(copied)} from the candidate\n")
                             log.flush()
@@ -2888,6 +2889,9 @@ def stage(args):
             failure = None if used.returncode == 0 else next((l for l in used.stderr.splitlines() if l.strip()), f'tink use exited {used.returncode}')
         except (subprocess.TimeoutExpired, OSError) as error:
             failure = f'tink use did not complete: {error}'
+        if failure and '[not_found]' in failure:
+            failure += (f'; to add the stage skills, review the pin, then run: tink library fetch .tink/skillsets/{skillset}.json'
+                        ' (or take tink off PATH to open the stage without them)')
         if failure:
             abandon(failure, 'skillset')
         print(f'skills: compiled {skillset} into {target}')
