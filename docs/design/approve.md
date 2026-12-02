@@ -311,8 +311,8 @@ separate checkout. A retry without
 a recorded build must restart from Taste. Tinkery records the new step's
 authorization, prepares it with a fresh `worker-report-N.md`, confirms the prepared model
 and cap, then launches. It refuses when the step changed since the read. The new step reads the
-confirmed Tink, its checks, what the previous step left and why the last verify failed. A seed-bound
-step never reads `runs/<slug>/brief.md`.
+confirmed Tink, its checks, what the previous step left and, if the last verify failed, why
+(tink-sdlc 1.80.3 or later). A seed-bound step never reads `runs/<slug>/brief.md`.
 
 `w` opens Watch and `t` opens Taste; neither navigation starts a preview. Completion,
 current verification and human acceptance remain separate. The shared `worker`

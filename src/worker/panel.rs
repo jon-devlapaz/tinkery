@@ -578,7 +578,7 @@ impl Panel {
                     Some(config) => format!(
                         "\nn prepares step {} and launches it with {} and a new cap of {} responses, separate from earlier steps. \
                          If no build checkout exists yet, it opens one (stage 3) first. \
-                         It sends the task and source context to that provider. The new step reads the confirmed Tink, its checks, what the previous step left and why the last verify failed.\n{}",
+                         It sends the task and source context to that provider. The new step reads the confirmed Tink, its checks, what the previous step left and, if the last verify failed, why.\n{}",
                         snapshot.next_step, config.model, config.responses,
                         self.step_advice.as_deref().unwrap_or("Reading recent Pi launch logs…")
                     ),
