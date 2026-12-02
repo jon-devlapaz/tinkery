@@ -1290,6 +1290,22 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
             let mut confirming = value.get("confirming").cloned().ok_or_else(||
                 "Tink draft reply field confirming is missing; supply the named summary and prose fields.".to_owned())?;
             if let Some(fields) = confirming.as_object_mut() {
+                // 2026-12-02 stopwatch dogfood: a draft wrote "Affected users and systems " and was lost.
+                let padded: Vec<String> = fields
+                    .keys()
+                    .filter(|key| key.trim_matches(' ') != key.as_str())
+                    .cloned()
+                    .collect();
+                for key in padded {
+                    let name = key.trim_matches(' ').to_owned();
+                    if fields.contains_key(&name) {
+                        return Err(format!(
+                            "Tink draft reply field confirming names {name} twice; name each field once."
+                        ));
+                    }
+                    let text = fields.remove(&key).unwrap_or_default();
+                    fields.insert(name, text);
+                }
                 fields.entry("Downstream handoff").or_insert(HANDOFF.into());
             }
             Ok(Next::Seed {

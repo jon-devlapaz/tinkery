@@ -127,10 +127,9 @@ pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, Cow<'_, str>)>, 
             .map(|line| format!("; line 1: {line}")).unwrap_or_default();
         refuse(format!("field confirming must be an object of named prose fields, not a Markdown document{line}"))
     })?;
-    // A field name with stray spaces around it is still that field (2026-12-02 stopwatch dogfood).
     if let Some(name) = object
         .keys()
-        .find(|name| !fields().any(|field| field == name.trim()))
+        .find(|name| !fields().any(|field| field == *name))
     {
         return Err(refuse(format!(
             "field confirming contains unknown field {name}"
@@ -138,12 +137,8 @@ pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, Cow<'_, str>)>, 
     }
     let mut result = Vec::new();
     for name in fields() {
-        let mut named = object.iter().filter(|(key, _)| key.trim() == name);
-        let found = named.next().map(|(_, text)| text);
-        if named.next().is_some() {
-            return Err(refuse(format!("field confirming names {name} twice")));
-        }
-        let text: Cow<'_, str> = found
+        let text: Cow<'_, str> = object
+            .get(name)
             .and_then(Value::as_str)
             .filter(|text| !text.trim().is_empty())
             .ok_or_else(|| {
@@ -363,20 +358,6 @@ mod tests {
                 .unwrap_err()
                 .to_string()
                 .contains("Problem statement must be a non-empty string")
-        );
-        // A field name with stray spaces is the field; two spellings of one field refuse.
-        value = reply();
-        let text = value["Problem statement"].clone();
-        let object = value.as_object_mut().unwrap();
-        object.remove("Problem statement");
-        object.insert("Problem statement ".into(), text.clone());
-        assert_eq!(field(&value, "Problem statement"), text.as_str().unwrap());
-        value["Problem statement"] = text;
-        assert!(
-            prose(&value)
-                .unwrap_err()
-                .to_string()
-                .contains("names Problem statement twice")
         );
         // Another section's heading is not a repeat of this field's name; it still refuses.
         value = reply();
