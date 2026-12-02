@@ -174,9 +174,11 @@ pub fn step(
             "An answer cannot revise this draft. Nothing was changed. {REVISE_DRAFT}"
         ));
     }
-    let headless = confirmation.clone().headless_confirm();
-    let confirming = matches!(action, Action::Confirm(_));
-    let steps = Steps::new(agent, if confirming { &headless } else { confirmation });
+    // Every step is a command: none claims typing at a terminal.
+    let headless = confirmation
+        .clone()
+        .headless(matches!(action, Action::Confirm(_)));
+    let steps = Steps::new(agent, &headless);
     let work = if let Action::Confirm(sha) = &action {
         let Shaped::Drafted {
             revision: Some(revision),
