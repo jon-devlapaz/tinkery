@@ -939,6 +939,13 @@ fn input(ledger: &answering::Ledger, settled: Vec<Value>) -> Value {
     })
 }
 
+/// What Tinkery writes when a draft leaves out Downstream handoff: the handoff is fixed, not the
+/// model's to decide (2026-12-02 Haiku dogfood: a complete draft was lost for this one field).
+const HANDOFF: &str = "The session folder is the handoff: seed-contract.md with ledger.json, \
+seed-confirmation.json and seed-checks.json. `tinkery seed status --json <session>` shows \
+handoff.verified. This is discovery input, not an implementation plan, approved specification \
+or review receipt. Preserve accepted constraints and surface conflicts instead of resolving them silently.";
+
 /// What a Tink with a judged or browser check asks for when its folder has no preview declaration.
 const PREVIEW: &str = "This Tink has a judged or browser check, and the repository has no tinkery.preview. \
 Commit tinkery.preview at the project root: one JSON object on one line with exactly command and url \
@@ -1279,10 +1286,14 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
             restore_done_when(goal, &mut checks);
             let review = review_reply::decode(value["review"].clone(), &mut checks);
             let checks = Value::Array(checks);
+            let mut confirming = value.get("confirming").cloned().ok_or_else(||
+                "Tink draft reply field confirming is missing; supply the named summary and prose fields.".to_owned())?;
+            if let Some(fields) = confirming.as_object_mut() {
+                fields.entry("Downstream handoff").or_insert(HANDOFF.into());
+            }
             Ok(Next::Seed {
                 review,
-                confirming: value.get("confirming").cloned().ok_or_else(||
-                    "Tink draft reply field confirming is missing; supply the named summary and prose fields.".to_owned())?,
+                confirming,
                 checks,
                 found,
                 assumed: assumptions(&value["assumed"]),

@@ -1611,6 +1611,24 @@ fn a_judged_check_asks_for_a_preview_unless_the_repository_declares_one() {
     let handoff = seed_text(&session);
     let handoff = handoff.split_once("## Downstream handoff").unwrap().1;
     assert!(handoff.contains(ask), "{handoff}");
+    // A draft that leaves out the handoff gets Tinkery's fixed text, and still the preview ask
+    // (2026-12-02 Haiku dogfood).
+    let root = tempfile::Builder::new()
+        .prefix("TEST-1014-")
+        .tempdir()
+        .unwrap();
+    let mut reply = valid_reply();
+    reply["confirming"]
+        .as_object_mut()
+        .unwrap()
+        .remove("Downstream handoff");
+    let (session, done) = drafted_after(root.path(), "skip", &reply);
+    assert_eq!(done, Ok(Done::Drafted));
+    let handoff = seed_text(&session);
+    let handoff = handoff.split_once("## Downstream handoff").unwrap().1;
+    for line in ["not an implementation plan", ask] {
+        assert!(handoff.contains(line), "{line}: {handoff}");
+    }
     let root = tempfile::Builder::new()
         .prefix("TEST-1014-")
         .tempdir()

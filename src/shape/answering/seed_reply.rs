@@ -4,13 +4,6 @@ use super::{Refusal, Value, ledger};
 use crate::seed_me::files::Section;
 use std::borrow::Cow;
 
-/// What Tinkery writes when a draft leaves out Downstream handoff: the handoff is fixed, not the
-/// model's to decide (2026-12-02 Haiku dogfood: a complete draft was lost for this one field).
-const HANDOFF: &str = "The session folder is the handoff: seed-contract.md with ledger.json, \
-seed-confirmation.json and seed-checks.json. `tinkery seed status --json <session>` shows \
-handoff.verified. This is discovery input, not an implementation plan, approved specification \
-or review receipt.";
-
 /// The five summary lines when a draft wrote them as five sentences on one line (2026-12-02 Haiku
 /// dogfood). Splits only before a capitalised sentence, keeps every word, and gives nothing unless
 /// exactly five sentences result.
@@ -104,18 +97,18 @@ pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, Cow<'_, str>)>, 
     }
     let mut result = Vec::new();
     for name in fields() {
-        let given = object.get(name);
-        let text: Cow<'_, str> = match given.and_then(Value::as_str) {
-            Some(text) if !text.trim().is_empty() => text.into(),
-            _ if name == "Downstream handoff" && given.is_none() => HANDOFF.into(),
-            _ => {
-                return Err(refuse(format!(
+        let text: Cow<'_, str> = object
+            .get(name)
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .ok_or_else(|| {
+                refuse(format!(
                     "field confirming / {name} must be a non-empty string"
-                )));
-            }
-        };
-        let text = match five_sentences(&text) {
-            Some(lines) if name == "You are confirming" => lines.into(),
+                ))
+            })?
+            .into();
+        let text = match name {
+            "You are confirming" => five_sentences(&text).map_or(text, Cow::from),
             _ => text,
         };
         for (index, line) in text.split_inclusive('\n').enumerate() {
@@ -337,13 +330,11 @@ mod tests {
     }
 
     #[test]
-    fn a_one_line_summary_of_five_sentences_and_a_missing_handoff_are_repaired_not_refused() {
+    fn a_one_line_summary_of_five_sentences_is_split_word_for_word() {
         // 2026-12-02 Haiku 5.5 dogfood, draft 1: five summary sentences on one line.
         let haiku = "Goal: add slugify(text) to slug.py with lowercase output, single-hyphen word joins and punctuation dropped, covered by python3 -m unittest. What gets built: the slugify body in slug.py and assertions for spaces, punctuation and the empty string in test_slug.py. What does not: new dependencies. Proposed first slice: implement slugify and run python3 -m unittest -v test_slug from the repository root. Unknowns: non-ASCII handling is not settled.";
         let mut value = reply();
         value["You are confirming"] = haiku.into();
-        // Draft 2: every field but Downstream handoff.
-        value.as_object_mut().unwrap().remove("Downstream handoff");
         let fields = prose(&value).unwrap();
         let summary = &fields
             .iter()
@@ -356,12 +347,6 @@ mod tests {
             summary.lines().nth(2) == Some("What does not: new dependencies."),
             "{summary}"
         );
-        let handoff = &fields
-            .iter()
-            .find(|(name, _)| *name == "Downstream handoff")
-            .unwrap()
-            .1;
-        assert!(handoff.contains("not an implementation plan"), "{handoff}");
         // Four or six sentences, or a blank or non-string handoff, still refuse.
         for (field, bad, refusal) in [
             (
