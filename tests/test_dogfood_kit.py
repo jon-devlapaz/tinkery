@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import sys
 import tempfile
 
 import test_launch as subprocess
@@ -64,7 +65,15 @@ def a_root_runs_seed_new_and_seed_start():
         assert not list(root.rglob('auth.json')), 'the kit copied a Pi login'
         env = exported(made)
         assert env['HOME'] == made['home'] and env['TMPDIR'] == made['tmp'], env
-        assert env['PATH'].split(':')[0] == str(operator / '.local/bin'), env['PATH']
+        # A launcher installed in the root wins over the operator's own; Pi stays on PATH after it.
+        assert env['PATH'].split(':')[:2] == [made['home'] + '/.local/bin', str(operator / '.local/bin')], env['PATH']
+        # The operator's Rust toolchain, never a fresh download into the TEST HOME.
+        assert env['CARGO_HOME'] == ENV['CARGO_HOME'] and env['RUSTUP_HOME'] == ENV['RUSTUP_HOME'], env
+        # The full check runs inside the root: its launch guard test must not depend on TMPDIR's name.
+        guard = subprocess.run([sys.executable, str(REPO / 'tests/test_launch_guard.py')],
+                               env=subprocess.environment({**ENV, **env}, home=Path(made['home'])),
+                               capture_output=True, text=True, timeout=120)
+        assert guard.returncode == 0, guard.stderr
         # The operator's choice: workers use the operator's Pi sign-in in place, never a copy.
         assert env['PI_CODING_AGENT_DIR'] == str(operator / '.pi/agent') == made['pi_agent_dir'], env
         identity = subprocess.run(['git', 'config', 'user.email'], env=subprocess.environment(

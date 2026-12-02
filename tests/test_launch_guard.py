@@ -110,7 +110,7 @@ class LaunchGuardTests(unittest.TestCase):
         alias.symlink_to(pwd.getpwuid(os.getuid()).pw_dir, target_is_directory=True)
         for env in [None, {}, {'HOME': ''}, {'HOME': 'TEST-relative'},
                     {'HOME': str(self.home / 'TEST-missing')}, {'HOME': str(alias)},
-                    {'HOME': str(self.home.parent)}]:
+                    {'HOME': str(Path('/tmp').resolve())}]:
             with self.subTest(env=env), mock.patch('test_launch.subprocess.Popen') as start:
                 with self.assertRaises(test_launch.UnsafeTestHome):
                     test_launch.Popen(['TEST-never-start'], env=env)
