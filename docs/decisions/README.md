@@ -26,6 +26,5 @@ Do not copy these here. Read them where they live.
 
 Copy the shape of an existing record: Status and date, Decision, Why, Revisit if. Keep it
 to half a page. Take the next free number. Supersede a record with a new one and mark the
-old one `superseded by NNNN`; never rewrite its history. In the same PR, add the record to
-the Decisions column of each module it shapes in
-[Modules today](../design/architecture.md#modules-today).
+old one `superseded by NNNN`; never rewrite its history. If a record shapes a module, link it from that
+module's row in [Modules today](../design/architecture.md#modules-today) in the same PR.

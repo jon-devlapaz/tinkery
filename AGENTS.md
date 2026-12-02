@@ -88,10 +88,10 @@ Fresh Debian or Ubuntu clone with Bash and Git:
 ```
 
 The script installs missing prerequisites, stable Rust with rustfmt and Clippy, and Node.
-Opt in to the fast pre-push checks once per checkout: `git config core.hooksPath .githooks`.
 It prints the verification exports and can be rerun safely. It downloads only
 prerequisite packages, not providers, microphones, native voice engines or speech models.
 Apt may need root or sudo.
+Opt in to the fast pre-push checks once per checkout: `git config core.hooksPath .githooks`.
 
 CI uses stable Rust: Ubuntu on pull requests, Ubuntu and macOS on `main` (fmt and Clippy run on Ubuntu only); use that updated stable for Clippy.
 Never alter operator toolchains without approval. On macOS, provision Rust, Python 3
@@ -144,7 +144,7 @@ after searching for an open duplicate, with the [task template](.github/ISSUE_TE
 Show the draft, and publish it only on the operator's word. The one exception: file friction and
 `Cleanup:` issues yourself, with the [friction form](.github/ISSUE_TEMPLATE/friction.yml), one
 priority label and `needs-decision` when only the operator can decide
-([decision 0001](docs/decisions/0001-agent-filed-issue-labels.md)). No other labels are used.
+([decision 0001](docs/decisions/0001-agent-filed-issue-labels.md) names the only labels).
 With permission to work friction, take the highest priority first. `needs-decision` issues
 wait for the operator.
 

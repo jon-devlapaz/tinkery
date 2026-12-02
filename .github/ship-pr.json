@@ -1,5 +1,5 @@
 {
-	// Read by `npx kcd-skills@latest autopilot ship-pr`. See .agents/skills/ship-pr/SKILL.md.
+	// Read by `npx kcd-skills@1.7.0 autopilot ship-pr`. See .agents/skills/ship-pr/SKILL.md.
 	// agent-review is a commit status the independent reviewing agent sets on the PR head.
 	"reviewers": {
 		"low": ["agent-review"],

@@ -16,8 +16,8 @@ git revert -m 1 <merge-sha>
 ## Undo an install
 
 `install.py` keeps the build it replaced as `~/.local/share/tinkery/bin/tinkery.previous`.
-The fastest undo is to install from an older `main` commit. Only the operator runs this, or an
-agent the operator asked to install:
+The fastest undo is to install from an older `main` commit. Only the operator runs this. An agent
+installs only from an up-to-date `main`, so an agent stops here and asks the operator:
 
 ```bash
 git checkout <good-sha>

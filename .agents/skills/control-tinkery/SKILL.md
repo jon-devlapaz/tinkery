@@ -5,8 +5,10 @@ description: Run your Tinkery change and prove it works before you open or merge
 
 # Control Tinkery
 
-Every command here runs in a temporary TEST HOME and makes no model calls. Never point one
-at the operator's HOME, sessions, installs or Pi ([AGENTS.md guardrails](../../../AGENTS.md#guardrails)).
+These commands make no model calls. Never run the binary against the operator's HOME,
+sessions, installs or Pi ([AGENTS.md guardrails](../../../AGENTS.md#guardrails)). Before the Build and
+See a screen rows, create a TEST root with `python3 scripts/dogfood-kit.py new` and source its
+`env.sh`. The other rows give themselves a temporary HOME.
 
 | Job | Command |
 | --- | --- |
