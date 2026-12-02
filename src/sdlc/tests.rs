@@ -211,6 +211,11 @@ fn every_refusal_prefers_json_then_sdlc_error_then_last_stderr_line() {
             "TEST last diagnostic",
         ),
         (
+            "",
+            "tink use: Skill 'TEST-skill' not found in library [not_found]\nstage not opened: fix the skillset problem above\nworktree removed; re-run the same command after fixing it\n",
+            "tink use: Skill 'TEST-skill' not found in library [not_found] (stage not opened: fix the skillset problem above)",
+        ),
+        (
             "{\"error\":{\"message\":\"TEST refusal\"}}",
             "sdlc.py: error: TEST option refused\n",
             "TEST refusal",
