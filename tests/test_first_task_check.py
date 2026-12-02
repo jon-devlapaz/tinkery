@@ -98,6 +98,34 @@ class FirstTaskCheckTests(unittest.TestCase):
         self.assertEqual(status.stdout, '', out)
         self.assertFalse(self.pi_calls.exists(), 'the check launched Pi')
 
+    def test_a_tink_that_cannot_load_the_build_skills_is_not_ready(self):
+        # 2026-12-02 Mac dogfood: the check said ready, then the build stage refused after the run existed.
+        project = self.project('existing')
+        shutil.copytree(REPO / 'stages', project / 'stages')
+        self.git(project, 'add', '-A')
+        self.git(project, 'commit', '-q', '-m', 'TEST install')
+        agent = self.home / '.pi/agent'
+        agent.mkdir(parents=True)
+        (agent / 'models-store.json').write_text(json.dumps({'test-provider': {'models': [
+            {'id': 'pinned-v1', 'provider': 'test-provider', 'reasoning': True}]}}))
+        (agent / 'auth.json').write_text(json.dumps({'test-provider': {'type': 'oauth', 'refresh': 'TEST'}}))
+        tink = Path(self.env['PATH'].split(os.pathsep)[0]) / 'tink'
+        pin = ('--operator', 'agent', '--worker-model', 'test-provider/pinned-v1:low')
+        for body, ready in (
+                ('echo "tink use: Skill \'TEST-skill\' not found in library [not_found]" >&2; exit 1', False),
+                ('exit 0', True)):
+            tink.write_text(f'#!/bin/sh\n{body}\n')
+            tink.chmod(0o755)
+            code, out = self.check(project, *pin)
+            self.assertEqual(code == 0, ready, out)
+            if ready:
+                self.assertIn('ready: A worker can launch', out)
+            else:
+                self.assertIn('not yet: A worker can launch', out)
+                self.assertIn("Next: tink cannot load the build stage's build-skillset: tink use: Skill "
+                              "'TEST-skill' not found in library [not_found]", out)
+        self.assertFalse(self.pi_calls.exists(), 'the check launched Pi')
+
 
 if __name__ == '__main__':
     os.environ.setdefault('TINKERY_NODE', '/tinkery-TEST-no-node')

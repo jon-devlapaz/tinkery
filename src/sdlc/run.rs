@@ -43,16 +43,34 @@ pub(crate) fn run(
 }
 
 /// Why tink-sdlc refused: API 1's `error.message` on stdout, else its `sdlc.py: error:` line,
-/// else the last line it printed on stderr.
+/// else a stage that was not opened with the cause printed just before it, else the last line
+/// it printed on stderr.
 pub(crate) fn refusal(output: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let lines: Vec<&str> = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
     serde_json::from_slice::<serde_json::Value>(&output.stdout)
         .ok()
         .and_then(|value| value["error"]["message"].as_str().map(str::to_owned))
         .or_else(|| {
-            String::from_utf8_lossy(&output.stderr)
-                .lines()
+            lines
+                .iter()
                 .find(|line| line.starts_with("sdlc.py: error:"))
-                .map(|line| line.trim().to_owned())
+                .map(|line| (*line).to_owned())
+        })
+        .or_else(|| {
+            // 2026-12-02 Mac dogfood: "fix the skillset problem above" reached the operator
+            // without the tink line above it.
+            let at = lines
+                .iter()
+                .position(|line| line.starts_with("stage not opened:"))?;
+            Some(match at.checked_sub(1) {
+                Some(cause) => format!("{} ({})", lines[cause], lines[at]),
+                None => lines[at].to_owned(),
+            })
         })
         .unwrap_or_else(|| output.said())
 }
