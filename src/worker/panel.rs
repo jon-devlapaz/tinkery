@@ -578,8 +578,9 @@ impl Panel {
                     Some(config) => format!(
                         "\nn prepares step {} and launches it with {} and a new cap of {} responses, separate from earlier steps. \
                          If no build checkout exists yet, it opens one (stage 3) first. \
-                         It sends the task and source context to that provider. The new step reads the brief in runs/{}/brief.md; add the finding there first.\n{}",
-                        snapshot.next_step, config.model, config.responses, snapshot.run.slug,
+                         It sends the task and source context to that provider. \
+                         The new step reads the confirmed Tink, its checks, what the previous step left and, if the last verify failed, why.\n{}",
+                        snapshot.next_step, config.model, config.responses,
                         self.step_advice.as_deref().unwrap_or("Reading recent Pi launch logs…")
                     ),
                     None => "\nA new worker step needs this launch's allowance. Relaunch with --worker-model provider/model:thinking and --worker-responses N, then press b.".into(),
