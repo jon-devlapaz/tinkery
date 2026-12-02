@@ -152,11 +152,22 @@ def resumes_a_run_that_never_launched():
             # Without the operator's words the agent continues nothing.
             refused = command(fixture, None)
             assert refused.returncode != 0 and len(fixture.admissions()) == tried, refused
+            # Only Approve's "already started" refusal continues a run; any other refusal stands.
+            ledger = fixture.session / 'ledger.json'
+            kept = ledger.read_bytes()
+            ledger.write_text('TEST unreadable ledger')
+            other = command(fixture, path)
+            ledger.write_bytes(kept)
+            assert other.returncode != 0 and 'Nothing was started' in other.stderr, other
+            assert 'never launched' not in other.stderr and len(fixture.admissions()) == tried, other
             again = command(fixture, path)
             assert again.returncode == 0, again
             resumed = json.loads(again.stdout)
             assert resumed['run'] == 'test-worker' and resumed['step'] == 'build', resumed
             assert 'never launched' in again.stderr and 'Tink Contract SHA-256:' in again.stderr, again
+            for line in ('(one response may already be in flight)', 'Commit project changes first.',
+                         'The worker may edit, run commands and commit inside its build checkout.'):
+                assert line in again.stderr, again.stderr
             assert len(fixture.admissions()) == tried + 1, fixture.admissions()
             assert len([c for c in fixture.calls() if c['argv'][0] == 'new']) == 1, 'a second run was created'
             third = command(fixture, path)
