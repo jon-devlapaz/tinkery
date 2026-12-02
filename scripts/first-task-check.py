@@ -3,9 +3,8 @@
 
 Promises: four readiness lines (Tinkery runs, the workflow is connected, drafting is set up,
 a worker can launch) and one Next step for the first that is not ready; exit 0 only when all
-four are. Reads local files and runs only `tinkery --snapshot` (in a throwaway HOME), `git var`,
-tink-sdlc's read-only `capabilities` and, when `tink` is on PATH, `tink use SKILLSET --check` for
-the build stage's skillset.
+four are. Reads local files and runs only `tinkery --snapshot` (in a throwaway HOME), `git var`
+and tink-sdlc's read-only `capabilities`.
 Refuses to claim more than it read: "set up" never means a model answered. The first real
 send proves drafting; the first launch proves the worker.
 Finds a Pi or Node that cloud-setup left off PATH and says how to add it; never adds it.
@@ -16,7 +15,6 @@ import importlib.machinery
 import importlib.util
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess
@@ -190,25 +188,7 @@ def worker(root, pin):
     if not (root / '_system/scripts/pi-launcher').is_file():
         return False, f'{root} lacks the bundled Pi launcher; upgrade tink-sdlc there.'
     ok, why = pi_ready(os.environ.get('TINK_SDLC_PI', 'pi'), pin, root)
-    if not ok:
-        return False, why
-    # 2026-12-02 Mac dogfood: a tink library without the build skills stopped the build stage
-    # after the run was created, while this check said ready.
-    build = (root / 'stages/03-build/CONTEXT.md')
-    named = re.search(r'Skillset:\s*`([a-z0-9]+-skillset)`', build.read_text()) if build.is_file() else None
-    tink = shutil.which('tink')
-    if named and tink:
-        try:
-            used = subprocess.run([tink, 'use', named.group(1), '--check'], cwd=root, capture_output=True,
-                                  text=True, timeout=60)
-        except (subprocess.TimeoutExpired, OSError) as error:
-            return False, f'tink use {named.group(1)} --check did not complete: {error}'
-        if used.returncode:
-            said = next((line.strip() for line in (used.stderr or used.stdout).splitlines() if line.strip()),
-                        f'exit {used.returncode}')
-            return False, (f'tink cannot load the build stage\'s {named.group(1)}: {said}. Add those skills to '
-                           'your tink library, or take tink off PATH to build without them.')
-    return True, pin
+    return ok, (pin if ok else why)
 
 
 def main():
