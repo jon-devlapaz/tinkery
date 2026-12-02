@@ -48,6 +48,7 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
 - **Tend:** open Tend, pick a goal garden, then open a saved thought or goal.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).
   Linked Git worktrees share the wiki in the main checkout.
+  Without a wiki, Tend offers `w` to make it; the first save also makes it.
   Choose **Earlier project view** to open the repository graph, link goals, or find older saves.
   In that view, arrows select a node and Enter opens it.
   In this repository, press `f` to review an

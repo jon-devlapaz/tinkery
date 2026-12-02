@@ -26,7 +26,15 @@ impl Repo {
     /// Make `folder` a new, empty Git repository with `git init`. Refuses a folder that is
     /// already inside one. Writes nothing but what `git init` writes; commits nothing.
     pub fn create(folder: &Path) -> Result<Self, String> {
-        if Self::enclosing(folder).is_some() {
+        // A bare repository has no `.git`, so only Git itself can say the folder is inside one.
+        let inside = std::process::Command::new("git")
+            .args(["rev-parse", "--git-dir"])
+            .current_dir(folder)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .output()
+            .is_ok_and(|output| output.status.success());
+        if inside || Self::enclosing(folder).is_some() {
             return Err(format!("{} is already in a Git project.", folder.display()));
         }
         let output = std::process::Command::new("git")
@@ -81,6 +89,23 @@ mod tests {
         let refused = Repo::create(&root.join("inner")).unwrap_err();
         assert!(refused.contains("already in a Git project"), "{refused}");
         assert!(!root.join("inner/.git").exists());
+    }
+
+    #[test]
+    fn create_refuses_a_bare_repository_and_its_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let bare = dir.path().join("TEST-bare.git");
+        let made = std::process::Command::new("git")
+            .args(["init", "--quiet", "--bare"])
+            .arg(&bare)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        for folder in [bare.clone(), bare.join("refs")] {
+            let refused = Repo::create(&folder).unwrap_err();
+            assert!(refused.contains("already in a Git project"), "{refused}");
+            assert!(!folder.join(".git").exists());
+        }
     }
 
     #[test]

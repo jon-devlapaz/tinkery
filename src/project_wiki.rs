@@ -156,6 +156,20 @@ impl ProjectWiki {
         })
     }
 
+    /// Whether the project has a `tink-wiki` folder. Asking writes nothing.
+    pub(crate) fn exists(&self) -> Result<bool, String> {
+        storage::descend(&self.open_project()?, &GARDENS[..1], false)
+            .map(|folder| folder.is_some())
+            .map_err(|e| e.to_string())
+    }
+
+    /// Make the empty wiki on the operator's own keystroke. An existing wiki stays as it is.
+    pub(crate) fn create(&self) -> Result<(), String> {
+        storage::descend(&self.open_project()?, &GARDENS, true)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     /// List readable gardens and count broken entries. A missing wiki is empty.
     pub(crate) fn gardens(&self) -> Result<Listing<String>, String> {
         let Some(directory) =
