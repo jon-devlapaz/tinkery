@@ -721,6 +721,9 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   summary lines, and each model-written prose section has its own string field named
   for the section, without heading syntax. Field order is immaterial. The summary
   covers goal, what gets built, what does not, the proposed first slice, and unknowns.
+  Five sentences on one line become the five lines, word for word. A left-out
+  `Downstream handoff` gets Tinkery's fixed handoff text; a blank one still refuses
+  (2026-12-02 Haiku dogfood: two whole drafts were lost to these slips).
   Counts and reversal indicators belong to the ledger-computed confirmation summary.
   Drafting instructions retain names supplied
   in the confirmed goal or Think answers, including in the summary and knowledge

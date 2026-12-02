@@ -1173,7 +1173,7 @@ pub fn draft_seed(
             }
             section => {
                 let name = section.prose().unwrap();
-                let text = prose.iter().find(|(field, _)| *field == name).unwrap().1;
+                let text = &prose.iter().find(|(field, _)| *field == name).unwrap().1;
                 body.push_str(section.heading());
                 body.push('\n');
                 body.push_str(text);

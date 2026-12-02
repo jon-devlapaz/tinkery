@@ -5,6 +5,7 @@ joins them. `seed new`, stub Shape steps and `seed step confirm` run as `--opera
 bundled scaffold, copied into a TEST Git project, imports the seed. No model calls, TEST roots only.
 """
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -44,6 +45,12 @@ def main():
         git(project, '-c', 'user.name=TEST', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'TEST scaffold')
         sdlc = [sys.executable, str(project / '_system/scripts/sdlc.py')]
         env = subprocess.environment()
+        # An operator's tink compiles skills from a library this TEST HOME does not have; CI has no tink.
+        stub = Path(directory) / 'TEST-bin'
+        stub.mkdir()
+        (stub / 'tink').write_text('#!/bin/sh\nexit 0\n')
+        (stub / 'tink').chmod(0o755)
+        env['PATH'] = f"{stub}{os.pathsep}{env['PATH']}"
         created = subprocess.run([*sdlc, 'new', 'test-intake'], cwd=project, env=env, capture_output=True, text=True)
         assert created.returncode == 0, created
         intake = subprocess.run([*sdlc, 'stage', 'test-intake', '1', '--seed-contract', str(session / 'seed-contract.md'),
