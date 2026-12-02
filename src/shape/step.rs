@@ -948,8 +948,9 @@ or review receipt. Preserve accepted constraints and surface conflicts instead o
 
 /// What a Tink with a judged or browser check asks for when its folder has no preview declaration.
 const PREVIEW: &str = "This Tink has a judged or browser check, and the repository has no tinkery.preview. \
-Commit tinkery.preview at the project root: one JSON object on one line with exactly command and url \
-(http://127.0.0.1 with an explicit port), so Taste can open the built result.";
+If the result has a page or app to look at, commit tinkery.preview at the project root. It is one JSON object \
+on one line with exactly command and url (http://127.0.0.1 with an explicit port). Taste opens it. A library, \
+command-line tool or diff-only judgment needs none. Do not invent a server for it.";
 
 /// The Tink's pre-mortem lines: each risk in the answer's words, with the check that must fail if
 /// it happens or the out-of-scope line confirmed with the Tink. Refuses words not in the settled

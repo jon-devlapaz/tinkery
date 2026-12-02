@@ -113,7 +113,8 @@ If a step can do nothing more (stopped, completed, launch uncertain, or a start 
 run was created), `n` starts a new step with this launch's allowance as its own cap. Home `b` returns to the screen;
 Watch `b` selects an existing run. When verified, `t` opens Taste. Read with `r`
 and use `v` on the review to open a committed [local preview](design/taste.md#local-preview).
-The worker must commit its code and a `tinkery.preview` declaration. A preview is
+The worker must commit its code, and a `tinkery.preview` declaration when the result has a page
+or app to look at. A preview is
 for your judgment, not an acceptance record.
 
 The terminal commands below are an alternative for inspecting each SDLC step
