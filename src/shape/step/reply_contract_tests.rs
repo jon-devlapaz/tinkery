@@ -713,6 +713,35 @@ fn done_when_session(root: &Path, criterion: &str) -> PathBuf {
 }
 
 #[test]
+fn a_done_when_line_repeating_its_label_is_saved_in_the_operator_words() {
+    // 2026-12-01 Haiku dogfood: the check read "Done when: subtract(5, 3) returns 2." and was refused.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-label-")
+        .tempdir()
+        .unwrap();
+    let criterion = "subtract(5, 3) returns 2.";
+    let session = done_when_session(root.path(), criterion);
+    let mut reply = valid_reply();
+    reply["checks"][0]["statement"] = format!("Done when: {criterion}").into();
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    assert_eq!(look_again(&session, root.path(), &agent), Ok(Done::Drafted));
+    let checks: Value =
+        serde_json::from_slice(&fs::read(session.join("seed-checks.json")).unwrap()).unwrap();
+    assert_eq!(checks[0]["statement"], criterion);
+
+    // The label alone is forgiven, never a changed word after it.
+    let session = done_when_session(&root.path().join("reworded"), criterion);
+    reply["checks"][0]["statement"] = "Done when: subtract(5, 3) gives 2.".into();
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    let error = look_again(&session, root.path(), &agent).unwrap_err();
+    assert!(
+        refused(&error.why)
+            .is_some_and(|reason| reason.contains("keep this complete Done when line unchanged")),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn a_done_when_line_changed_only_in_letter_case_is_saved_in_the_operator_words() {
     // #432, recorded contradict call 7: "Valid-row" came back as "valid-row" and was refused.
     let root = tempfile::Builder::new()
@@ -1378,7 +1407,7 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
         ),
         (
             Some(json!([{"risk": "the order changes on reload", "check": "Reloading keeps it."}])),
-            "which is not one check's exact statement",
+            "which is neither one check's exact statement nor quotes its command",
         ),
     ] {
         let root = tempfile::Builder::new()
@@ -1402,9 +1431,11 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
         .prefix("TEST-1010-")
         .tempdir()
         .unwrap();
+    // 2026-12-01 Haiku dogfood: a risk quoted its check's command, not its statement.
     let reply = with(json!([
         {"risk": "the order changes on reload", "check": "existing output is correct."},
         {"risk": "None of the above moves out of last place", "out_of_scope": "TEST the ranking is unchanged here"},
+        {"risk": "or the order changes", "check": "running ./TEST-new-check exits 0, so a changed order fails"},
     ]));
     let (session, done) = drafted_after(root.path(), words, &reply);
     assert_eq!(done, Ok(Done::Drafted));
@@ -1414,6 +1445,7 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
         "Pre-mortem risks, in the operator's words, each with its check or an out-of-scope line confirmed with this Tink:",
         "- Risk: \"the order changes on reload\". Check: Existing output is correct.",
         "- Risk: \"None of the above moves out of last place\". Out of scope: TEST the ranking is unchanged here",
+        "- Risk: \"or the order changes\". Check: New output is correct.",
     ] {
         assert!(risks.contains(line), "{line}\n{seed}");
     }

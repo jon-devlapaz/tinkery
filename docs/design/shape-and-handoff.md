@@ -873,7 +873,8 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   a stale version offers the fresh stage action; a ledger refusal shows Tinkery's first line.
   Review refusals name the mismatched check or case/check counts; a reply that also splits a
   Done when line hears both faults in one refusal. A check that keeps a Done when line whole but
-  changes only its letter case is saved in the goal's own words; other wording still refuses.
+  changes only its letter case, or repeats the `Done when:` label, is saved in the goal's own words;
+  other wording still refuses.
   A missing check source explains what can establish it without inventing evidence. Enter retries explicitly,
   retaining saved answers; nothing retries automatically. During the same opened visit,
   the next explicit Enter retry receives the last reply-decoding, review or acceptance-check
@@ -949,9 +950,9 @@ is recorded as unknown. It blocks nothing, and a goal that names no issue reads 
   in their own words, or types `skip`, as the screen says. Asked after findings were already recorded, it carries
   `NOT independent: asked after findings were shown.`
 - A seed reply's `risks` lists each risk the operator's own pre-mortem answer names: its words, copied
-  on one line, with either one check's exact statement or an `out_of_scope` line. Tinkery refuses the
-  draft when the answer is substantive and the list is empty, when the words are not in the answer,
-  or when the check is not one exact statement. Skipped, "not sure" and delegated answers owe no list,
+  on one line, with either one check (its exact statement, or text quoting its command) or an
+  `out_of_scope` line. Tinkery refuses the draft when the answer is substantive and the list is empty,
+  when the words are not in the answer, or when the check names no saved check. Skipped, "not sure" and delegated answers owe no list,
   but a draft may copy risks from a delegated agent's answer; Tinkery labels them as that agent's words.
   Tinkery adds each risk under Risks and verification, so the operator confirms each out-of-scope line
   with the Tink ([#1010](https://github.com/jon-devlapaz/tinkery/issues/1010): a pilot pre-mortem named

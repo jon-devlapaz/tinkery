@@ -486,16 +486,15 @@ impl Launch {
         if verify_worker_commit && !starts {
             return Err("--verify-worker-commit requires seed start. On the review screen choose Build and verify.".into());
         }
+        // The installed launcher always adds --home, so a seed command ignores it.
         let home = options.home || starts;
-        if starts && options.home {
-            return Err("seed start runs without a screen; drop --home".into());
-        }
         // --snapshot promises no writes and no model requests; every seed write acts.
         if options.snapshot && options.seed.is_some() {
             return Err("seed new, seed step and seed start act; drop --snapshot".into());
         }
-        if !home && sdlc_root.is_some() {
-            return Err("--sdlc-root requires --home or seed start".into());
+        // A seed step reads the named checkout's repository when the goal names none.
+        if !home && options.seed.is_none() && sdlc_root.is_some() {
+            return Err("--sdlc-root requires --home or a seed command".into());
         }
         if codex_report.is_some() && (!options.home || sdlc_root.is_none()) {
             return Err("--codex-report requires --home and --sdlc-root".into());
