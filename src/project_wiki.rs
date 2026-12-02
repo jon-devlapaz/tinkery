@@ -46,6 +46,9 @@ impl<T> Listing<T> {
     }
 }
 
+/// A page and when it was first saved, if it says.
+type Dated = (Option<time::OffsetDateTime>, WikiEntry);
+
 /// What Tend can open from a garden, even when the local private session is unavailable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum WikiEntry {
@@ -219,10 +222,10 @@ impl ProjectWiki {
 
     /// List readable Think pages and count unreadable siblings. A failed directory scan refuses.
     pub(crate) fn entries(&self, garden: &str) -> Result<Listing<WikiEntry>, String> {
-        let (dated, unreadable) = self.dated(garden)?;
+        let dated = self.dated(garden)?;
         Ok(Listing {
-            items: dated.into_iter().map(|(_, entry)| entry).collect(),
-            unreadable,
+            items: dated.items.into_iter().map(|(_, entry)| entry).collect(),
+            unreadable: dated.unreadable,
         })
     }
 
@@ -231,10 +234,10 @@ impl ProjectWiki {
     pub(crate) fn last_garden(&self) -> Result<Option<String>, String> {
         let mut last = None;
         for garden in self.gardens()?.items {
-            let Ok((dated, _)) = self.dated(&garden) else {
+            let Ok(dated) = self.dated(&garden) else {
                 continue;
             };
-            if let Some((Some(saved), _)) = dated.last()
+            if let Some((Some(saved), _)) = dated.items.last()
                 && last.as_ref().is_none_or(|(newest, _)| saved > newest)
             {
                 last = Some((*saved, garden));
@@ -243,12 +246,9 @@ impl ProjectWiki {
         Ok(last.map(|(_, garden)| garden))
     }
 
-    fn dated(
-        &self,
-        garden: &str,
-    ) -> Result<(Vec<(Option<time::OffsetDateTime>, WikiEntry)>, usize), String> {
+    fn dated(&self, garden: &str) -> Result<Listing<Dated>, String> {
         let Some(directory) = self.thinks(garden, false)? else {
-            return Ok((Vec::new(), 0));
+            return Ok(Listing::empty());
         };
         let names = storage::names(&directory, false).map_err(|e| e.to_string())?;
         let mut unreadable = names.unreadable;
@@ -267,7 +267,10 @@ impl ProjectWiki {
         }
         // Oldest first; a page from before stamps comes first. Equal stamps keep folder order.
         dated.sort_by_key(|(saved, _)| *saved);
-        Ok((dated, unreadable))
+        Ok(Listing {
+            items: dated,
+            unreadable,
+        })
     }
 
     /// File the exact thought in the named garden. Equal words in that garden keep one page.
