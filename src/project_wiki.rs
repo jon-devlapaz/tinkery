@@ -1,6 +1,7 @@
 //! The project's named gardens. Each filed Think is a readable Markdown page that states when it
 //! was first saved, and a garden lists its pages in that order. A read creates nothing, and
 //! repeated saves of the same page keep the first one and cannot overwrite a different original.
+//! Pages are only added. The one removal is Think undoing a page its own save just created.
 
 use crate::{process, repo::Repo};
 use serde::{Deserialize, Serialize};
@@ -218,14 +219,39 @@ impl ProjectWiki {
 
     /// List readable Think pages and count unreadable siblings. A failed directory scan refuses.
     pub(crate) fn entries(&self, garden: &str) -> Result<Listing<WikiEntry>, String> {
+        let (dated, unreadable) = self.dated(garden)?;
+        Ok(Listing {
+            items: dated.into_iter().map(|(_, entry)| entry).collect(),
+            unreadable,
+        })
+    }
+
+    /// The garden that holds the most recently saved page, if any page carries a save time.
+    /// Gardens that cannot be read are skipped, so the answer may name a less recent garden.
+    pub(crate) fn last_garden(&self) -> Result<Option<String>, String> {
+        let mut last = None;
+        for garden in self.gardens()?.items {
+            let Ok((dated, _)) = self.dated(&garden) else {
+                continue;
+            };
+            if let Some((Some(saved), _)) = dated.last()
+                && last.as_ref().is_none_or(|(newest, _)| saved > newest)
+            {
+                last = Some((*saved, garden));
+            }
+        }
+        Ok(last.map(|(_, garden)| garden))
+    }
+
+    fn dated(
+        &self,
+        garden: &str,
+    ) -> Result<(Vec<(Option<time::OffsetDateTime>, WikiEntry)>, usize), String> {
         let Some(directory) = self.thinks(garden, false)? else {
-            return Ok(Listing::empty());
+            return Ok((Vec::new(), 0));
         };
         let names = storage::names(&directory, false).map_err(|e| e.to_string())?;
-        let mut entries = Listing {
-            items: Vec::new(),
-            unreadable: names.unreadable,
-        };
+        let mut unreadable = names.unreadable;
         let mut dated = Vec::new();
         for name in names.items {
             let entry = storage::read_page(&directory, &name)
@@ -236,17 +262,17 @@ impl ProjectWiki {
                 });
             match entry {
                 Ok(entry) => dated.push(entry),
-                Err(_) => entries.unreadable += 1,
+                Err(_) => unreadable += 1,
             }
         }
         // Oldest first; a page from before stamps comes first. Equal stamps keep folder order.
         dated.sort_by_key(|(saved, _)| *saved);
-        entries.items = dated.into_iter().map(|(_, entry)| entry).collect();
-        Ok(entries)
+        Ok((dated, unreadable))
     }
 
     /// File the exact thought in the named garden. Equal words in that garden keep one page.
-    pub(crate) fn file_thought(&self, garden: &str, words: &str) -> Result<(), String> {
+    /// The answer says whether this call created the page.
+    pub(crate) fn file_thought(&self, garden: &str, words: &str) -> Result<bool, String> {
         crate::thought::validate_words(words)?;
         self.file(
             garden,
@@ -256,7 +282,8 @@ impl ProjectWiki {
     }
 
     /// File the exact words of a decision in the named garden. Equal words keep one page.
-    pub(crate) fn file_decision(&self, garden: &str, words: &str) -> Result<(), String> {
+    /// The answer says whether this call created the page.
+    pub(crate) fn file_decision(&self, garden: &str, words: &str) -> Result<bool, String> {
         crate::thought::validate_words(words)?;
         self.file(
             garden,
@@ -303,6 +330,18 @@ impl ProjectWiki {
             },
             &page,
         )
+        .map(|_| ())
+    }
+
+    /// Remove a thought or decision page that the caller's own save just created. Think uses it
+    /// only to move or reclassify its fresh save before new words arrive. Goals are never removed.
+    pub(crate) fn unfile(&self, garden: &str, entry: &WikiEntry) -> Result<(), String> {
+        assert!(!matches!(entry, WikiEntry::Goal { .. }), "goals stay");
+        let directory = self
+            .thinks(garden, false)?
+            .ok_or("The garden is unavailable.")?;
+        storage::withdraw(&directory, &entry.filename())
+            .map_err(|e| format!("Cannot remove the page from {garden}: {e}"))
     }
 
     fn open_project(&self) -> Result<File, String> {
@@ -330,7 +369,7 @@ impl ProjectWiki {
         open(&selected, &["thinks"])
     }
 
-    fn file(&self, garden: &str, entry: &WikiEntry, page: &str) -> Result<(), String> {
+    fn file(&self, garden: &str, entry: &WikiEntry, page: &str) -> Result<bool, String> {
         let directory = self
             .thinks(garden, true)?
             .ok_or("The garden is unavailable.")?;

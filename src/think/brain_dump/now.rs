@@ -18,6 +18,12 @@ pub(super) enum Act {
     Cards,
     Copy,
     Model,
+    /// Move the last fresh save to another garden.
+    Move,
+    /// File the last fresh save as the other kind.
+    Retype,
+    /// Clarify the last fresh save into a goal.
+    Clarify,
 }
 
 impl BrainDump {
@@ -31,6 +37,23 @@ impl BrainDump {
             return vec![];
         }
         let mut rows = vec![];
+        if let Some(last) = &self.handoff.gardens.last
+            && self.input.text.is_empty()
+            && self.conversation.sources().is_empty()
+            && !self.running()
+            && !self.below_minimum()
+        {
+            rows.push(Row::new("Move it to another garden", Act::Move));
+            rows.push(Row::new(
+                if last.decision() {
+                    "Make it a thought"
+                } else {
+                    "Make it a decision"
+                },
+                Act::Retype,
+            ));
+            rows.push(Row::new("Clarify it into a goal", Act::Clarify));
+        }
         let board = self.conversation.board();
         if self.can_review() {
             rows.push(Row::new("Review the goal", Act::Review));
@@ -111,6 +134,9 @@ impl BrainDump {
             Act::Cards => self.toggle_cards(),
             Act::Copy => self.copy_board(),
             Act::Model => self.screen.model = true,
+            Act::Move => self.choose_garden(filing::Item::Move),
+            Act::Retype => self.retype_last(),
+            Act::Clarify => self.clarify_last(),
         }
     }
 }

@@ -43,9 +43,9 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   Ctrl-PgUp/PgDn switches originals. Saving changes no reading or goal and calls no model.
   When started in Git, the menu names the repository and the record keeps its origin.
   Outside Git, the menu offers `g` to run `git init` in the launch folder. It commits nothing.
-  In a Git project, choose a goal garden when you save. Select an existing garden or name a new one.
+  In a Git project, Enter saves fresh words at once in the garden you saved in last. The first save names a garden.
+  Then F1 can move the save, make it a decision, or clarify it into a goal.
   A saved thought keeps your exact words. A confirmed goal also keeps its private session and Think record.
-  In a project, `3` saves your words as a decision instead, so readers can tell what you settled.
 - **Tend:** open Tend, pick a goal garden, then open a saved thought, decision or goal.
   Each page states when it was first saved, and a garden lists pages oldest first.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).
@@ -169,7 +169,7 @@ export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PWD/.cloud-tools/node/bin:$PATH"
 cargo +stable run --locked -- --home
 ```
 
-Think is practice: no model calls or saved goals. In fresh Think, Enter opens the goal-or-thought choice.
+Think is practice: no model calls or saved goals. In fresh Think, Enter saves a thought in a Git project and opens the goal-or-thought choice elsewhere.
 After the first send, Enter sends directly. Shift+Enter adds a line when supported, otherwise use Ctrl+J
 (see [Keys](docs/terminal-setup.md#keys)). F1 lists more actions. Esc returns to the menu.
 Tend writes needs only when you explicitly link or unlink.

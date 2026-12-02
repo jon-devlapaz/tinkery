@@ -358,12 +358,14 @@ fn a_save_result_leaves_when_new_words_arrive_but_not_on_navigation() {
     }
 }
 
-#[test]
-fn project_thought_choice_creates_or_reuses_a_garden_without_sending() {
-    let root = tempfile::Builder::new()
-        .prefix("tinkery-TEST-thought-garden-")
-        .tempdir()
-        .unwrap();
+fn git_project(
+    prefix: &str,
+) -> (
+    tempfile::TempDir,
+    crate::repo::Repo,
+    crate::project_wiki::ProjectWiki,
+) {
+    let root = tempfile::Builder::new().prefix(prefix).tempdir().unwrap();
     assert!(
         std::process::Command::new("git")
             .args(["init", "-q"])
@@ -372,97 +374,159 @@ fn project_thought_choice_creates_or_reuses_a_garden_without_sending() {
             .unwrap()
             .success()
     );
-    let store = root.path().join("legacy");
     let repo = crate::repo::Repo::enclosing(root.path()).unwrap();
     let wiki = crate::project_wiki::ProjectWiki::from_repo(&repo).unwrap();
-    let words = "  Two exact lines.\r\nCafé.  ";
-    for create in [true, false] {
-        let mut app = if create {
-            BrainDump::default().with_repo(Some(repo.clone()))
-        } else {
-            BrainDump::default().with_thoughts(Ok(store.clone()), Some(repo.clone()))
-        }
+    (root, repo, wiki)
+}
+
+fn project_think(repo: &crate::repo::Repo, wiki: &crate::project_wiki::ProjectWiki) -> BrainDump {
+    let mut app = BrainDump::default()
+        .with_repo(Some(repo.clone()))
         .with_project_wiki(Some(wiki.clone()));
-        snapshot(80, 24, &mut app, true).unwrap();
-        app.paste(words);
-        key(&mut app, KeyCode::Enter);
-        let choice = snapshot(80, 24, &mut app, true).unwrap();
-        assert!(!choice.contains("Unavailable"), "{choice}");
-        key(&mut app, KeyCode::Char('2'));
-        let screen = snapshot(80, 24, &mut app, true).unwrap();
-        assert!(screen.contains("New garden"), "{screen}");
-        if create {
-            key(&mut app, KeyCode::Enter);
-            app.paste("TEST notes");
-            assert!(wiki.gardens().unwrap().items.is_empty());
-        } else {
-            assert!(screen.contains("› TEST notes"), "{screen}");
-        }
-        key(&mut app, KeyCode::Enter);
-        let screen = snapshot(80, 24, &mut app, true).unwrap();
-        assert!(screen.contains("Thought saved in TEST notes."), "{screen}");
-        assert!(app.conversation().sources().is_empty());
-        assert!(!store.exists());
-        assert_eq!(
-            wiki.entries("TEST notes").unwrap().items,
-            vec![crate::project_wiki::WikiEntry::Thought(words.into())]
-        );
-    }
+    snapshot(80, 24, &mut app, true).unwrap();
+    app
+}
+
+fn f1_row(app: &mut BrainDump, label: &str) {
+    key(app, KeyCode::F(1));
+    let help = snapshot(100, 30, app, true).unwrap();
+    let line = help
+        .lines()
+        .find(|line| line.contains(label))
+        .unwrap_or_else(|| panic!("{label}: {help}"));
+    let digit = line
+        .trim_start_matches(|c: char| !c.is_ascii_digit())
+        .chars()
+        .next()
+        .unwrap();
+    key(app, KeyCode::Char(digit));
 }
 
 #[test]
-fn a_project_think_can_file_fresh_words_as_a_decision() {
+fn project_enter_saves_in_the_last_garden_and_only_the_first_save_asks_where() {
+    let (root, repo, wiki) = git_project("tinkery-TEST-thought-garden-");
+    let store = root.path().join("legacy");
+    let words = "  Two exact lines.\r\nCafé.  ";
+    let mut app = project_think(&repo, &wiki);
+    assert!(
+        snapshot(80, 24, &mut app, true)
+            .unwrap()
+            .contains("enter save")
+    );
+    app.paste(words);
+    key(&mut app, KeyCode::Enter);
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(screen.contains("New garden"), "{screen}");
+    assert!(!screen.contains("Clarify into a goal"), "{screen}");
+    key(&mut app, KeyCode::Enter);
+    app.paste("TEST notes");
+    assert!(wiki.gardens().unwrap().items.is_empty());
+    key(&mut app, KeyCode::Enter);
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(screen.contains("Thought saved in TEST notes."), "{screen}");
+
+    // Another garden saved in later becomes the one Enter uses, with no question.
+    wiki.file_thought("TEST zlater", "TEST newer page").unwrap();
+    let mut app = project_think(&repo, &wiki);
+    app.paste("One key.");
+    key(&mut app, KeyCode::Enter);
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(screen.contains("Thought saved in TEST zlater."), "{screen}");
+    assert!(app.conversation().sources().is_empty());
+    assert!(!store.exists());
+    assert_eq!(
+        wiki.entries("TEST notes").unwrap().items,
+        vec![crate::project_wiki::WikiEntry::Thought(words.into())]
+    );
+    assert_eq!(
+        wiki.entries("TEST zlater").unwrap().items,
+        vec![
+            crate::project_wiki::WikiEntry::Thought("TEST newer page".into()),
+            crate::project_wiki::WikiEntry::Thought("One key.".into()),
+        ]
+    );
+}
+
+#[test]
+fn f1_moves_or_reclassifies_only_the_page_the_save_created() {
+    use crate::project_wiki::WikiEntry::{Decision, Thought};
+    let (_root, repo, wiki) = git_project("tinkery-TEST-move-garden-");
+    wiki.file_thought("TEST a", "Already here.").unwrap();
+    wiki.file_thought("TEST b", "TEST b exists").unwrap();
+    let mut app = project_think(&repo, &wiki);
+    app.paste("Settled now.");
+    key(&mut app, KeyCode::Enter);
+    f1_row(&mut app, "Make it a decision");
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(screen.contains("Decision now in TEST b."), "{screen}");
+    assert_eq!(
+        wiki.entries("TEST b").unwrap().items,
+        vec![
+            Thought("TEST b exists".into()),
+            Decision("Settled now.".into())
+        ]
+    );
+    f1_row(&mut app, "Move it to another garden");
+    let picker = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(picker.contains("TEST a"), "{picker}");
+    key(&mut app, KeyCode::Enter);
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(screen.contains("Decision now in TEST a."), "{screen}");
+    assert_eq!(
+        wiki.entries("TEST b").unwrap().items,
+        vec![Thought("TEST b exists".into())]
+    );
+    assert_eq!(
+        wiki.entries("TEST a").unwrap().items,
+        vec![
+            Thought("Already here.".into()),
+            Decision("Settled now.".into())
+        ]
+    );
+
+    // Words that were already a page are never removed by a move.
+    let mut app = project_think(&repo, &wiki);
+    app.paste("TEST b exists");
+    key(&mut app, KeyCode::Enter);
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(screen.contains("Thought saved in TEST a."), "{screen}");
+    let mut app = project_think(&repo, &wiki);
+    app.paste("Already here.");
+    key(&mut app, KeyCode::Enter);
+    f1_row(&mut app, "Move it to another garden");
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(
+        wiki.entries("TEST a")
+            .unwrap()
+            .items
+            .contains(&Thought("Already here.".into()))
+    );
+    assert!(
+        wiki.entries("TEST b")
+            .unwrap()
+            .items
+            .contains(&Thought("Already here.".into()))
+    );
+
+    // New words end the follow-up actions.
+    app.paste("x");
+    key(&mut app, KeyCode::F(1));
+    let help = snapshot(100, 30, &mut app, true).unwrap();
+    assert!(!help.contains("Move it to another garden"), "{help}");
+}
+
+#[test]
+fn outside_a_project_enter_still_offers_clarify_or_thought() {
     let root = tempfile::Builder::new()
-        .prefix("tinkery-TEST-decision-garden-")
+        .prefix("tinkery-TEST-plain-choice-")
         .tempdir()
         .unwrap();
-    assert!(
-        std::process::Command::new("git")
-            .args(["init", "-q"])
-            .current_dir(root.path())
-            .status()
-            .unwrap()
-            .success()
-    );
-    let repo = crate::repo::Repo::enclosing(root.path()).unwrap();
-    let wiki = crate::project_wiki::ProjectWiki::from_repo(&repo).unwrap();
     let mut plain = BrainDump::default().with_thoughts(Ok(root.path().join("legacy")), None);
     snapshot(80, 24, &mut plain, true).unwrap();
     plain.paste("TEST words");
     key(&mut plain, KeyCode::Enter);
     let choice = snapshot(80, 24, &mut plain, true).unwrap();
+    assert!(choice.contains("1  Clarify into a goal"), "{choice}");
     assert!(!choice.contains("3  Save as a decision"), "{choice}");
-    key(&mut plain, KeyCode::Char('3'));
-    assert!(
-        snapshot(80, 24, &mut plain, true)
-            .unwrap()
-            .contains("2  Save as a thought")
-    );
-
-    let mut app = BrainDump::default()
-        .with_repo(Some(repo))
-        .with_project_wiki(Some(wiki.clone()));
-    snapshot(80, 24, &mut app, true).unwrap();
-    let words = "Readers see both, labeled.";
-    app.paste(words);
-    key(&mut app, KeyCode::Enter);
-    let choice = snapshot(80, 24, &mut app, true).unwrap();
-    assert!(
-        choice.contains("3  Save as a decision · settled, nothing reads it"),
-        "{choice}"
-    );
-    key(&mut app, KeyCode::Char('3'));
-    key(&mut app, KeyCode::Enter);
-    app.paste("TEST decisions");
-    key(&mut app, KeyCode::Enter);
-    let screen = snapshot(80, 24, &mut app, true).unwrap();
-    assert!(
-        screen.contains("Decision saved in TEST decisions."),
-        "{screen}"
-    );
-    assert!(app.conversation().sources().is_empty());
-    assert_eq!(
-        wiki.entries("TEST decisions").unwrap().items,
-        vec![crate::project_wiki::WikiEntry::Decision(words.into())]
-    );
 }

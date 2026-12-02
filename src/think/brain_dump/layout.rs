@@ -59,6 +59,8 @@ pub(super) enum Receipt {
         fresh: bool,
         /// Filed as a decision rather than a thought.
         decision: bool,
+        /// Moved or reclassified from the save just before it.
+        moved: bool,
     },
     QuestionSkipped,
     SkipUndone,
@@ -100,7 +102,20 @@ impl Refusal {
 impl Receipt {
     fn text(&self) -> String {
         match self {
-            Receipt::FiledThought { garden, decision, .. } => return format!("{} saved in {}.", if *decision { "Decision" } else { "Thought" }, crate::shown_line(garden)),
+            Receipt::FiledThought {
+                garden,
+                fresh,
+                decision,
+                moved,
+            } => {
+                let kind = if *decision { "Decision" } else { "Thought" };
+                let garden = crate::shown_line(garden);
+                return match (fresh, moved) {
+                    (_, true) => format!("{kind} now in {garden}. F1: move, decision, clarify."),
+                    (true, false) => format!("{kind} saved in {garden}. F1: move, decision, clarify."),
+                    (false, false) => format!("{kind} saved in {garden}."),
+                };
+            }
             Receipt::Copy {
                 sent: true,
                 saved: true,
@@ -265,14 +280,9 @@ pub(super) fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
                 (_, Some(Err(reason))) => format!("Unavailable: {reason}"),
                 (_, None) => format!("Unavailable: {NO_THOUGHT_STORE}"),
             };
-            let decision = if app.handoff.gardens.wiki.is_some() {
-                "3  Save as a decision · settled, nothing reads it\n"
-            } else {
-                ""
-            };
             frame.render_widget(
                 Paragraph::new(format!(
-                    "1  Clarify into a goal · a model reads your words\n2  Save as a thought · nothing reads them\n{decision}{unavailable}"
+                    "1  Clarify into a goal · a model reads your words\n2  Save as a thought · nothing reads them\n{unavailable}"
                 )).style(palette.ink).wrap(Wrap { trim: false }),
                 Rect::new(2, area.height - 6, area.width - 4, 4),
             );
@@ -589,6 +599,8 @@ pub(super) fn help_text(app: &BrainDump) -> String {
         "Type confirm, then Enter, to save this goal.\nEsc goes back without saving."
     } else if app.running() {
         "Reading your words. Keep writing if you like.\nEsc cancels."
+    } else if app.conversation.sources().is_empty() && app.handoff.gardens.wiki.is_some() {
+        "Type, then Enter saves it in your last garden."
     } else if app.conversation.sources().is_empty() {
         "Type, then Enter opens a choice."
     } else if app.shaping.ready.is_some() {
@@ -675,8 +687,13 @@ pub(super) fn how_text(app: &BrainDump) -> String {
         "After sending, F1's Save my words as a thought saves the original shown on the left, ",
         "without changing the conversation."
     );
+    let enter = if app.handoff.gardens.wiki.is_some() {
+        "Before the first send, Enter saves your words as a thought in the garden you saved in last. Then F1 can move it, make it a decision, or clarify it into a goal (a model reads your words)."
+    } else {
+        "Enter opens a choice before the first send: 1 clarifies into a goal (a model reads your words), 2 saves as a thought (nothing reads them). Esc returns to writing."
+    };
     format!(
-        "How it works\nh or Esc returns to Help · PgUp/PgDn scroll\n\nSending\n{}\nNothing runs on its own and nothing retries. Ctrl-C cancels a send.\n\nSaving\n{saving}{destination}\n\nAfter saving\nOpen Shape from Tend.\n\nWords\nItalic is my guess at what you meant; upright is exactly what you typed.\n\nKeys\nEnter opens a choice before the first send: 1 clarifies into a goal (a model reads your words), 2 saves as a thought (nothing reads them). Esc returns to writing. After the first send, Enter sends. F1 lists everything else you can do now; press its number. Esc goes back, or leaves and asks first if words would be lost. Ctrl-J or Shift-Enter starts a new line. Ctrl-S keeps a fresh input as a thought; nothing reads it. Tab switches between writing and your original. Shift-arrows or drag select, Ctrl-A selects all, Ctrl-C copies, Ctrl-E extracts a selection to a card. PgUp/PgDn scroll the reading; Ctrl-PgUp/PgDn switch originals. b in help hides the key bar. Ctrl-T switches dark or light. Ctrl-L repaints. Mac F-keys may need fn.{}\n\nLast result\n{}",
+        "How it works\nh or Esc returns to Help · PgUp/PgDn scroll\n\nSending\n{}\nNothing runs on its own and nothing retries. Ctrl-C cancels a send.\n\nSaving\n{saving}{destination}\n\nAfter saving\nOpen Shape from Tend.\n\nWords\nItalic is my guess at what you meant; upright is exactly what you typed.\n\nKeys\n{enter} After the first send, Enter sends. F1 lists everything else you can do now; press its number. Esc goes back, or leaves and asks first if words would be lost. Ctrl-J or Shift-Enter starts a new line. Ctrl-S keeps a fresh input as a thought; nothing reads it. Tab switches between writing and your original. Shift-arrows or drag select, Ctrl-A selects all, Ctrl-C copies, Ctrl-E extracts a selection to a card. PgUp/PgDn scroll the reading; Ctrl-PgUp/PgDn switch originals. b in help hides the key bar. Ctrl-T switches dark or light. Ctrl-L repaints. Mac F-keys may need fn.{}\n\nLast result\n{}",
         if app.real {
             "Real: your words go to the model you chose and may cost money."
         } else {
@@ -724,6 +741,8 @@ pub(super) fn key_bar_items(app: &BrainDump) -> Vec<(&'static str, &'static str)
     } else {
         let mut items = if app.running() {
             vec![("esc", "cancel")]
+        } else if app.conversation.sources().is_empty() && app.handoff.gardens.wiki.is_some() {
+            vec![("enter", "save")]
         } else if app.conversation.sources().is_empty() {
             vec![("enter", "choose")]
         } else {

@@ -105,7 +105,8 @@ pub(super) fn read_page(directory: &File, name: &str) -> io::Result<String> {
     Ok(page)
 }
 
-pub(super) fn publish(directory: &File, name: &str, page: &str) -> io::Result<()> {
+/// Publish a whole page. The answer says whether this call created it.
+pub(super) fn publish(directory: &File, name: &str, page: &str) -> io::Result<bool> {
     if page.len() as u64 > PAGE_LIMIT {
         return Err(io::Error::other("A Think page exceeds 16 MiB."));
     }
@@ -128,12 +129,12 @@ pub(super) fn publish(directory: &File, name: &str, page: &str) -> io::Result<()
             name,
             AtFlags::empty(),
         ) {
-            Ok(()) => Ok(()),
+            Ok(()) => Ok(true),
             // The same page saved again keeps the first one and its stamp.
             Err(Errno::EXIST)
                 if super::undated(&read_page(directory, name)?).1 == super::undated(page).1 =>
             {
-                Ok(())
+                Ok(false)
             }
             Err(Errno::EXIST) => Err(io::Error::new(
                 ErrorKind::AlreadyExists,
@@ -144,7 +145,13 @@ pub(super) fn publish(directory: &File, name: &str, page: &str) -> io::Result<()
     })();
     // A crash can leave a private, hidden staging file. It is never a garden entry.
     let cleanup = fs::unlinkat(directory, temporary.as_str(), AtFlags::empty());
-    result?;
+    let created = result?;
     cleanup?;
+    directory.sync_all()?;
+    Ok(created)
+}
+
+pub(super) fn withdraw(directory: &File, name: &str) -> io::Result<()> {
+    fs::unlinkat(directory, name, AtFlags::empty())?;
     directory.sync_all()
 }
