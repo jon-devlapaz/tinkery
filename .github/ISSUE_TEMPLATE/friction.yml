@@ -1,0 +1,38 @@
+name: Friction
+description: One durable, reproducible papercut an agent or the operator hit while working on Tinkery.
+labels: [friction]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Agents file these without asking first ([decision 0001](https://github.com/jon-devlapaz/tinkery/blob/main/docs/decisions/0001-agent-filed-issue-labels.md)).
+        Search open issues first. One papercut per issue. Add one priority label (P0 to P3), and `needs-decision` when only the operator can decide it.
+        Filing is not permission to build. Keep secrets and private data out.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: Commands, revision and the observation that shows it. Write "unknown" if you have no reproduction yet.
+    validations:
+      required: true
+  - type: textarea
+    id: cost
+    attributes:
+      label: Cost
+      description: Time, retries, model responses or wrong output it caused.
+  - type: textarea
+    id: files
+    attributes:
+      label: Relevant files or commands

@@ -1,0 +1,16 @@
+{
+	// Read by `npx kcd-skills@latest autopilot ship-pr`. See .agents/skills/ship-pr/SKILL.md.
+	// agent-review is a commit status the independent reviewing agent sets on the PR head.
+	"reviewers": {
+		"low": ["agent-review"],
+		"medium": ["agent-review"],
+		"high": ["agent-review"]
+	},
+	// High risk always waits for the operator.
+	"humanApprovalFor": ["high"],
+	// Agents merge low and medium once CI and agent-review pass.
+	"autoMergeFor": ["low", "medium"],
+	"mergeMethod": "squash",
+	// Deploy is an operator-run install on the Mac, never part of a merge.
+	"deployCheck": null
+}

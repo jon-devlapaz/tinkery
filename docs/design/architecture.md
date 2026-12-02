@@ -39,40 +39,42 @@ unconfirmed sessions or complete factory telemetry. The read-only
 `main.rs` runs the terminal loop and `lib.rs` holds the palette and screen sizes. Every other
 top-level module has one row, with its area from `MODULES`. Each file's `//!` comment owns the
 detail. [The architecture check](../../tests/architecture.rs) fails if this table and `MODULES` differ.
+Decisions names the [decision records](../decisions/README.md) that shape a module; read them before
+changing it, and update the column in the PR that adds or supersedes a record.
 
-| Module | Area | Owns |
-| --- | --- | --- |
-| `actions` | shared | The one key map Think and Shape share: F2 runs the main action, F1 lists the others and Esc goes back. |
-| `approve` | approve | One verified seed at a time, copying and an explicit worker-start review. Navigation and copying never run work. |
-| `calendar` | shared | Time for every writer and reader, and the one RFC 3339 parser. |
-| `confirmation` | shared | Caller-declared confirmation context and the one boundary that turns it into an `Actor`. Never authenticated identity or permission. |
-| `data_roots` | shared | Where sessions, Think records and Tend's stores live by default. Creates nothing. |
-| `github` | shared | Every `gh` read, bounded and cancellable. Never writes to GitHub. |
-| `goal` | shared | Goal parts and the one way they compose into the goal block. |
-| `help` | shared | Scrolling help and key-bar fitting beside `actions`. No phase or wording. |
-| `launch` | menu | The one `Launch` resolved from the command line, which every place reads. Writes nothing. |
-| `measure` | measure | Recent PRs and closed-run postmortems, through explicit reads only. |
-| `menu` | menu | The seven places, the stack of open places and the one `Visit` contract each keeps. Navigation never starts work. |
-| `model_setup` | shared | The saved model setup and its one parser for file and flags. |
-| `pi` | shared | The one place a model host starts, Pi or Claude Code, and the budget every request counts against. |
-| `process` | shared | Bounded child processes and the background task that owns one. |
-| `project_wiki` | shared | Locate a project's wiki and file or read a Think in a named goal garden. Opening the wiki writes nothing. |
-| `regular_file` | shared | The one door for opening files on disk. `clippy.toml` forbids `std::fs` opens and reads elsewhere. |
-| `repo` | shared | Finding the Git repository Tinkery started in. |
-| `sdlc` | shared | tink-sdlc's API 1 in one named checkout. No Tinkery session or seed rules. |
-| `seed_me` | shared | Session formats, the ledger and goal saving. It alone owns seed layout and validation, and it is Think's only route to Tend. |
-| `shape` | shape | A saved goal's seed and the questions that lead to it, from the screen or the `seed` command through one controller. |
-| `taste` | taste | One result beside its unchanged goal. It writes only the operator's verdict label and, on retry, a fresh session. Never an approval, merge or agent launch. |
-| `tend` | tend | The garden of saved goals and thoughts, needs links and Think history. Never edits a session. |
-| `think` | think | Clarify a brain dump, keep exact originals, and file a saved thought or confirmed goal in the garden the operator selects. |
-| `think_record` | shared | The one record of each confirmed Think session, written by the same `confirm` that saves the goal. |
-| `trace` | shared | One goal's records from Think to Taste, joined by its `session_id`, read-only. Transcripts appear by path and SHA-256 only. |
-| `thought` | shared | Repository-bound thought storage with exact-byte deduplication. No goal authority. |
-| `voice` | shared | Local dictation: consent, setup, takes and their text. |
-| `wait` | shared | `seed wait`: blocks until a Tink's driving agent is needed, then names the event and next action. Read-only. |
-| `watch` | watch | The runs in one named tink-sdlc checkout, read-only. |
-| `worker` | shared | Explicit, bounded worker actions through SDLC. SDLC owns gates, sessions and caps. |
-| `words` | shared | The exact-word editor Shape uses. No save or agent policy. |
+| Module | Area | Owns | Decisions |
+| --- | --- | --- | --- |
+| `actions` | shared | The one key map Think and Shape share: F2 runs the main action, F1 lists the others and Esc goes back. | - |
+| `approve` | approve | One verified seed at a time, copying and an explicit worker-start review. Navigation and copying never run work. | - |
+| `calendar` | shared | Time for every writer and reader, and the one RFC 3339 parser. | - |
+| `confirmation` | shared | Caller-declared confirmation context and the one boundary that turns it into an `Actor`. Never authenticated identity or permission. | - |
+| `data_roots` | shared | Where sessions, Think records and Tend's stores live by default. Creates nothing. | - |
+| `github` | shared | Every `gh` read, bounded and cancellable. Never writes to GitHub. | - |
+| `goal` | shared | Goal parts and the one way they compose into the goal block. | - |
+| `help` | shared | Scrolling help and key-bar fitting beside `actions`. No phase or wording. | - |
+| `launch` | menu | The one `Launch` resolved from the command line, which every place reads. Writes nothing. | - |
+| `measure` | measure | Recent PRs and closed-run postmortems, through explicit reads only. | - |
+| `menu` | menu | The seven places, the stack of open places and the one `Visit` contract each keeps. Navigation never starts work. | - |
+| `model_setup` | shared | The saved model setup and its one parser for file and flags. | - |
+| `pi` | shared | The one place a model host starts, Pi or Claude Code, and the budget every request counts against. | - |
+| `process` | shared | Bounded child processes and the background task that owns one. | - |
+| `project_wiki` | shared | Locate a project's wiki and file or read a Think in a named goal garden. Opening the wiki writes nothing. | - |
+| `regular_file` | shared | The one door for opening files on disk. `clippy.toml` forbids `std::fs` opens and reads elsewhere. | - |
+| `repo` | shared | Finding the Git repository Tinkery started in. | - |
+| `sdlc` | shared | tink-sdlc's API 1 in one named checkout. No Tinkery session or seed rules. | - |
+| `seed_me` | shared | Session formats, the ledger and goal saving. It alone owns seed layout and validation, and it is Think's only route to Tend. | [ledger](shape-ledger.md) |
+| `shape` | shape | A saved goal's seed and the questions that lead to it, from the screen or the `seed` command through one controller. | [ledger](shape-ledger.md) |
+| `taste` | taste | One result beside its unchanged goal. It writes only the operator's verdict label and, on retry, a fresh session. Never an approval, merge or agent launch. | - |
+| `tend` | tend | The garden of saved goals and thoughts, needs links and Think history. Never edits a session. | - |
+| `think` | think | Clarify a brain dump, keep exact originals, and file a saved thought or confirmed goal in the garden the operator selects. | - |
+| `think_record` | shared | The one record of each confirmed Think session, written by the same `confirm` that saves the goal. | - |
+| `trace` | shared | One goal's records from Think to Taste, joined by its `session_id`, read-only. Transcripts appear by path and SHA-256 only. | - |
+| `thought` | shared | Repository-bound thought storage with exact-byte deduplication. No goal authority. | - |
+| `voice` | shared | Local dictation: consent, setup, takes and their text. | - |
+| `wait` | shared | `seed wait`: blocks until a Tink's driving agent is needed, then names the event and next action. Read-only. | - |
+| `watch` | watch | The runs in one named tink-sdlc checkout, read-only. | - |
+| `worker` | shared | Explicit, bounded worker actions through SDLC. SDLC owns gates, sessions and caps. | - |
+| `words` | shared | The exact-word editor Shape uses. No save or agent policy. | - |
 
 Vendored libraries are path dependencies, not phases: `vendor/pinstar/` owns
 rendering and input primitives and `vendor/graf/` owns graph mechanics. Tend reaches graf

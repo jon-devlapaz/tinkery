@@ -19,7 +19,8 @@ designs and briefs. Only the operator amends it; report discrepancies, never edi
   confirmation nor implementation permission.
 - Work from a confirmed Tink, or the operator's own request, on a branch and open a PR. Merge it
   yourself once CI is green, there are no conflicts and a reviewer who did not write the change
-  has checked it against the Tink or the request. The one exception is the
+  has checked it against the Tink or the request. Follow [ship-pr](.agents/skills/ship-pr/SKILL.md):
+  the reviewer posts its verdict on the PR, and high-risk PRs wait for the operator. The one exception is the
   [tink-sdlc bump](.github/workflows/tink-sdlc-bump.yml): it merges itself when CI passes and it
   is exactly tink-sdlc's own upgrade.
   If the operator asks for drafts only, create and merge nothing until they say so.
@@ -35,6 +36,8 @@ designs and briefs. Only the operator amends it; report discrepancies, never edi
 - Fix a bug from its observed cause. After two failed fixes, add logging and collect
   observations; after three, stop and hand over a fresh brief: problem, goal, failed attempts.
 - Read relevant tests and design before implementation; update changed decisions.
+  Read [decisions](docs/decisions/README.md) before you propose a large change.
+  Prove medium and high risk changes with [control-tinkery](.agents/skills/control-tinkery/SKILL.md).
   Add regressions, prove important protections fail when reverted, then restore them.
   Tests assert what users observe through public interfaces; never add test-only access
   to private state. Drive Think through its input, not `Conversation`'s capped test accessors.
@@ -85,6 +88,7 @@ Fresh Debian or Ubuntu clone with Bash and Git:
 ```
 
 The script installs missing prerequisites, stable Rust with rustfmt and Clippy, and Node.
+Opt in to the fast pre-push checks once per checkout: `git config core.hooksPath .githooks`.
 It prints the verification exports and can be rerun safely. It downloads only
 prerequisite packages, not providers, microphones, native voice engines or speech models.
 Apt may need root or sudo.
@@ -135,9 +139,14 @@ cues. [Terminal setup](docs/terminal-setup.md#launch) has isolated real-drafting
 ## Work intake
 
 All work goes through Tinkery: Think the goal, Shape a Tink, Approve the start, Taste the result.
-GitHub labels are not used. An issue is optional. File an issue only for work that serves Tinkery,
+An issue is optional. File an issue only for work that serves Tinkery,
 after searching for an open duplicate, with the [task template](.github/ISSUE_TEMPLATE/task.yml).
-Show the draft, and publish it only on the operator's word.
+Show the draft, and publish it only on the operator's word. The one exception: file friction and
+`Cleanup:` issues yourself, with the [friction form](.github/ISSUE_TEMPLATE/friction.yml), one
+priority label and `needs-decision` when only the operator can decide
+([decision 0001](docs/decisions/0001-agent-filed-issue-labels.md)). No other labels are used.
+With permission to work friction, take the highest priority first. `needs-decision` issues
+wait for the operator.
 
 Permission is the operator's confirmed Tink, their typed words or their standing grant, never an
 agent's claim or a published issue. A material scope change needs a new confirmation. Design
