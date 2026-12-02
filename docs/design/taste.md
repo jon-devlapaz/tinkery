@@ -163,7 +163,9 @@ At the result's exact commit, the repository may declare a root `tinkery.preview
 file: one JSON object on one line, with exactly `command` and `url`.
 When a drafted Tink has a judge check, or a check whose `expect` names a browser, and the
 folder has no `tinkery.preview`, Shape adds a line to its Downstream handoff asking the worker
-to commit one ([#1014](https://github.com/jon-devlapaz/tinkery/issues/1014)):
+to commit one when the result has a page or app to look at
+([#1014](https://github.com/jon-devlapaz/tinkery/issues/1014)). A library, command-line tool or
+diff-only judgment needs none, so the worker never invents a server for it:
 
 ```json
 {"command":"npm ci --ignore-scripts && npm run dev -- --host 127.0.0.1 --port 5173 --strictPort","url":"http://127.0.0.1:5173/"}

@@ -1601,7 +1601,9 @@ fn a_reversion_that_edits_source_text_or_reads_git_history_refuses_the_draft() {
 #[test]
 fn a_judged_check_asks_for_a_preview_unless_the_repository_declares_one() {
     // #1014: two pilot runs had no preview to open, and a hand-run preview found a layout bug.
-    let ask = "Commit tinkery.preview at the project root";
+    // 2026-12-02 dogfood: a no-dependencies judgment on a Python function asked for a server.
+    let ask =
+        "If the result has a page or app to look at, commit tinkery.preview at the project root";
     let root = tempfile::Builder::new()
         .prefix("TEST-1014-")
         .tempdir()
