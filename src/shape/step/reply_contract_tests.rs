@@ -1409,6 +1409,14 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
             Some(json!([{"risk": "the order changes on reload", "check": "Reloading keeps it."}])),
             "which is neither one check's exact statement nor quotes its command",
         ),
+        (
+            Some(json!([{"risk": "the order changes on reload", "check": 4}])),
+            "names check 4, and the draft has no check 4",
+        ),
+        (
+            Some(json!([{"risk": "the order changes on reload", "check": 0}])),
+            "field risks must list each risk",
+        ),
     ] {
         let root = tempfile::Builder::new()
             .prefix("TEST-1010-")
@@ -1441,6 +1449,24 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
     assert_eq!(done, Ok(Done::Drafted));
     let seed = seed_text(&session);
     let risks = seed.split_once("## Risks and verification").unwrap().1;
+    // A risk names its check by number, so no words need to match (#1100 follow-up).
+    let root = tempfile::Builder::new()
+        .prefix("TEST-1010-")
+        .tempdir()
+        .unwrap();
+    let numbered = with(json!([
+        {"risk": "the order changes on reload", "check": 2},
+        {"risk": "None of the above moves out of last place", "check": 3},
+    ]));
+    let (numbered_session, done) = drafted_after(root.path(), words, &numbered);
+    assert_eq!(done, Ok(Done::Drafted));
+    let numbered_seed = seed_text(&numbered_session);
+    for line in [
+        "- Risk: \"the order changes on reload\". Check: New output is correct.",
+        "- Risk: \"None of the above moves out of last place\". Check: The result feels calm.",
+    ] {
+        assert!(numbered_seed.contains(line), "{line}\n{numbered_seed}");
+    }
     for line in [
         "Pre-mortem risks, in the operator's words, each with its check or an out-of-scope line confirmed with this Tink:",
         "- Risk: \"the order changes on reload\". Check: Existing output is correct.",
