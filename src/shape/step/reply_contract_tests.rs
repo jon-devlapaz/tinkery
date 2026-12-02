@@ -1449,6 +1449,14 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
     assert_eq!(done, Ok(Done::Drafted));
     let seed = seed_text(&session);
     let risks = seed.split_once("## Risks and verification").unwrap().1;
+    for line in [
+        "Pre-mortem risks, in the operator's words, each with its check or an out-of-scope line confirmed with this Tink:",
+        "- Risk: \"the order changes on reload\". Check: Existing output is correct.",
+        "- Risk: \"None of the above moves out of last place\". Out of scope: TEST the ranking is unchanged here",
+        "- Risk: \"or the order changes\". Check: New output is correct.",
+    ] {
+        assert!(risks.contains(line), "{line}\n{seed}");
+    }
     // A risk names its check by number, so no words need to match (#1100 follow-up).
     let root = tempfile::Builder::new()
         .prefix("TEST-1010-")
@@ -1466,14 +1474,6 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
         "- Risk: \"None of the above moves out of last place\". Check: The result feels calm.",
     ] {
         assert!(numbered_seed.contains(line), "{line}\n{numbered_seed}");
-    }
-    for line in [
-        "Pre-mortem risks, in the operator's words, each with its check or an out-of-scope line confirmed with this Tink:",
-        "- Risk: \"the order changes on reload\". Check: Existing output is correct.",
-        "- Risk: \"None of the above moves out of last place\". Out of scope: TEST the ranking is unchanged here",
-        "- Risk: \"or the order changes\". Check: New output is correct.",
-    ] {
-        assert!(risks.contains(line), "{line}\n{seed}");
     }
     // A skipped pre-mortem names no risk, so no list is owed.
     let root = tempfile::Builder::new()

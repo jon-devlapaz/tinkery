@@ -1272,7 +1272,7 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
             let Some(risks) = value.get("risks").map_or(Some(Vec::new()), risks) else {
                 return Err(concat!(
                     "Tink draft reply field risks must list each risk the operator's pre-mortem names, each with ",
-                    "risk (their words, one line), and either check (one check's exact statement) or out_of_scope."
+                    "risk (their words, one line), and either check (the number of one check in checks, 1 for the first) or out_of_scope."
                 )
                 .to_owned());
             };
