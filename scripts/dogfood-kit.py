@@ -70,10 +70,13 @@ def new(args):
         'TMPDIR': str(paths['tmp']),
         'PATH': os.pathsep.join([str(test_home / '.local/bin'), str(home / '.local/bin'),
                                  os.environ.get('PATH', '')]),
-        'CARGO_HOME': os.environ.get('CARGO_HOME', str(home / '.cargo')),
-        'RUSTUP_HOME': os.environ.get('RUSTUP_HOME', str(home / '.rustup')),
+
         'GIT_CONFIG_NOSYSTEM': '1',
     }
+    # Keep an existing Rust toolchain; never point at one that is not there.
+    for name, folder in (('CARGO_HOME', '.cargo'), ('RUSTUP_HOME', '.rustup')):
+        if os.environ.get(name) or (home / folder).is_dir():
+            env[name] = os.environ.get(name) or str(home / folder)
     pi = home / '.pi/agent'
     if pi.is_dir():
         env['PI_CODING_AGENT_DIR'] = str(pi.resolve())

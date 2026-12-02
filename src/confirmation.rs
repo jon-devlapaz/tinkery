@@ -10,7 +10,7 @@ const DECLARED_AGENT: &str = "declared: agent";
 const NOT_DECLARED: &str = "not declared";
 const TYPED_CONFIRM: &str = "typed confirm at this terminal";
 const TEND_SAVE: &str = "pressed F2 to save the displayed Tend goal";
-const HEADLESS_CONFIRM: &str = "ran tinkery seed step confirm; nobody typed at a terminal";
+const HEADLESS_CONFIRM: &str = "ran tinkery seed step confirm, and nobody typed at a terminal";
 const UNVERIFIED: &str = "declaration is not verified identity";
 
 /// Whether an action is cheap to undo, as the caller classified it.

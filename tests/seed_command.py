@@ -135,7 +135,14 @@ def journey(agent):
         # #1055: a headless confirm names the command it ran and claims no terminal typing.
         assert 'typed confirm' not in json.dumps(confirmed), confirmed
         if agent:
-            assert 'tinkery seed step confirm' in confirmed['actor']['action'], confirmed
+            action = confirmed['actor']['action']
+            assert 'tinkery seed step confirm' in action, confirmed
+            # The same action reaches the contract's confirmation line and the ledger's confirm event.
+            confirmed_by = [line for line in (Path(session) / 'seed-contract.md').read_text().splitlines()
+                            if line.startswith('Confirmed by:')]
+            assert len(confirmed_by) == 1 and action in confirmed_by[0], confirmed_by
+            assert 'typed confirm' not in confirmed_by[0], confirmed_by
+            assert action in (Path(session) / 'ledger.json').read_text(), 'The ledger lacks the headless action'
         assert helper.status(Path(session))['handoff']['verified']
         assert len(run.calls()) == 2, 'Confirming called a model'
         print(f'seed command journey passed: {"agent" if agent else "human"}, 6 commands, 2 stub calls, decided-without-you listed, verified seed')
