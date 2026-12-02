@@ -65,7 +65,7 @@ def run():
     row['steps'] = []
     if state.get('step'):
         step = state['step']
-        fact = {'name': 'build', 'state': step['state']}
+        fact = {'name': step.get('name', 'build'), 'state': step['state']}
         if step['state'] == 'active':
             fact.update(turn=state.get('turn', 'ended'),
                         observed_turn=observed())
@@ -156,7 +156,7 @@ elif args[0] == 'stage':
         refuse('Unexpected stage in TEST worker journey')
     print('TEST stage prepared; no provider')
 elif args[0] == 'step':
-    assert args[1:3] == [state['run']['slug'], 'build'], args
+    assert args[1:3] == [state['run']['slug'], (state.get('step') or {}).get('name', 'build')], args
     action = args[3]
     if action == 'prepare':
         assert not state.get('step'), 'duplicate prepare'

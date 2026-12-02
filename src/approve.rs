@@ -183,8 +183,7 @@ fn find(
         if let Ok(runs) = &runs {
             match runs::started(runs, &ready::path(&session.path)) {
                 Ok(true) => {
-                    target_failure =
-                        "This Tink has already started. Open Watch to inspect its run.".into();
+                    target_failure = format!("{ALREADY_STARTED} Open Watch to inspect its run.");
                     continue;
                 }
                 Ok(false) => {}
@@ -205,7 +204,7 @@ fn find(
                         continue;
                     }
                     if seed.retry_started == Ok(true) {
-                        target_failure = "This Tink has already started. Open Watch with --sdlc-root set to its retry checkout.".into();
+                        target_failure = format!("{ALREADY_STARTED} Open Watch with --sdlc-root set to its retry checkout.");
                         continue;
                     }
                     let origin_note = root.as_deref().and_then(|root| {
@@ -234,6 +233,9 @@ fn find(
     }
     found
 }
+
+/// The refusal for a Tink whose run exists. Only this refusal lets `seed start` continue a run.
+pub(crate) const ALREADY_STARTED: &str = "This Tink has already started.";
 
 /// The start review that `b` opens for the one Tink in `session`, read and checked as Approve
 /// reads and checks it. Reads only and blocks; refuses with the reason Approve shows.

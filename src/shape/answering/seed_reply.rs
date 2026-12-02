@@ -148,6 +148,12 @@ pub(super) fn prose(value: &Value) -> Result<Vec<(&'static str, Cow<'_, str>)>, 
             })?
             .into();
         let text = repaired(name, text);
+        if text.trim().is_empty() {
+            // A field that held only its own heading says nothing once the heading goes.
+            return Err(refuse(format!(
+                "field confirming / {name} must be a non-empty string"
+            )));
+        }
         for (index, line) in text.split_inclusive('\n').enumerate() {
             let bare = line.trim_start();
             let rule = if line.contains("Probe:") || line.contains("— answer:") {
@@ -343,6 +349,15 @@ mod tests {
         assert_eq!(
             field(&value, "You are confirming"),
             "Goal: a.\nBuilt: b.\nNot: c.\nFirst: d.\nUnknown: e."
+        );
+        // A field that held only its own heading is empty once repaired, so it refuses.
+        value = reply();
+        value["Problem statement"] = "## Problem statement\n".into();
+        assert!(
+            prose(&value)
+                .unwrap_err()
+                .to_string()
+                .contains("Problem statement must be a non-empty string")
         );
         // Another section's heading is not a repeat of this field's name; it still refuses.
         value = reply();

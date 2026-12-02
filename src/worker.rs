@@ -170,6 +170,7 @@ fn started(snapshot: &Snapshot) -> serde_json::Value {
 /// `seed start` again for a Tink whose run exists but whose worker never launched, as after a
 /// refused stage 3: it opens the build and launches the step through the same authorization as a
 /// first start. `None` when no run records this Tink. A launched worker is refused; Watch owns it.
+/// The Think-record origin was checked by the start that created the run; it is not read again.
 pub(crate) fn resume_command(
     root: &Path,
     seed: &Path,
@@ -181,7 +182,11 @@ pub(crate) fn resume_command(
         return Ok(None);
     };
     let observed = snapshot_from(&run, &report)?;
-    if !matches!(observed.state, State::NotStarted | State::Prepared) {
+    // Only the first step can be unlaunched in a run that never launched; a prepared later step
+    // follows a worker that ran, and Watch owns that run.
+    let never_launched = observed.state == State::NotStarted
+        || (observed.state == State::Prepared && observed.step == "build");
+    if !never_launched {
         return Err(format!(
             "This Tink has already started: its {} step is {}. Open Watch to inspect run {}.",
             observed.step,
@@ -193,19 +198,27 @@ pub(crate) fn resume_command(
         "No worker allowance. Pass --worker-model provider/model:thinking and --worker-responses N. Nothing was launched.",
     )?;
     let seed = recheck_run_seed(observed.seed.clone(), observed.pin().target.as_ref())?;
+    // F2's disclosure, with the run that already exists in place of the one F2 would create.
     eprintln!(
         "Run {} exists, but its worker never launched. seed start continues it.\n\
-         Tink Contract SHA-256: {}\nPi model: {}\nResponse cap: {}\nCheckout: {}\n\
-         Your goal, confirmed Tink Contract and relevant source files go to that provider.{}",
+         Tink Contract SHA-256: {}\nPi model: {}\nResponse cap: {} (one response may already be in flight).\n{}\n\
+         Checkout: {}\n\
+         Your goal, confirmed Tink Contract and relevant source files go to that provider. \
+         The worker may edit, run commands and commit inside its build checkout.\n\
+         Commit project changes first. Definition gates still apply; passing checks is not your acceptance.{}",
         run.slug,
         seed.target
             .as_ref()
             .map_or("", |target| target.sha256.as_str()),
         config.model,
         config.responses,
+        cap_advice(&run.root, config.responses, &AtomicBool::new(false)),
         run.root.display(),
         authorization.disclosure(Some((&seed, &config)))
     );
+    if config.verify_worker_commit {
+        eprintln!("{VERIFY_DISCLOSURE}");
+    }
     let snapshot = if observed.state == State::Prepared {
         if observed.model != config.model
             || observed.responses != config.responses
