@@ -224,8 +224,9 @@ never as authentication or implementation permission.
 The CLI accepts `--operator human|agent` as an explicit launch declaration, frozen
 across Think visits in that terminal session. Header and confirmation review show
 `declared: human`, `declared: agent` or `not declared`; none is verified identity.
-The record retains that exact declaration, `typed confirm at this terminal`, and
-`declaration is not verified identity`, never an operator identity inferred from
+The record retains that exact declaration, the action observed (`typed confirm at this
+terminal` on the screen; a headless `seed step confirm` records the command and no typing,
+#1055), and `declaration is not verified identity`, never an operator identity inferred from
 keys. No declaration stays unknown; existing records are not backfilled. Launch
 context cannot be replaced by named attribution through the API once installed. It never enters
 model requests and grants neither seed confirmation nor implementation permission.

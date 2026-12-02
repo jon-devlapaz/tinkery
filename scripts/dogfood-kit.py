@@ -5,8 +5,10 @@
 prints it as JSON. Inside it: a HOME with a Git identity, a real TMPDIR, and Tinkery's session,
 record and link roots. It copies, never links, the tink library and the Pi Durable install
 (COPIED) from your HOME when they exist, without the links inside them, and nothing else.
-`env.sh` in the root exports HOME, TMPDIR and PATH with your `~/.local/bin` first, and points
-Playwright at your existing browser cache when there is one. Source it, then pass `tinkery_options` before `seed`.
+`env.sh` in the root exports HOME, TMPDIR, PATH (the TEST HOME's `.local/bin`, then yours, so a
+launcher installed in the root wins over your own) and your existing Rust toolchain
+(CARGO_HOME, RUSTUP_HOME, so a build downloads no toolchain), and points Playwright at your
+existing browser cache when there is one. Source it, then pass `tinkery_options` before `seed`.
 
 `dogfood-kit.py count SESSION.jsonl...` prints the assistant responses each Pi session file
 records, which is what a worker response cap counts.
@@ -66,10 +68,15 @@ def new(args):
     env = {
         'HOME': str(test_home),
         'TMPDIR': str(paths['tmp']),
-        'PATH': os.pathsep.join([str(home / '.local/bin'), str(test_home / '.local/bin'),
+        'PATH': os.pathsep.join([str(test_home / '.local/bin'), str(home / '.local/bin'),
                                  os.environ.get('PATH', '')]),
+
         'GIT_CONFIG_NOSYSTEM': '1',
     }
+    # Keep an existing Rust toolchain; never point at one that is not there.
+    for name, folder in (('CARGO_HOME', '.cargo'), ('RUSTUP_HOME', '.rustup')):
+        if os.environ.get(name) or (home / folder).is_dir():
+            env[name] = os.environ.get(name) or str(home / folder)
     pi = home / '.pi/agent'
     if pi.is_dir():
         env['PI_CODING_AGENT_DIR'] = str(pi.resolve())

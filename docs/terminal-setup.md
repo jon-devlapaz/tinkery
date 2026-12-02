@@ -276,6 +276,8 @@ Source its `env.sh`, then pass `tinkery_options` before `seed`.
 The kit copies no login. Its `env.sh` sets `PI_CODING_AGENT_DIR` to your `~/.pi/agent`, so
 workers use your Pi sign-in, skills and settings in place, and Pi can update them. Before a run
 that publishes, the operator runs `gh auth login` with `env.sh` sourced or gives `GH_TOKEN`.
+`env.sh` keeps your Rust toolchain (`CARGO_HOME`, `RUSTUP_HOME`), so builds download nothing,
+and puts the TEST HOME's `.local/bin` before yours, so a Tinkery installed in the root runs first.
 The kit sets no check timeout, because the project's committed `_system/verification.json` owns it.
 If a project check needs more time, raise its `timeout_seconds` or `seed_timeout_seconds`
 in a reviewed change to that project.
