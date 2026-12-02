@@ -856,6 +856,7 @@ fn project_gardens_keep_exact_words_and_private_actions_in_their_scope() {
     wiki.file_goal("Alpha", &session, words, &[], &[]).unwrap();
     wiki.file_thought("Beta", "Beta only.\nThe whole thought.")
         .unwrap();
+    wiki.file_decision("Beta", "Beta is settled.").unwrap();
 
     let mut tend = bare();
     tend.open_wiki(ProjectWiki::from_repo(&project).unwrap());
@@ -901,6 +902,19 @@ fn project_gardens_keep_exact_words_and_private_actions_in_their_scope() {
     h.handle_key(key(KeyCode::Enter));
     let other = screen(&mut h);
     assert!(other.contains("Beta only.") && !other.contains("Keep  these spaces."));
+    let rows: Vec<&str> = other.lines().map(str::trim).collect();
+    let thought = rows
+        .iter()
+        .position(|r| r.contains("Thought · Beta only."))
+        .unwrap();
+    let decision = rows
+        .iter()
+        .position(|r| r.contains("Decision · Beta is settled."))
+        .unwrap();
+    assert!(
+        thought < decision,
+        "a garden lists pages in save order: {other}"
+    );
     h.handle_key(key(KeyCode::Enter));
     assert!(
         matches!(h.tend.key(key(KeyCode::Char('g'))), Next::Think(Some(w)) if w == "Beta only.\nThe whole thought.")

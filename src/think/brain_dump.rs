@@ -1048,6 +1048,11 @@ impl BrainDump {
                         self.submit();
                     }
                     KeyCode::Char('2') if !self.below_minimum() => self.save_thought(),
+                    KeyCode::Char('3')
+                        if !self.below_minimum() && self.handoff.gardens.wiki.is_some() =>
+                    {
+                        self.choose_garden(filing::Item::FreshDecision)
+                    }
                     KeyCode::Esc => self.screen.overlay = Overlay::None,
                     _ => {}
                 }

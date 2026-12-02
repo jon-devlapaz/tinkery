@@ -108,6 +108,58 @@ fn a_goal_page_keeps_the_confirmed_text_and_distinguishes_originals_from_reading
 }
 
 #[test]
+fn a_garden_lists_pages_in_the_order_they_were_first_saved() {
+    let (root, wiki) = initialized();
+    let thinks = root.path().join("tink-wiki/gardens/garden/thinks");
+    // Hash file names put these in another folder order than their save order.
+    let words = ["zz first", "aa second", "mm third"];
+    for words in words {
+        wiki.file_thought("garden", words).unwrap();
+    }
+    wiki.file_decision("garden", "Settled: readers see both, labeled.")
+        .unwrap();
+    let first = WikiEntry::Thought("zz first".into());
+    let page = crate::regular_file::read_text(&thinks.join(first.filename()), "TEST").unwrap();
+    let (heading, rest) = page.split_once("\n\n").unwrap();
+    assert_eq!(heading, "# Thought");
+    let stamp = rest
+        .strip_prefix("<!-- tinkery-saved ")
+        .and_then(|rest| rest.split_once(" -->\n\nzz first"))
+        .map(|(stamp, _)| stamp)
+        .unwrap_or_else(|| panic!("{page}"));
+    assert!(crate::calendar::parse(stamp).is_some(), "{stamp}");
+    wiki.file_thought("garden", "zz first").unwrap();
+    assert_eq!(
+        crate::regular_file::read_text(&thinks.join(first.filename()), "TEST").unwrap(),
+        page,
+        "saving the same words again keeps the first page and its stamp"
+    );
+    // A page from before stamps reads as it did and comes first.
+    let legacy = WikiEntry::Thought("from before stamps".into());
+    fs::write(
+        thinks.join(legacy.filename()),
+        "# Thought\n\nfrom before stamps",
+    )
+    .unwrap();
+    assert_eq!(
+        wiki.entries("garden").unwrap().items,
+        [
+            legacy,
+            first,
+            WikiEntry::Thought("aa second".into()),
+            WikiEntry::Thought("mm third".into()),
+            WikiEntry::Decision("Settled: readers see both, labeled.".into()),
+        ]
+    );
+    let decision = WikiEntry::Decision("Settled: readers see both, labeled.".into());
+    assert!(
+        crate::regular_file::read_text(&thinks.join(decision.filename()), "TEST")
+            .unwrap()
+            .starts_with("# Decision\n\n<!-- tinkery-saved ")
+    );
+}
+
+#[test]
 fn concurrent_saves_converge_and_no_page_follows_a_symbolic_link() {
     let (root, wiki) = initialized();
     let workers = 6;

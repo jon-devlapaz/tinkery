@@ -6,6 +6,7 @@ The blank writing box accepts typing or paste without fields, kinds or cards.
 Before the first send, Enter (or F2) opens a choice above the key bar:
 `1  Clarify into a goal · a model reads your words` and
 `2  Save as a thought · nothing reads them`.
+In a Git project, `3  Save as a decision · settled, nothing reads it` files the words as a decision.
 Only a fresh, unmodified digit picks. Enter, repeated keys and paste never pick.
 Esc returns to writing with exact words unchanged. Without thought storage, option 2
 says it is unavailable and names the reason. Ctrl+S and F3 also start a save.

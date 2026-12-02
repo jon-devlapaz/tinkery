@@ -57,6 +57,8 @@ pub(super) enum Receipt {
     FiledThought {
         garden: String,
         fresh: bool,
+        /// Filed as a decision rather than a thought.
+        decision: bool,
     },
     QuestionSkipped,
     SkipUndone,
@@ -98,7 +100,7 @@ impl Refusal {
 impl Receipt {
     fn text(&self) -> String {
         match self {
-            Receipt::FiledThought { garden, .. } => return format!("Thought saved in {}.", crate::shown_line(garden)),
+            Receipt::FiledThought { garden, decision, .. } => return format!("{} saved in {}.", if *decision { "Decision" } else { "Thought" }, crate::shown_line(garden)),
             Receipt::Copy {
                 sent: true,
                 saved: true,
@@ -263,9 +265,14 @@ pub(super) fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
                 (_, Some(Err(reason))) => format!("Unavailable: {reason}"),
                 (_, None) => format!("Unavailable: {NO_THOUGHT_STORE}"),
             };
+            let decision = if app.handoff.gardens.wiki.is_some() {
+                "3  Save as a decision · settled, nothing reads it\n"
+            } else {
+                ""
+            };
             frame.render_widget(
                 Paragraph::new(format!(
-                    "1  Clarify into a goal · a model reads your words\n2  Save as a thought · nothing reads them\n{unavailable}"
+                    "1  Clarify into a goal · a model reads your words\n2  Save as a thought · nothing reads them\n{decision}{unavailable}"
                 )).style(palette.ink).wrap(Wrap { trim: false }),
                 Rect::new(2, area.height - 6, area.width - 4, 4),
             );

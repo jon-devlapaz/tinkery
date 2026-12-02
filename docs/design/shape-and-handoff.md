@@ -37,10 +37,13 @@ Tinkery writes a Markdown page under `tink-wiki/gardens/<garden>/thinks/` in the
 Linked worktrees share this folder. Each confirmed goal keeps its private session.
 Its project page contains the confirmed goal, the original words, and the readings that Think presented.
 The page labels readings separately from originals.
+Each page states when it was first saved. Saving the same words again keeps the first page and its date.
+A garden lists its pages oldest first, so a reader can tell which words came later.
+In a project, Think's choice also offers `3  Save as a decision`. A decision page keeps the exact words under `# Decision`, so readers can tell a settled call from a thought.
 
 Reopen Tinkery in the project and choose Tend. Select a garden to see its filed Thinks.
 Enter opens an entry. Esc returns to the garden, then to the garden list.
-A thought can reopen as an unsent draft. A goal can open its history or Shape when its matching private session is available.
+A thought or a decision can reopen as an unsent draft. A goal can open its history or Shape when its matching private session is available.
 **Earlier project view** opens the existing repository graph and provides access to older saves.
 
 ### Earlier project view

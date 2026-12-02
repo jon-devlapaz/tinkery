@@ -1,5 +1,6 @@
-//! The project's named gardens. Each filed Think is a readable Markdown page. A read creates
-//! nothing, and repeated saves of the same page cannot overwrite a different original.
+//! The project's named gardens. Each filed Think is a readable Markdown page that states when it
+//! was first saved, and a garden lists its pages in that order. A read creates nothing, and
+//! repeated saves of the same page keep the first one and cannot overwrite a different original.
 
 use crate::{process, repo::Repo};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,8 @@ mod tests;
 
 const GARDENS: [&str; 2] = ["tink-wiki", "gardens"];
 const THOUGHT: &str = "# Thought\n\n";
+const DECISION: &str = "# Decision\n\n";
+const SAVED: &str = "<!-- tinkery-saved ";
 const GOAL: &str = "# Confirmed goal\n\n";
 
 /// One project's wiki, shared by its Git worktrees. Opening it creates no files.
@@ -47,6 +50,8 @@ impl<T> Listing<T> {
 pub(crate) enum WikiEntry {
     /// The exact saved words of a thought.
     Thought(String),
+    /// The exact saved words of something the operator settled.
+    Decision(String),
     /// A confirmed goal and the identity of the session that holds its current status.
     Goal { session_id: String, goal: String },
 }
@@ -77,15 +82,20 @@ impl WikiEntry {
     fn filename(&self) -> String {
         let (kind, key) = match self {
             Self::Thought(words) => ("thought", words),
+            Self::Decision(words) => ("decision", words),
             Self::Goal { session_id, .. } => ("goal", session_id),
         };
         format!("{kind}-{:x}.md", Sha256::digest(key.as_bytes()))
     }
 
     fn read(filename: &str, page: &str) -> Result<Self, String> {
+        let page = undated(page).1;
         let entry = if let Some(words) = page.strip_prefix(THOUGHT) {
             crate::thought::validate_words(words)?;
             Self::Thought(words.into())
+        } else if let Some(words) = page.strip_prefix(DECISION) {
+            crate::thought::validate_words(words)?;
+            Self::Decision(words.into())
         } else {
             let (header, body) = page
                 .strip_prefix(GOAL)
@@ -112,6 +122,18 @@ impl WikiEntry {
         }
         Ok(entry)
     }
+}
+
+/// A page's saved stamp, if any, and the page without it: the part that is its identity.
+fn undated(page: &str) -> (Option<&str>, std::borrow::Cow<'_, str>) {
+    if let Some((heading, rest)) = page.split_once("\n\n")
+        && let Some((stamp, body)) = rest
+            .strip_prefix(SAVED)
+            .and_then(|rest| rest.split_once(" -->\n\n"))
+    {
+        return (Some(stamp), format!("{heading}\n\n{body}").into());
+    }
+    (None, page.into())
 }
 
 impl ProjectWiki {
@@ -204,15 +226,22 @@ impl ProjectWiki {
             items: Vec::new(),
             unreadable: names.unreadable,
         };
+        let mut dated = Vec::new();
         for name in names.items {
             let entry = storage::read_page(&directory, &name)
                 .map_err(|e| e.to_string())
-                .and_then(|page| WikiEntry::read(&name, &page));
+                .and_then(|page| {
+                    let saved = undated(&page).0.and_then(crate::calendar::parse);
+                    Ok((saved, WikiEntry::read(&name, &page)?))
+                });
             match entry {
-                Ok(entry) => entries.items.push(entry),
+                Ok(entry) => dated.push(entry),
                 Err(_) => entries.unreadable += 1,
             }
         }
+        // Oldest first; a page from before stamps comes first. Equal stamps keep folder order.
+        dated.sort_by_key(|(saved, _)| *saved);
+        entries.items = dated.into_iter().map(|(_, entry)| entry).collect();
         Ok(entries)
     }
 
@@ -223,6 +252,16 @@ impl ProjectWiki {
             garden,
             &WikiEntry::Thought(words.into()),
             &format!("{THOUGHT}{words}"),
+        )
+    }
+
+    /// File the exact words of a decision in the named garden. Equal words keep one page.
+    pub(crate) fn file_decision(&self, garden: &str, words: &str) -> Result<(), String> {
+        crate::thought::validate_words(words)?;
+        self.file(
+            garden,
+            &WikiEntry::Decision(words.into()),
+            &format!("{DECISION}{words}"),
         )
     }
 
@@ -295,7 +334,10 @@ impl ProjectWiki {
         let directory = self
             .thinks(garden, true)?
             .ok_or("The garden is unavailable.")?;
-        storage::publish(&directory, &entry.filename(), page)
+        let (heading, body) = page.split_once("\n\n").expect("every page has a heading");
+        let (stamp, nanos) = crate::calendar::utc(std::time::SystemTime::now(), ':');
+        let page = format!("{heading}\n\n{SAVED}{stamp}.{nanos:09}+00:00 -->\n\n{body}");
+        storage::publish(&directory, &entry.filename(), &page)
             .map_err(|e| format!("Cannot file this Think in {garden}: {e}"))
     }
 }

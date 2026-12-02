@@ -409,3 +409,60 @@ fn project_thought_choice_creates_or_reuses_a_garden_without_sending() {
         );
     }
 }
+
+#[test]
+fn a_project_think_can_file_fresh_words_as_a_decision() {
+    let root = tempfile::Builder::new()
+        .prefix("tinkery-TEST-decision-garden-")
+        .tempdir()
+        .unwrap();
+    assert!(
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(root.path())
+            .status()
+            .unwrap()
+            .success()
+    );
+    let repo = crate::repo::Repo::enclosing(root.path()).unwrap();
+    let wiki = crate::project_wiki::ProjectWiki::from_repo(&repo).unwrap();
+    let mut plain = BrainDump::default().with_thoughts(Ok(root.path().join("legacy")), None);
+    snapshot(80, 24, &mut plain, true).unwrap();
+    plain.paste("TEST words");
+    key(&mut plain, KeyCode::Enter);
+    let choice = snapshot(80, 24, &mut plain, true).unwrap();
+    assert!(!choice.contains("3  Save as a decision"), "{choice}");
+    key(&mut plain, KeyCode::Char('3'));
+    assert!(
+        snapshot(80, 24, &mut plain, true)
+            .unwrap()
+            .contains("2  Save as a thought")
+    );
+
+    let mut app = BrainDump::default()
+        .with_repo(Some(repo))
+        .with_project_wiki(Some(wiki.clone()));
+    snapshot(80, 24, &mut app, true).unwrap();
+    let words = "Readers see both, labeled.";
+    app.paste(words);
+    key(&mut app, KeyCode::Enter);
+    let choice = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(
+        choice.contains("3  Save as a decision · settled, nothing reads it"),
+        "{choice}"
+    );
+    key(&mut app, KeyCode::Char('3'));
+    key(&mut app, KeyCode::Enter);
+    app.paste("TEST decisions");
+    key(&mut app, KeyCode::Enter);
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(
+        screen.contains("Decision saved in TEST decisions."),
+        "{screen}"
+    );
+    assert!(app.conversation().sources().is_empty());
+    assert_eq!(
+        wiki.entries("TEST decisions").unwrap().items,
+        vec![crate::project_wiki::WikiEntry::Decision(words.into())]
+    );
+}
