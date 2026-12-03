@@ -1650,6 +1650,9 @@ def reading_question(width, height):
             run.wait('enter look into the next question')
             run.send(F2, '"Drop only the panel boxes" or "Select the plain theme". Which one?')
             assert ', or Select' not in run.flat(), run.screen.text()
+            # Round 19 dogfood: the label repeated both readings above the question.
+            run.wait('Which reading of the goal to build')
+            assert run.flat().count('"Drop only the panel boxes"') == 1, run.screen.text()
             assert not (session / 'seed-contract.md').exists(), 'The draft that picked a reading was saved'
             print(f'Shape reading question passed at {width}x{height}: quoted readings, no seed, 1 stub call')
         finally:
