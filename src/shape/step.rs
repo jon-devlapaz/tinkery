@@ -1301,7 +1301,9 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                             question: format!(
                                 "The goal reads two ways that build different things: \"{chosen}\" or \"{other}\". Which one?"
                             ),
-                            gate: part("why"),
+                            // Round 25 dogfood: the why follows "What your answer changes:"
+                            // as a sentence, so it keeps its own end mark.
+                            gate: reading["why"].as_str().unwrap_or_default().trim().to_owned(),
                             found: found.take().unwrap_or_default(),
                             resolves: first.then(|| value.get("resolves").cloned()).flatten(),
                             supported_by: None,

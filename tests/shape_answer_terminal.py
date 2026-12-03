@@ -1741,7 +1741,7 @@ def reading_question(width, height):
         cwd = Path(directory).resolve()
         session = make(cwd / 'TEST-sessions', question=False)
         reading = {'chosen': 'Drop only the panel boxes', 'other': 'Select the plain theme.',
-                   'why': 'TEST the plain theme also changes other styles'}
+                   'why': 'TEST the plain theme also changes other styles.'}
         second = {'chosen': 'Report the holding key', 'other': 'Report the index',
                   'why': 'TEST one entry or many'}
         run = Run(cwd, width, height, budget=2,
@@ -1754,6 +1754,8 @@ def reading_question(width, height):
             # Round 19 dogfood: the label repeated both readings above the question.
             run.wait('Which reading of the goal to build')
             assert run.flat().count('"Drop only the panel boxes"') == 1, run.screen.text()
+            # Round 25 dogfood: the why lost its final period after "What your answer changes:".
+            assert 'changes other styles.' in run.flat(), run.screen.text()
             assert not (session / 'seed-contract.md').exists(), 'The draft that picked a reading was saved'
             # Round 25 dogfood: the second reading was never asked. It comes next, with no model call.
             run.type('Drop only the panel boxes.')

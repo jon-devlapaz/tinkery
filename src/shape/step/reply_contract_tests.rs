@@ -1431,7 +1431,7 @@ fn a_draft_that_picks_one_of_two_readings_asks_it_instead_and_stays_gray() {
     let gray_before = ledger::gray(&saved());
     let mut reply = valid_reply();
     reply["readings"] = json!([{"chosen": "TEST ask before erasing.", "other": "TEST erase and offer undo",
-        "why": "TEST a confirm step and an undo build different things"}]);
+        "why": "TEST a confirm step and an undo build different things."}]);
     let agent = provider(root.path(), &reply.to_string(), 1);
     assert!(matches!(
         look_again(&session, root.path(), &agent),
@@ -1464,6 +1464,10 @@ fn a_draft_that_picks_one_of_two_readings_asks_it_instead_and_stays_gray() {
     assert!(
         node.get("suggestion").is_none_or(Value::is_null),
         "the operator chooses: {node}"
+    );
+    assert_eq!(
+        node["gate"],
+        "TEST a confirm step and an undo build different things."
     );
 
     // A draft that leaves readings out is refused, so a reading is never silently picked.
