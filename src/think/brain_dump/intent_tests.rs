@@ -713,33 +713,24 @@ fn ctrl_c_during_a_save_claims_no_cancel() {
 }
 #[test]
 fn the_open_count_matches_what_review_lists() {
-    // PR 1139 review: a decision with a linked question once counted three times.
-    let mut a = constraints(&["must work offline"], &[]);
-    for (id, text) in [
-        ("first", "Which goal comes first?"),
-        ("second", "Who owns it?"),
-    ] {
-        a.conversation.skipped_mut().push(Question {
-            suggestion: None,
-            target: None,
-            id: id.into(),
-            text: text.into(),
-        });
-    }
-    let (questions, notes) = a.conversation.review_context();
-    assert_eq!(questions.len() + notes.len(), 2);
-    assert_eq!(
-        layout::open_intent(&a).unwrap(),
-        "Open for the Tink: Which goal comes first? 1 more in review."
-    );
+    // PR 1139 review: the status count must be the count review lists under Still open.
+    let mut parts = head();
+    parts["why"] = serde_json::json!("signal drops");
+    parts["must"] = serde_json::json!(["must work offline"]);
     let long = "Which of these many long words ".repeat(5);
-    a.conversation.skipped_mut()[0].text = long.clone();
+    let mut a = app(serde_json::json!({
+        "parts": parts,
+        "unresolved_notes": [long.trim(), "Who owns it?"],
+    }));
     let named = layout::open_intent(&a).unwrap();
     assert!(
-        named.contains('…') && named.len() < long.len() + 40,
+        named.starts_with("Open for the Tink: Which of these")
+            && named.contains('…')
+            && named.ends_with(" 1 more in review."),
         "{named}"
     );
     for screen in screens(&mut a) {
         assert!(screen.contains("1 more in review."), "{screen}");
     }
+    review_lists_and_saves(&mut a, &["Who owns it?"]);
 }
