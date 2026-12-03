@@ -3860,6 +3860,7 @@ fn a_question_naming_an_option_by_letter_or_number_is_refused() {
         "Option Alpha keeps it local.",
         "Keep the local option 3 times.",
         "Adoption 2 grows.",
+        "Pick the option a reviewer prefers.",
         "No option.",
     ] {
         assert!(

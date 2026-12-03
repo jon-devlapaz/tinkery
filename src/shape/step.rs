@@ -1215,16 +1215,18 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
             let offered = value["options"]
                 .as_array()
                 .is_some_and(|rows| !rows.is_empty());
-            if let Some(name) = fields.into_iter().filter(|_| offered).find_map(|words| {
+            let named = fields.into_iter().find_map(|words| {
                 let lower = words.to_ascii_lowercase();
                 lower.match_indices("option ").find_map(|(at, _)| {
-                    let mut tail = lower[at + "option ".len()..].chars();
-                    (matches!(tail.next(), Some('a' | 'b' | '1' | '2'))
+                    // Capital letters only: "the option a reviewer prefers" names no option.
+                    let mut tail = words[at + "option ".len()..].chars();
+                    (matches!(tail.next(), Some('A' | 'B' | '1' | '2'))
                         && !tail.next().is_some_and(char::is_alphanumeric)
                         && !lower[..at].ends_with(char::is_alphanumeric))
                     .then(|| words[at..at + "option x".len()].to_owned())
                 })
-            }) {
+            });
+            if offered && let Some(name) = named {
                 return Err(format!(
                     "The question, suggestion or against names \"{name}\"; name each option only by its \
                      choice words, never by letter or number."
