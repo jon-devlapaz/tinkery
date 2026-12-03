@@ -1203,6 +1203,8 @@ def closing_summary(width, height):
             assert len(run.calls()) == 1
             argv = run.calls()[0]['argv']
             prompt = argv[argv.index('--system-prompt') + 1]
+            # Rounds 12 and 13 dogfood: drafts dropped the confirming field the alphabetical example put last.
+            assert 'starting with "You are confirming": "You are confirming", "Problem statement"' in prompt, prompt
             for rule in ['Before drafting in this same step', 'Separate decided', 'one case that must fail']:
                 assert rule in prompt, rule
             run.type('confirm')
