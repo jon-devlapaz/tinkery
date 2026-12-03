@@ -4897,6 +4897,20 @@ fn retired_function_keys_do_nothing_and_f1_reaches_every_action() {
 }
 
 #[test]
+fn help_names_the_confirm_keys_the_key_bar_shows() {
+    // Round 2 dogfood: help said "only F2 on a drafted Tink confirms it" beside a key bar that
+    // says to type confirm, then Enter.
+    let dir = tempfile::tempdir().unwrap();
+    let shape = done(question(), Some(agent_in(1, dir.path())));
+    let help = shape.help_text();
+    assert!(
+        help.contains("only typing confirm on a drafted Tink, then Enter, confirms it"),
+        "{help}"
+    );
+    assert!(!help.contains("only F2"), "{help}");
+}
+
+#[test]
 fn an_agent_launch_names_the_relayed_answer_door() {
     let agent = GoalConfirmation::terminal(Some("agent")).unwrap();
     let declared = Shape::new(Open::List, None, &agent, false);
