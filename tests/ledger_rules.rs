@@ -267,7 +267,7 @@ fn long_ordinary_and_rejected_candidate_receipts_finish_promptly() {
 #[test]
 fn bundled_guidance_keeps_the_pinned_source_bytes() {
     use sha2::{Digest, Sha256};
-    // Seed Me c9d766760dbeac0c05c92108165f9e968bec0a66, plus the optional failure_case (#913);
+    // Seed Me c9d766760dbeac0c05c92108165f9e968bec0a66, plus failure_case (#913), required on new drafts (round 3 dogfood);
     // extraction boundary is in brain_dump/host.rs.
     for (text, expected) in [
         (
@@ -276,7 +276,7 @@ fn bundled_guidance_keeps_the_pinned_source_bytes() {
         ),
         (
             include_str!("../src/seed_me/seed-contract.txt"),
-            "961a228f621eb2ec711f9010a9215cef82fb1fdd2eba6d85c38962b2d09ba7d0",
+            "ab0495484c18e6fd57628f6ab985d8baddf153ddcb46e93e0edef5136dae8c97",
         ),
     ] {
         assert_eq!(format!("{:x}", Sha256::digest(text.as_bytes())), expected);
