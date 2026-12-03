@@ -39,7 +39,7 @@ def journey(width, height, mono, case):
             (root / 'reply.json').write_text(json.dumps(reply))
             run.send(b'1', "What's on your mind?")
             os.write(run.master, b'\x1b[200~' + WORDS.encode() + b'\x1b[201~')
-            expected = ('Who: not named. Review' if case in ('quiet', 'quiet-note') else
+            expected = ('For: not named. Review' if case in ('quiet', 'quiet-note') else
                         QUESTION if case in ('question', 'skipped') else 'Still missing: Who.')
             run.send(F2, '1  Clarify into a goal')
             run.send(b'1', expected)
@@ -49,10 +49,10 @@ def journey(width, height, mono, case):
                 assert 'Still missing' not in run.flat() and 'Still open' not in run.flat()
                 assert 'Ready for your review' not in run.flat()
             elif case != 'quiet-note':
-                assert 'Who: not named' not in run.flat()
+                assert 'For: not named' not in run.flat()
             run.choose('Review the goal', 'You are confirming')
             if case == 'quiet':
-                run.wait('Who: not named')
+                run.wait('For: not named')
                 assert 'Still open' not in run.flat() and 'Still missing' not in run.flat()
             else:
                 run.read_until('Still open')
@@ -60,9 +60,9 @@ def journey(width, height, mono, case):
                                'Open decision: Staff or visitors lose access' if case == 'decision'
                                else 'Who — still open')
                 if case == 'quiet-note':
-                    assert 'Who: not named' in run.flat()
+                    assert 'For: not named' in run.flat()
                 else:
-                    assert 'Who: not named' not in run.flat()
+                    assert 'For: not named' not in run.flat()
             if case == 'other-missing':
                 run.read_until('Why — still open')
             run.read_until('type confirm to save')
@@ -79,7 +79,7 @@ def journey(width, height, mono, case):
                 assert 'Open decision: Staff or visitors lose access (staff / visitors)' in context['unresolved_notes']
             else:
                 assert context['unresolved_notes'].count('Who — still open') == (2 if case == 'quiet-note' else 1)
-            assert 'Who: not named' not in ledger['goal']
+            assert 'For: not named' not in ledger['goal']
             assert any(e.get('observed') == WORDS for e in origin['evidence'])
             assert (root / 'calls').read_text() == 'shape\ndecision-review\n'
             record, = run.records.glob('*.json')

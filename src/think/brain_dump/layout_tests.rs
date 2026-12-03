@@ -27,13 +27,13 @@ fn reading_scroll_hint_only_appears_on_overflow_and_clears_after_resize() {
                 outcome: Some("read the boundaries".into()),
                 why: Some("They protect my work".into()),
                 done_when: Some("Each exclusion is visible".into()),
-                must_not: vec!["delete files".into(), "upload logs".into()],
+                must_not: vec!["upload logs".into()],
                 ..Default::default()
             };
             g.other_goals.clear();
             g.deferred.clear();
         });
-        // Six rows exactly fit the minimum-size reading: don't take one for a hint.
+        // Six rows (the headline, For, Why, Done when and one Must not) exactly fit the minimum-size reading: don't take one for a hint.
         let fitted = snapshot(80, 24, &mut a, mono).unwrap();
         assert!(fitted.contains("Must not: upload logs."));
         assert!(!fitted.contains(HINT));

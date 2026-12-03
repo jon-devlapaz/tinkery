@@ -5,7 +5,8 @@
 Think composes seven typed parts into this block:
 
 ```text
-[Who] [what is true when it works][, when relevant].
+[What is true when it works][, when relevant].
+For: [who].
 Why: [what changes, or what is wrong now].
 Done when: [a distinct observable check, in the person's words].
 Must: [positive constraints].
@@ -14,10 +15,11 @@ Must not: [exclusions and negative constraints].
 
 The parts are `who`, `outcome`, `when`, `why`, `done_when`, `must`, `must_not`.
 Who, outcome, why and done-when are required for readiness, not a questionnaire;
-optional situation and constraints stay absent unless supplied. A known outcome
-leads the block even without a beneficiary. In that case the outcome stands alone;
-no subject is invented, and who remains missing. When Who alone is missing and
-no open question or decision targets it, reading and review show muted `Who: not named`
+optional situation and constraints stay absent unless supplied. The outcome
+is the headline and always stands alone; who is never joined into it. Who has its own
+`For:` line, with `I` shown as `me`. Without a beneficiary no subject is invented,
+and who remains missing. When Who alone is missing and
+no open question or decision targets it, reading and review show muted `For: not named`
 instead of a Still missing or Still open entry for Who. Readiness is unchanged;
 Who stays open in the saved goal and seed context.
 A goal can be reviewed with remaining questions when a composed goal exists;
@@ -87,21 +89,14 @@ a clause keeps its case unless its first word is one of a short list of common
 words (`the`, `it`, `both`…) written in lower or title case. Names, acronyms
 (including “IT”), quotes and numbers keep their case.
 
-The goal line does not repeat `who` when the outcome starts with that same subject
-(case-insensitively), followed by whitespace or a possessive `'s` / `’s` and whitespace.
-The possessive suffix stays attached: `Shape` + `Shape's goal list shows…` becomes
-`Shape's goal list shows…`, not `Shape Shape's…`. Other word prefixes stay intact.
-
-Otherwise, an outcome starting with an uppercase letter, or with code such as `init()`
-(a first word holding `(`, a backtick or `_`; the prompt asks for backticks), is treated as
-a standalone statement: `[Outcome], for [who]`, with `I` becoming `me`. Both parts keep their
-spelling; names at the start of an outcome are not lowercased. For example,
-`developers` + `Count words` becomes `Count words, for developers`. A lowercase
-predicate keeps the subject-first composition above. The optional situation follows
+The goal line is the outcome alone: the operator asked to see who and outcome as two
+parts, never one joined sentence. Its first letter is capitalised unless it starts with
+code such as `init()` (a first word holding `(`, a backtick or `_`; the prompt asks for
+backticks). Names keep their spelling. The optional situation follows
 without repeating one already present as whole words (`thermostat works` does not
 state `at work`, #717). When it starts with an uppercase letter,
-it becomes its own sentence: `Count words, for me. For the first slice.` A lowercase
-situation keeps the comma join: `Count words, for me, for the first slice.` Its
+it becomes its own sentence: `Count words. For the first slice.` A lowercase
+situation keeps the comma join: `Count words, for the first slice.` Its
 spelling stays unchanged; proper nouns are never lowercased to make a join.
 
 `GoalParts::compose` owns composition and runs once, when a reading is verified.
@@ -115,7 +110,7 @@ ledger keep the original characters.
 
 ## Seed Me mapping
 
-The whole block is the confirmed origin: headline → goal, Why → problem context,
+The whole block is the confirmed origin: headline → goal, For → who, Why → problem context,
 Done when → success criteria, Must/Must not → constraints and exclusions.
 Original sources, answers, unresolved/skipped questions, typed open decisions
 (with alternatives and question links), other goals and deferred notes travel as

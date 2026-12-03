@@ -626,7 +626,7 @@ pub(super) fn render_goal(frame: &mut Frame, app: &mut BrainDump, palette: Palet
     // reserved height: a shorter cue must not move the end while the operator reads or types.
     if quiet {
         frame.render_widget(
-            Paragraph::new("Who: not named").style(palette.muted),
+            Paragraph::new("For: not named").style(palette.muted),
             rows[1],
         );
     }

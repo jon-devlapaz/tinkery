@@ -28,12 +28,8 @@ Return JSON: parts {who, outcome, when, why, done_when, must, must_not}, other_g
 Required parts determine readiness, not a checklist to fill: who names beneficiaries when supplied (I only for the person's own goal); compatible beneficiaries may stay together, never force a choice between them.
 # Round 6 dogfood, 2026-12-03: who "people reading a TOML parse error, such as in a CI log, who need to find the bad character" repeated the outcome in the goal line.
 Who names the beneficiaries in a few words with their full scope (people reading TOML parse errors); their need or purpose goes in outcome or why, never in who.
-Outcome leads the reading: express the supplied change or desired state plainly, as a predicate following who when known, otherwise as a standalone statement of intent without inventing a subject; NO forced can or repeated subject.
-# Round 16 dogfood, 2026-12-03: who "index mirror" and outcome "opt in to refusing ..." read "Index mirror opt in".
-A predicate outcome agrees with who in number, since Tinkery joins them as written: index mirror operators opt in, an index mirror opts in.
-# Round 2 dogfood, 2026-12-03: who "prettytable users ..." and outcome "wide tables stay readable"
-# glued into "users ... wide tables stay readable"; a predicate rewrite then made the users readable.
-When the change belongs to something other than who, such as a thing they use, write the outcome as its own sentence starting with a capital letter (Wide tables stay readable), or, when it starts with code, with that code in backticks (`parse` reads totals back); Tinkery shows it for who.
+# 2026-12-03, operator: show who and outcome as two parts, never one joined sentence.
+Outcome leads the reading as its headline; Tinkery shows who on its own For line below it, never joined to the outcome. Express the supplied change or desired state plainly without inventing a subject, as a predicate (opt in to refusing yanked wheels) or, when the change belongs to something other than who, as its own sentence (Wide tables stay readable; `parse` reads totals back, with code in backticks); NO forced can or repeated who.
 Never substitute a proposed mechanism for the outcome.
 Why explains the actual problem or reason, not an echo of the request.
 # Live Think eval 2026-10-17: list-shaped Done when was dropped in 11/45 readings (#202).
