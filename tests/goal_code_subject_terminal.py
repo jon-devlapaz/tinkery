@@ -1,4 +1,5 @@
-"""Plain POSIX PTY, stub provider: a code-led or article-led outcome leads the goal line (round 8, 9 and 12 dogfood)."""
+"""Plain POSIX PTY, stub provider: a code-led or article-led outcome leads the goal line (round 8, 9 and 12 dogfood),
+and the reading prompt asks a predicate outcome to agree with who (round 16)."""
 from terminal_process import wait_deadline, wait_output
 import fcntl, json, os, struct, tempfile, termios
 import test_launch as subprocess
@@ -8,6 +9,7 @@ BINARY=Path(__file__).resolve().parents[1]/'target/debug/tinkery'
 HOST='''#!/usr/bin/env python3
 import json,sys
 r=json.load(sys.stdin)
+open(sys.argv[0]+'.argv','a').write(json.dumps(sys.argv)+chr(10))
 if r.get('kind')=='meaning-preservation':
  print(json.dumps(dict(missing=[],false_choice=False)));sys.exit(0)
 if r.get('kind')=='question-continuity':
@@ -36,6 +38,10 @@ def journey(width,height,outcome,line,glued):
    os.write(master,b'1');await_text(line)
    # Before the fix the who and the outcome ran together as one clause.
    assert glued not in joined() and glued.capitalize() not in joined(),screen.text()
+   # Round 16 dogfood: "Index mirror opt in"; the reading prompt asks the verb to agree with who.
+   argv=json.loads(Path(str(host)+'.argv').read_text().splitlines()[0])
+   prompt=argv[argv.index('--system-prompt')+1]
+   assert 'A predicate outcome agrees with who in number' in prompt,prompt[:200]
    print(json.dumps(dict(width=width,height=height,journey=line,provider='stub')))
   finally:
    if process.poll() is None:process.kill();process.wait()
