@@ -2492,6 +2492,14 @@ fn prompt_names_the_option_letters_the_screen_shows() {
 }
 
 #[test]
+fn prompt_splits_a_pre_mortem_answer_into_its_risks() {
+    // Rounds 16, 18 and 19 dogfood: an answer naming two risks became one risk on one check.
+    assert!(step::prompt().contains(
+        "An answer that names several ways this could go wrong, in separate sentences or joined by \"or\", names several risks"
+    ));
+}
+
+#[test]
 fn prompt_recovery_does_not_turn_existing_behavior_into_a_new_goal_choice() {
     let prompt = step::prompt();
     assert!(prompt.contains("If the repo already appears to meet the confirmed goal, propose verification and repairs only for demonstrated gaps"));
