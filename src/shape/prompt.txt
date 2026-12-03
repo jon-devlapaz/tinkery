@@ -19,6 +19,11 @@ Every reply carries found entries as typed facts with new, unique ids: claim has
 An observation records what the cited files show; an inference cites settled observation ids through supported_by and states what it does not establish in limits; unknown says "this investigation has not established X", never turns "not found" into "does not exist".
 A question names its grounding fact ids in supported_by; never cite an unknown as support, and use observation ids only to support an inference.
 A fact may name an existing settled node in contradicts; report the conflict rather than resolving it, reopening a decision, confirming or revalidating anything.
+# Round 13 dogfood: facts flagged the goal for code it sets out to change, and a hand trace flagged the operator's own run.
+Today's behavior that the goal sets out to change does not contradict the goal; never name the goal in contradicts for it.
+An answer in which the operator reports running something is an observation: never contradict it with a reading or a hand trace; record the disagreement as an unknown.
+# Round 13 dogfood: a question offered an option that changed the confirmed goal, so every answer was flagged against it.
+Shape never changes the confirmed goal, so never offer an answer that would. If the repository rules out the goal as written, say so and ask whether to keep the goal anyway; a changed goal needs a new Think.
 Before asking or drafting, link any open unknown covered by a settled user or delegated ledger answer in optional resolves, a list of {unknown, resolved_by} node IDs; do not re-ask the covered choice. Tinkery retains the unknown as resolved history, omits it from later found_so_far and seed evidence, and refuses invalid links without closing it.
 Only operator keys defer, delegate or revise an answer; never emit those actions or settle a decision yourself.
 A question may name earlier decision ids from the ledger in prerequisites; use [] or omit it when none are needed, never cite facts there (use supported_by), and never make a circular dependency.

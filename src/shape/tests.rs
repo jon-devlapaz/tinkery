@@ -2469,6 +2469,20 @@ fn prompt_states_the_must_not_statement_refusal_before_a_draft_meets_it() {
 }
 
 #[test]
+fn prompt_keeps_the_confirmed_goal_and_the_operators_runs_out_of_contradictions() {
+    // Round 13 dogfood: the goal and an operator's run were flagged, and Shape offered a goal change.
+    let prompt = step::prompt();
+    for rule in [
+        "Today's behavior that the goal sets out to change does not contradict the goal",
+        "An answer in which the operator reports running something is an observation",
+        "never offer an answer that would",
+        "a changed goal needs a new Think",
+    ] {
+        assert!(prompt.contains(rule), "{rule}");
+    }
+}
+
+#[test]
 fn prompt_recovery_does_not_turn_existing_behavior_into_a_new_goal_choice() {
     let prompt = step::prompt();
     assert!(prompt.contains("If the repo already appears to meet the confirmed goal, propose verification and repairs only for demonstrated gaps"));
