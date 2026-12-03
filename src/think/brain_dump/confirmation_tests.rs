@@ -103,8 +103,9 @@ fn stacker_terminal_confirmation_keeps_declared_human_agent_and_unknown_distinct
     let expected_goal = concat!(
         "I have created a software version of stacker (https://en.wikipedia.org/wiki/Stacker_(arcade_game)).\n",
         "Why: i like the game and played it at dave and busters today and it was fun.\n",
-        "Done when: matches the tink-arcade style and theme; has working sounds; ",
-        "just works with the right mechanics as the game has."
+        "Done when: matches the tink-arcade style and theme.\n",
+        "Done when: has working sounds.\n",
+        "Done when: just works with the right mechanics as the game has."
     );
     for declaration in ["declared: human", "declared: agent", "not declared"] {
         let tmp = tempfile::Builder::new()

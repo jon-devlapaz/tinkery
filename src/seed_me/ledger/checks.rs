@@ -290,17 +290,34 @@ pub(crate) fn keeps_criterion(statement: &str, criterion: &str, ignore_case: boo
 /// (#469); stored seeds keep reading.
 pub(crate) fn validate_goal_checks(goal: &str, records: &Value) -> Result<()> {
     validate_checks(records)?;
-    for criterion in goal_criteria(goal) {
-        require(
-            records.items().iter().any(|record| {
+    let missing: Vec<_> = goal_criteria(goal)
+        .into_iter()
+        .filter(|criterion| {
+            !records.items().iter().any(|record| {
                 record["statement"]
                     .string()
                     .is_some_and(|statement| keeps_criterion(statement, criterion, false))
-            }),
-            format!(
+            })
+        })
+        .collect();
+    match missing[..] {
+        [] => {}
+        [criterion] => {
+            return Err(format!(
                 "No Tink was drafted: keep this complete Done when line unchanged in one check statement: {criterion} Separate checks may supplement it, not replace its sequence or qualifiers."
-            ),
-        )?;
+            ));
+        }
+        _ => {
+            return Err(format!(
+                "No Tink was drafted: keep these complete Done when lines unchanged, each in its own check \
+                 statement: {} Separate checks may supplement them, not replace their sequence or qualifiers.",
+                missing
+                    .iter()
+                    .map(|c| format!("({c})"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ));
+        }
     }
     let commands: Vec<_> = records
         .items()

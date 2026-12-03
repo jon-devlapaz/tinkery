@@ -1896,7 +1896,7 @@ fn a_stub_step_preserves_a_check_or_operator_judgment_for_every_done_when() {
 import json, pathlib, sys
 request = json.load(sys.stdin)
 prompt = sys.argv[sys.argv.index('--system-prompt') + 1]
-rules = ['every Done when', 'Check records', 'checks', 'provisional', 'you judge', 'Do not run',
+rules = ['each Done when line', 'Check records', 'checks', 'provisional', 'you judge', 'Do not run',
          'Tinkery original', 'Resolve routine choices', 'only if a choice changes the intended result',
          'use cmd for an existing targeted test or provisional', 'complete procedure in expect',
          'exact sample input including punctuation', 'what the answer can change',

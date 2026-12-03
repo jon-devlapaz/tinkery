@@ -172,7 +172,7 @@ fn recorded_stacker_done_when_items_survive_reading_review_and_save() {
             seen.push(' ');
             key(a, KeyCode::PageDown, KeyModifiers::NONE);
         }
-        for boundary in ["Done when:", "theme;", "sounds;", "game has."] {
+        for boundary in ["Done when:", "theme.", "sounds.", "game has."] {
             assert!(
                 seen.contains(boundary),
                 "{width}x{height}: {boundary}\n{seen}"
@@ -189,7 +189,7 @@ fn recorded_stacker_done_when_items_survive_reading_review_and_save() {
         .find_map(|check| check["candidate"].get("parts"))
         .unwrap();
     let original = fixture["turns"][4]["answer"].as_str().unwrap();
-    let done = "Done when: matches the tink-arcade style and theme; has working sounds; just works with the right mechanics as the game has.";
+    let done = "Done when: matches the tink-arcade style and theme.\nDone when: has working sounds.\nDone when: just works with the right mechanics as the game has.";
     let expected = format!(
         "{}\n{done}",
         fixture["goal"]
@@ -249,7 +249,7 @@ fn newline_prose_items_use_clause_separators_without_splitting_quotes() {
     };
     assert_eq!(
         parts.compose().unwrap(),
-        "I check sound; check mechanics, at home; at the arcade.\nWhy: The game matters; IT stays fun.\nDone when: matches theme; has sound; shows \"one two\".\nMust: keep one constraint."
+        "I check sound; check mechanics, at home; at the arcade.\nWhy: The game matters; IT stays fun.\nDone when: matches theme.\nDone when: has sound.\nDone when: shows \"one two\".\nMust: keep one constraint."
     );
 }
 

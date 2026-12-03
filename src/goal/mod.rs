@@ -426,17 +426,37 @@ impl GoalParts {
             self.done_when = None;
         }
     }
-    /// The whole goal block as people see and save it: the goal line, then Why, Done when,
-    /// and one line per distinct constraint. `None` when there is nothing to show yet.
+    /// The whole goal block as people see and save it: the goal line, then Why, one Done when
+    /// line per line of done when, and one line per distinct constraint. `None` when there is nothing to show yet.
     pub fn compose(&self) -> Option<String> {
         let mut lines = vec![];
         if let Some(goal) = self.goal_line() {
             lines.push(finish(goal));
         }
-        for part in [Part::Why, Part::DoneWhen] {
-            if let Some(value) = self.get(part) {
-                lines.push(finish(format!("{}: {}", part.label(), prose(value))));
+        if let Some(value) = self.get(Part::Why) {
+            lines.push(finish(format!("{}: {}", Part::Why.label(), prose(value))));
+        }
+        // Each line of done when is its own check, so Shape keeps each one whole on its own.
+        // A line inside an open double quote stays with the check that opened it.
+        let mut checks: Vec<String> = vec![];
+        for line in self.get(Part::DoneWhen).into_iter().flat_map(str::lines) {
+            match checks.last_mut() {
+                Some(open)
+                    if open.matches('"').count() % 2 == 1
+                        || open.matches('“').count() > open.matches('”').count() =>
+                {
+                    open.push('\n');
+                    open.push_str(line);
+                }
+                _ => checks.push(line.to_owned()),
             }
+        }
+        for check in checks.iter().filter(|c| !c.trim().is_empty()) {
+            lines.push(finish(format!(
+                "{}: {}",
+                Part::DoneWhen.label(),
+                prose(check)
+            )));
         }
         for (label, values) in [("Must", &self.must), ("Must not", &self.must_not)] {
             let mut seen = std::collections::BTreeSet::new();

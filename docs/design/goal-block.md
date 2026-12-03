@@ -74,7 +74,9 @@ exactly, except the first letter's case, so “use IT” and “use it” are bo
 ### Prose and rendering
 
 Prose parts (why, done when, the goal line, `when`) are split into clauses
-and joined with `;`. A clause ends at a newline, `;` or a sentence end outside quotes (`"…"`,
+and joined with `;`. Done when is first split at each line, outside a double quote: each line becomes its
+own `Done when:` line, so Shape keeps each check whole on its own (a Think list of
+checks arrives as lines). A clause ends at a newline, `;` or a sentence end outside quotes (`"…"`,
 `“…”`, `'…'` or `‘…’`; a single quote opens after a space or punctuation and closes
 at the last single quote of its kind, so an apostrophe never ends it early). A period
 between digits, or after a lone letter or a common abbreviation (“U.S.”, “e.g.”,
