@@ -493,7 +493,7 @@ impl Call {
         if cancelled.load(Ordering::Relaxed) {
             return Err("Request cancelled.".into());
         }
-        let (slot, cap) = budget.reserve(label)?;
+        // Round 15 dogfood: a missing session folder spent a response with no model call.
         let keep = self.keep.as_ref().filter(|_| self.harness == Harness::Pi);
         let sessions = match keep {
             Some(folder) => std::fs::create_dir_all(folder).and_then(|()| {
@@ -508,15 +508,20 @@ impl Call {
                 .prefix("tinkery-pi-sessions-")
                 .tempdir(),
         }
-        .map_err(|error| format!("Cannot prepare Pi's session folder: {error}"));
+        .map_err(|error| format!("Cannot prepare Pi's session folder: {error}"))?;
+        let (slot, cap) = budget.reserve(label)?;
         let mut responses = 0;
-        let result = sessions.and_then(|dir| {
-            let result = self.run(input, prompt, cancelled, cap, dir.path(), &mut responses);
-            if keep.is_some() {
-                let _ = dir.keep();
-            }
-            result
-        });
+        let result = self.run(
+            input,
+            prompt,
+            cancelled,
+            cap,
+            sessions.path(),
+            &mut responses,
+        );
+        if keep.is_some() {
+            let _ = sessions.keep();
+        }
         budget.finish(slot, &result, responses);
         result
     }
