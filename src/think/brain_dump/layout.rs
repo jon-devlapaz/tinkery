@@ -565,18 +565,24 @@ pub(super) fn open_intent(app: &BrainDump) -> Option<String> {
         READY_FOR_REVIEW.into()
     } else {
         // Round 4 dogfood: the bare sentence left the operator to open review to learn what.
-        let mut open: Vec<String> = app
-            .conversation
-            .unresolved()
+        // The same items, in the same order, that review lists under Still open.
+        let (questions, notes) = app.conversation.review_context();
+        let open: Vec<String> = questions
             .into_iter()
             .map(|q| q.text)
-            .chain(g.decisions.iter().map(|d| d.text.clone()))
-            .chain(g.unresolved_notes.iter().cloned())
+            .chain(notes)
             .map(|text| super::board::agent_text(&text))
             .collect();
-        open.dedup();
+        // Long items are cut at a word, so the status line keeps its place on small screens.
         let end = |t: &str| {
             let t = t.trim();
+            if t.chars().count() > 90 {
+                let cut: String = t.chars().take(90).collect();
+                return format!(
+                    "{}…",
+                    cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head)
+                );
+            }
             if t.ends_with(['.', '?', '!']) {
                 t.to_owned()
             } else {

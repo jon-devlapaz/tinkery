@@ -469,7 +469,7 @@ fn present_but_open_and_deferred_context_is_not_called_missing() {
     assert!(a.conversation.focused_question().is_none() && !a.goal_ready());
     for screen in screens(&mut a) {
         assert!(
-            screen.contains("Some parts remain open for the Tink. Review when you're ready."),
+            screen.contains("Open for the Tink: Why — still open. Review when you're ready."),
             "{screen}"
         );
         assert!(!screen.contains("Still missing") && !screen.contains("Ready for your review"));
@@ -710,4 +710,36 @@ fn ctrl_c_during_a_save_claims_no_cancel() {
     assert!(!a.notice().contains("Cancelled"), "{}", a.notice());
     assert_eq!(a.notice(), before);
     assert!(a.running(), "Ctrl-C does not stop a save");
+}
+#[test]
+fn the_open_count_matches_what_review_lists() {
+    // PR 1139 review: a decision with a linked question once counted three times.
+    let mut a = constraints(&["must work offline"], &[]);
+    for (id, text) in [
+        ("first", "Which goal comes first?"),
+        ("second", "Who owns it?"),
+    ] {
+        a.conversation.skipped_mut().push(Question {
+            suggestion: None,
+            target: None,
+            id: id.into(),
+            text: text.into(),
+        });
+    }
+    let (questions, notes) = a.conversation.review_context();
+    assert_eq!(questions.len() + notes.len(), 2);
+    assert_eq!(
+        layout::open_intent(&a).unwrap(),
+        "Open for the Tink: Which goal comes first? 1 more in review."
+    );
+    let long = "Which of these many long words ".repeat(5);
+    a.conversation.skipped_mut()[0].text = long.clone();
+    let named = layout::open_intent(&a).unwrap();
+    assert!(
+        named.contains('…') && named.len() < long.len() + 40,
+        "{named}"
+    );
+    for screen in screens(&mut a) {
+        assert!(screen.contains("1 more in review."), "{screen}");
+    }
 }
