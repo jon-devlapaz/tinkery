@@ -3,14 +3,19 @@
 ## Shipped experience
 
 The blank writing box accepts typing or paste without fields, kinds or cards.
-Before the first send, Enter (or F2) opens a choice above the key bar:
+In a Git project, Enter (or F2) before the first send saves the words as a thought at once.
+It files them in the garden that holds the most recently saved page. The first save in a project
+asks for a garden name. The receipt names the garden and `F1: move, decision, clarify`.
+Until new words arrive, F1 offers `Move it to another garden`, `Make it a decision` (or thought)
+and `Clarify it into a goal`. A move or kind change removes only the page that save created.
+Clarify puts the words back and sends them, and the saved thought stays.
+Outside a Git project, Enter opens a choice above the key bar:
 `1  Clarify into a goal · a model reads your words` and
 `2  Save as a thought · nothing reads them`.
-In a Git project, `3  Save as a decision · settled, nothing reads it` files the words as a decision.
 Only a fresh, unmodified digit picks. Enter, repeated keys and paste never pick.
 Esc returns to writing with exact words unchanged. Without thought storage, option 2
 says it is unavailable and names the reason. Ctrl+S and F3 also start a save.
-In a Git project, a thought save or a confirmed goal opens the [garden picker](shape-and-handoff.md#project-wiki-and-goal-gardens).
+In a Git project, Ctrl-S or a confirmed goal opens the [garden picker](shape-and-handoff.md#project-wiki-and-goal-gardens).
 Esc leaves the words available. A successful fresh thought save clears the box and names its garden.
 If filing fails after goal confirmation, the receipt names both outcomes. Enter retries the wiki write.
 Press `g` to change gardens while the receipt is open. Both actions reuse the saved session.
@@ -22,7 +27,7 @@ switches originals when more than one was sent. A duplicate keeps one thought re
 Saving leaves the conversation, reading and unsent words unchanged. Goal review and
 plain-Enter confirmation stay separate. Model work, voice and goal review hide this action.
 Ctrl+J, Shift+Enter or Alt+Enter add a line, and pasted line breaks never send.
-The key bar names `enter choose` before sending and no longer names Ctrl+S.
+The key bar names `enter save` in a project and `enter choose` elsewhere before sending. It no longer names Ctrl+S.
 It names `shift+enter newline` when startup detects keyboard enhancement, otherwise
 `^J newline`. Snapshot mode does not query the terminal. Originals stay intact on the left.
 Below 80×24, the size warning holds sending for typed and dictated drafts. Resizing back

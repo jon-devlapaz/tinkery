@@ -28,8 +28,9 @@ claims readiness; other ended sessions are named as ended.
 ### Project wiki and goal gardens
 
 Open Think in a Git checkout, directly or from Home.
-When you save a thought or confirm a goal, select a garden and press Enter.
-To start a garden, select **New garden**, type its name, and press Enter.
+Enter saves fresh words as a thought in the garden that holds the most recently saved page.
+Only the first save in a project, a confirmed goal, Ctrl-S and F1's move ask for a garden.
+To ask, select a garden and press Enter. To start one, select **New garden**, type its name, and press Enter.
 Esc returns to the previous step. Browsing creates no files.
 If the project has no `tink-wiki/`, Tend's garden list says so and `w` makes the empty wiki.
 
@@ -39,7 +40,10 @@ Its project page contains the confirmed goal, the original words, and the readin
 The page labels readings separately from originals.
 Each page states when it was first saved. Saving the same words again keeps the first page and its date.
 A garden lists its pages oldest first, so a reader can tell which words came later.
-In a project, Think's choice also offers `3  Save as a decision`. A decision page keeps the exact words under `# Decision`, so readers can tell a settled call from a thought.
+After a fresh save, F1 can move it to another garden, make it a decision, or clarify it into a goal.
+A decision page keeps the exact words under `# Decision`, so readers can tell a settled call from a thought.
+Pages are only added. A move or kind change removes only the page that save created, and only until new words arrive.
+Clarify keeps the saved thought.
 
 Reopen Tinkery in the project and choose Tend. Select a garden to see its filed Thinks.
 Enter opens an entry. Esc returns to the garden, then to the garden list.

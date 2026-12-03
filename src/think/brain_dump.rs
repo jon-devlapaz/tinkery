@@ -406,7 +406,7 @@ impl BrainDump {
             return;
         }
         self.conversation.offer_draft(draft);
-        self.tell("Tinkery's guess · edit freely; Enter sends your words. Nothing saved.");
+        self.tell("Tinkery's guess · edit freely; Enter opens a choice. Nothing saved.");
     }
     /// What think asks of whoever opened it, read after each tick.
     pub fn exit(&self) -> &Exit {
@@ -876,6 +876,9 @@ impl BrainDump {
         self.shaping.encoded_bytes = None;
         self.conversation.forget_changes();
         input(self);
+        if !self.input.text.is_empty() {
+            self.handoff.gardens.last = None;
+        }
         if !self.input.text.is_empty()
             && matches!(
                 self.notice,
@@ -952,7 +955,13 @@ impl BrainDump {
     }
 
     fn writing_action(&mut self) {
-        if self.thought_ready() {
+        // A Taste draft is Tinkery's guess, not the operator's words: saving it takes the choice.
+        if self.thought_ready()
+            && self.handoff.gardens.wiki.is_some()
+            && !self.conversation.has_draft_suggestion()
+        {
+            self.save_fresh();
+        } else if self.thought_ready() {
             self.screen.show(Overlay::Choice);
         } else {
             self.submit();
@@ -1048,11 +1057,6 @@ impl BrainDump {
                         self.submit();
                     }
                     KeyCode::Char('2') if !self.below_minimum() => self.save_thought(),
-                    KeyCode::Char('3')
-                        if !self.below_minimum() && self.handoff.gardens.wiki.is_some() =>
-                    {
-                        self.choose_garden(filing::Item::FreshDecision)
-                    }
                     KeyCode::Esc => self.screen.overlay = Overlay::None,
                     _ => {}
                 }
