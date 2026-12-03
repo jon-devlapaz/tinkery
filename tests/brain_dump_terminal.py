@@ -51,7 +51,10 @@ def journey(width,height):
    send(b'h','How it works')
    os.write(master,b'\x1b[6~'*100);await_text(text)
    os.write(master,b'\x1bOP');absent('Last result')
-   if 'Keep review evidence' not in screen.text():os.write(master,b'\x1b[6~')
+   # At 80x24 the headline can sit above or below the visible reading; scroll to find it.
+   for keys in [b'\x1b[6~',b'\x1b[5~'*5,b'\x1b[6~']:
+    try:return await_text('Keep review evidence',1)
+    except AssertionError:os.write(master,keys)
    await_text('Keep review evidence')
   def choose(label,text):send(b'\x1bOP',label);send(screen.pick(label),text)
   def requests():return [json.loads(line) for line in (cwd/'requests.jsonl').read_text().splitlines()] if (cwd/'requests.jsonl').exists() else []
