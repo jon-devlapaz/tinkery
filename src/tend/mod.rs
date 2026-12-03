@@ -16,6 +16,7 @@ mod page;
 pub(crate) mod thought;
 pub use discovery::{Discovery, Found, Identities, Outcome, Source, scan};
 
+use crate::calendar::relative_time;
 use crate::clipped;
 pub use crate::seed_me::{Session, Stage};
 use crate::{
@@ -936,29 +937,6 @@ fn records(n: usize) -> String {
     }
 }
 
-/// A session's `updated` time in Unix seconds; `None` when it is not RFC 3339 or is before 1970.
-pub(super) fn timestamp(value: &str) -> Option<u64> {
-    u64::try_from(crate::calendar::parse(value)?.unix_timestamp()).ok()
-}
-fn relative_time(updated: &str, now: u64) -> String {
-    let Some(at) = timestamp(updated) else {
-        return "time unknown".into();
-    };
-    let seconds = now.abs_diff(at);
-    let label = match seconds {
-        0..60 => return if at <= now { "just now" } else { "in a moment" }.into(),
-        60..3600 => format!("{}m", seconds / 60),
-        3600..86400 => format!("{}h", seconds / 3600),
-        86400..172800 if at <= now => return "yesterday".into(),
-        _ => format!("{}d", seconds / 86400),
-    };
-    if at <= now {
-        format!("{label} ago")
-    } else {
-        format!("in {label}")
-    }
-}
-
 /// saved sessions, newest first (blocking). Unreadable records are left out here;
 /// [`scan`] reports how many.
 pub fn load_sessions(root: &Path) -> Result<Vec<Session>, String> {
@@ -973,6 +951,7 @@ mod scope_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::calendar::timestamp;
     #[test]
     fn detail_footer_names_f10_for_copyable_and_noncopyable_goals() {
         use ratatui::{Terminal, backend::TestBackend};

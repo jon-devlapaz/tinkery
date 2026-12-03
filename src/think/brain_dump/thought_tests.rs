@@ -575,3 +575,22 @@ fn a_move_into_the_same_garden_still_lets_the_decision_replace_the_new_thought()
         ]
     );
 }
+
+#[test]
+fn saving_words_that_are_already_a_page_says_so() {
+    // 2026-12-03 eldritch pilot: re-saving the operator's original said "Thought saved".
+    let (_root, repo, wiki) = git_project("tinkery-TEST-thought-already-");
+    wiki.file_thought("TEST notes", "TEST same words").unwrap();
+    let mut app = project_think(&repo, &wiki);
+    app.paste("TEST same words");
+    key(&mut app, KeyCode::Enter);
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(
+        screen.contains("Thought already in TEST notes."),
+        "{screen}"
+    );
+    app.paste("TEST new words");
+    key(&mut app, KeyCode::Enter);
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(screen.contains("Thought saved in TEST notes."), "{screen}");
+}

@@ -73,6 +73,8 @@ def launch_project(width, height, kind):
                 assert calls(expected) == [['status', '--json']]
             else:
                 assert 'Open Tinkery from a project with tink-sdlc installed.' in terminal.screen.text()
+                # 2026-12-03 pilot: the dead end now names the install step.
+                assert 'follow docs/first-task.md, step 2' in ' '.join(terminal.screen.text().split())
             terminal.send(b'\x1b[21~', MENU)
             terminal.send(b'5', 'No runs in this checkout yet.' if expected else
                           'Open Tinkery from a project with tink-sdlc installed.')

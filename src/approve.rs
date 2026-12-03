@@ -33,6 +33,11 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 
+/// Where Approve sends an operator whose project has no tink-sdlc. 2026-12-03 pilot: the bare
+/// first sentence was a dead end; the install step already lives in the first-task guide.
+const NO_SDLC: &str = "Open Tinkery from a project with tink-sdlc installed. \
+To install it, follow docs/first-task.md, step 2: Connect your project to tink-sdlc.";
+
 enum OriginNote {
     Different(String),
     Unknown,
@@ -157,7 +162,7 @@ fn find(
     let runs = match checkout {
         Some(path) => runs::seeds(path, cancelled),
         None if root.is_some() => Err("The named checkout could not be resolved.".into()),
-        None => Err("Open Tinkery from a project with tink-sdlc installed.".into()),
+        None => Err(NO_SDLC.into()),
     };
     if let Err(reason) = &runs {
         found.start_unknown = Some(reason.clone());
@@ -509,7 +514,7 @@ impl Approve {
             }
         } else {
             let start_unknown = if self.root.is_none() {
-                Some("Open Tinkery from a project with tink-sdlc installed.")
+                Some(NO_SDLC)
             } else {
                 match &self.found {
                     Some(Ok(found)) => found.start_unknown.as_deref(),
