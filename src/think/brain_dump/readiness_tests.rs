@@ -799,10 +799,16 @@ fn review_and_saved_context_keep_conversations_unresolved_intent() {
     assert_eq!(review.goal, goal);
     let saved = review.affirmed();
     let context: serde_json::Value = serde_json::from_str(&saved.context).unwrap();
-    assert_eq!(
-        context["unresolved"],
-        serde_json::to_value(&questions).unwrap()
-    );
+    let unlinked: Vec<_> = questions
+        .iter()
+        .map(|q| serde_json::json!({"target": q.target, "text": q.text}))
+        .collect();
+    assert_eq!(context["unresolved"], serde_json::json!(unlinked));
+    // Shape reads this context. A Think question ID there looks like a ledger node it can link,
+    // and every such link is refused (the eldritch pilot spent 5 replies on one).
+    for q in &questions {
+        assert!(!saved.context.contains(&q.id), "{} leaked", q.id);
+    }
     assert_eq!(
         context["unresolved_notes"],
         serde_json::to_value(&notes).unwrap()

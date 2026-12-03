@@ -34,10 +34,14 @@ pub(super) struct Affirmation {
 }
 impl Affirmation {
     /// What the ledger records: the originals verbatim, and think's questions as provisional context.
+    /// Think's question IDs stay out: Shape would read them as ledger node IDs it cannot link.
     pub(super) fn affirmed(&self) -> seed_me::Affirmed {
+        let question = |q: &Question| json!({"target": q.target, "text": q.text});
         let context = json!({
-            "answered": self.answered,
-            "unresolved": self.unresolved,
+            "answered": self.answered.iter()
+                .map(|s| json!({"question": question(&s.question), "source": s.source}))
+                .collect::<Vec<_>>(),
+            "unresolved": self.unresolved.iter().map(question).collect::<Vec<_>>(),
             "unresolved_notes": self.unresolved_notes,
             "decisions": self.decisions,
             "goal_parts": self.parts,
