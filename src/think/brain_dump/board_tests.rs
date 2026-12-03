@@ -824,3 +824,26 @@ fn verification_opens_the_part_of_every_decision_whatever_the_host_sends() {
     assert!(app.conversation.open_parts().contains(&Part::When));
     assert!(!app.goal_ready());
 }
+#[test]
+fn a_fenced_board_followed_by_prose_is_read_and_a_second_object_is_refused() {
+    let board = r#"{"parts":{"who":"I","outcome":"Meaning"},"misfits":["Uncertain"]}"#;
+    let (b, changes) = parsed(&format!(
+        "```json\n{board}\n```\n\n- **Open decision:** nested keys? (Suggested: nested.)\n\nWhat should I keep?"
+    ));
+    assert_eq!(b.goal(), Some("Meaning.\nFor: me."));
+    assert!(
+        changes
+            .iter()
+            .any(|s| s.contains("Removed text around the JSON object"))
+    );
+    let (_, changes) = parsed(&format!("```json\n{board}\n```"));
+    assert!(changes.iter().any(|s| s.contains("code fence")));
+    let (_, changes) = parsed(&format!("{board}\nIt adds {{ a = 1 }} to the table."));
+    assert!(
+        changes
+            .iter()
+            .any(|s| s.contains("Removed text around the JSON object"))
+    );
+    let error = Guess::decode(&format!("{board}\n{board}"), &request(), &mut vec![]).unwrap_err();
+    assert!(error.contains("a second JSON object"), "{error}");
+}
