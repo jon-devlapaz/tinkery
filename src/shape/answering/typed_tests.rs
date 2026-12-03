@@ -93,21 +93,44 @@ fn a_saved_finding_sent_again_unchanged_is_cited_not_refused() {
         .filter(|n| n["id"] == "read")
         .collect();
     assert_eq!(reads.len(), 1, "the re-sent finding was saved twice");
+    // An observation may restate its scope; that is still the saved finding.
+    let mut restated = fact("read", "observation");
+    restated.claim["scope"] = "TEST README, re-read".into();
+    let mut again = question(vec![restated], Some(json!(["read"])));
+    again.id = "fourth".into();
+    ask_step(&session, &again, root.path());
+    // Review of #1172: anything else new under a used id is refused, never dropped.
     let mut changed = fact("read", "observation");
     changed.observed = "TEST a different reading".into();
-    let mut clash = question(vec![changed], Some(json!(["read"])));
-    clash.id = "third".into();
-    let before = fs::read(session.join("ledger.json")).unwrap();
-    let error = ask(
-        &session,
-        read(&session).unwrap().version(),
-        &clash,
-        root.path(),
-    )
-    .unwrap_err()
-    .to_string();
-    assert!(error.contains("duplicate node id read"), "{error}");
-    assert_eq!(fs::read(session.join("ledger.json")).unwrap(), before);
+    let mut contradicting = fact("read", "observation");
+    contradicting.contradicts = Some(json!("choice"));
+    let mut saved_inference = fact("inferred", "inference");
+    saved_inference.claim["limits"] = "TEST bounded".into();
+    saved_inference.supported_by = Some(json!(["read"]));
+    let mut seed = question(vec![saved_inference.clone()], Some(json!(["read"])));
+    seed.id = "fifth".into();
+    ask_step(&session, &seed, root.path());
+    let mut rescoped = saved_inference;
+    rescoped.claim["scope"] = "TEST wider".into();
+    for (i, finding) in [changed, contradicting, rescoped].into_iter().enumerate() {
+        let id = finding.id.clone();
+        let mut clash = question(vec![finding], Some(json!(["read"])));
+        clash.id = format!("clash-{i}");
+        let before = fs::read(session.join("ledger.json")).unwrap();
+        let error = ask(
+            &session,
+            read(&session).unwrap().version(),
+            &clash,
+            root.path(),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains(&format!("duplicate node id {id}")),
+            "{error}"
+        );
+        assert_eq!(fs::read(session.join("ledger.json")).unwrap(), before);
+    }
 }
 
 fn ask_step(session: &Path, question: &Ask, folder: &Path) {

@@ -427,7 +427,9 @@ pub const UNFOUND: &str = "; citation not found: ";
 /// inference that cites another inference cites the observations under it instead, each once,
 /// since support is transitive (round 8 dogfood: one such citation refused a whole draft).
 /// Support with no inference in it is saved as written; anything the ledger refuses is left for it.
-/// A finding re-sent unchanged under a saved fact's id cites that fact and is not appended again.
+/// A finding re-sent under a saved fact's id, with the same check, answer, support and contradiction
+/// (and the same claim, though an observation may restate its scope), cites that fact and is not
+/// appended again; it never feeds the support repair.
 fn facts(state: &mut Value, found: &[Found], folder: &Path) {
     let at = crate::calendar::now();
     let ids = |support: Option<&Value>| -> Vec<String> {
@@ -444,7 +446,26 @@ fn facts(state: &mut Value, found: &[Found], folder: &Path) {
         let inference = node["claim"]["type"] == "inference";
         cited.insert(id, (inference, ids(node.get("supported_by"))));
     }
-    for f in found {
+    // Round 24 dogfood: a step re-sent two saved findings word for word under their ids.
+    let repeat = |f: &Found| {
+        state["nodes"].as_array().into_iter().flatten().any(|n| {
+            let same_claim = n["claim"] == f.claim
+                || (f.claim["type"] == "observation" && n["claim"]["type"] == "observation");
+            n["id"] == f.id.as_str()
+                && n["kind"] == "fact"
+                && same_claim
+                && n["answer"] == f.observed.as_str()
+                && n.get("supported_by") == f.supported_by.as_ref()
+                && n.get("contradicts") == f.contradicts.as_ref()
+                && n["evidence"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|e| e["checked"] == f.checked.as_str())
+        })
+    };
+    let found: Vec<&Found> = found.iter().filter(|f| !repeat(f)).collect();
+    for f in &found {
         let inference = f.claim["type"] == "inference";
         cited.insert(f.id.clone(), (inference, ids(f.supported_by.as_ref())));
     }
@@ -474,22 +495,6 @@ fn facts(state: &mut Value, found: &[Found], folder: &Path) {
         }
     }
     for f in found {
-        // Round 24 dogfood: a step re-sent two saved findings word for word under their ids. The
-        // same check and answer under a saved fact's id cites that fact; it is not saved twice.
-        let saved = state["nodes"].as_array().into_iter().flatten().any(|n| {
-            n["id"] == f.id.as_str()
-                && n["kind"] == "fact"
-                && n["claim"]["type"] == f.claim["type"]
-                && n["answer"] == f.observed.as_str()
-                && n["evidence"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|e| e["checked"] == f.checked.as_str())
-        });
-        if saved {
-            continue;
-        }
         let mut node = json!({
             "id": f.id, "kind": "fact", "status": "settled", "prerequisites": [],
             "claim": f.claim, "answer": f.observed, "authority": "evidence",
