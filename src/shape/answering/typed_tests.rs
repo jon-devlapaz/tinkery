@@ -99,7 +99,8 @@ fn ledger_refuses_bad_facts_and_support_without_saving_any_part_of_a_reply() {
         (question(vec![null_support], None), "invalid supported_by"),
         (
             question(vec![fact("gap", "unknown"), unknown_support], None),
-            "not a decision or an unknown",
+            // Round 24 dogfood: the refusal names the citing node and what it cites.
+            "not a decision or an unknown: inferred cites gap, which is an unknown",
         ),
         (
             question(vec![fact("read", "observation"), unsupported], None),
@@ -111,7 +112,7 @@ fn ledger_refuses_bad_facts_and_support_without_saving_any_part_of_a_reply() {
         ),
         (
             question(vec![fact("gap", "unknown")], Some(json!(["gap"]))),
-            "not a decision or an unknown",
+            "cites gap, which is an unknown",
         ),
         (
             question(vec![bad_target], None),
