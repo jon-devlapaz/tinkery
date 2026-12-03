@@ -989,8 +989,8 @@ fn pre_mortem_block(
     let refuse = |why: String| Err(format!("No Tink was drafted: {why}."));
     if answer.is_some_and(|a| a.operator) && risks.is_empty() {
         return refuse(
-            "the operator's pre-mortem answer names a risk, but field risks is empty; list each risk \
-             in their words with the check that would fail if it happened, or an out_of_scope line"
+            "the operator's pre-mortem answer names a risk, but field risks is empty; put each risk \
+             in their words in risks on the check that would fail if it happened, or give an out_of_scope line"
                 .into(),
         );
     }
@@ -1301,14 +1301,43 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                 .to_owned());
             }
             // #1010: the pilot's pre-mortem named two risks; no check covered either.
-            let Some(risks) = value.get("risks").map_or(Some(Vec::new()), risks) else {
+            let Some(mut risks) = value.get("risks").map_or(Some(Vec::new()), risks) else {
                 return Err(concat!(
-                    "Tink draft reply field risks must list each risk the operator's pre-mortem names, each with ",
-                    "risk (their words, one line), and either check (the number of one check in checks, 1 for the first) or out_of_scope."
+                    "Tink draft reply field risks must list each risk this Tink leaves out, each with risk ",
+                    "(the operator's words, one line) and out_of_scope; a covered risk goes in risks on its own check."
                 )
                 .to_owned());
             };
             restore_done_when(goal, &mut checks);
+            // Round 7 dogfood: a numbered risk pointed one check too far; a risk written on its own
+            // check needs no count. Tinkery reads it here and saves the check without it.
+            for check in &mut checks {
+                let Some(words) = check.as_object_mut().and_then(|c| c.remove("risks")) else {
+                    continue;
+                };
+                let statement = check["statement"]
+                    .as_str()
+                    .map(str::trim)
+                    .unwrap_or_default();
+                let words = words
+                    .as_array()
+                    .map(|w| {
+                        w.iter()
+                            .map(|w| w.as_str().map(str::trim))
+                            .collect::<Option<Vec<_>>>()
+                    })
+                    .unwrap_or_default()
+                    .filter(|w| w.iter().all(|w| !w.is_empty() && !w.contains(['\n', '\r'])));
+                let Some(words) = words else {
+                    return Err(format!(
+                        "Tink draft reply check \"{statement}\" field risks must be a list of one-line risks in the operator's words."
+                    ));
+                };
+                risks.extend(words.into_iter().map(|w| Risk {
+                    words: w.to_owned(),
+                    covered: Cover::Check(statement.to_owned()),
+                }));
+            }
             let review = review_reply::decode(value["review"].clone(), &mut checks);
             let checks = Value::Array(checks);
             let mut confirming = value.get("confirming").cloned().ok_or_else(||

@@ -1632,6 +1632,37 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
     ] {
         assert!(numbered_seed.contains(line), "{line}\n{numbered_seed}");
     }
+    // Round 7 dogfood: a numbered risk pointed one check too far. A risk on its own check needs no
+    // count. The saved check must not keep it: the seed contract refuses the extra field.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-1010-")
+        .tempdir()
+        .unwrap();
+    let mut on_check = valid_reply();
+    on_check["checks"][2]["risks"] = json!(["the order changes on reload"]);
+    on_check["checks"][1]["risks"] = json!(["None of the above moves out of last place"]);
+    let (on_check_session, done) = drafted_after(root.path(), words, &on_check);
+    assert_eq!(done, Ok(Done::Drafted));
+    let on_check_seed = seed_text(&on_check_session);
+    for line in [
+        "- Risk: \"None of the above moves out of last place\". Check: New output is correct.",
+        "- Risk: \"the order changes on reload\". Check: The result feels calm.",
+    ] {
+        assert!(on_check_seed.contains(line), "{line}\n{on_check_seed}");
+    }
+    let root = tempfile::Builder::new()
+        .prefix("TEST-1010-")
+        .tempdir()
+        .unwrap();
+    let mut broken = valid_reply();
+    broken["checks"][1]["risks"] = json!("the order changes on reload");
+    let (session, done) = drafted_after(root.path(), words, &broken);
+    let error = format!("{:?}", done.unwrap_err());
+    assert!(
+        error.contains("field risks must be a list of one-line risks"),
+        "{error}"
+    );
+    assert!(!session.join("seed-contract.md").exists());
     // A skipped pre-mortem names no risk, so no list is owed.
     let root = tempfile::Builder::new()
         .prefix("TEST-1010-")
