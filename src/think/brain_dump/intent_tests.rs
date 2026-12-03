@@ -295,6 +295,19 @@ fn ambiguous_or_quoted_negation_is_left_unchanged() {
     }
 }
 #[test]
+fn a_sentence_keeps_its_mark_and_capital_inside_a_line() {
+    // Rounds 20 and 21 dogfood: "...in forty; Most are a swapped pair..." read as one broken sentence.
+    let p = GoalParts {
+        outcome: Some("see the slip".into()),
+        why: Some("One IBAN in forty fails. Most are a swapped pair!\nThe user retries".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        p.compose().unwrap(),
+        "See the slip.\nWhy: One IBAN in forty fails. Most are a swapped pair! The user retries."
+    );
+}
+#[test]
 fn combined_clauses_keep_names_acronyms_decimals_and_quotes() {
     let p = GoalParts {
         who: Some("I".into()),
@@ -307,7 +320,9 @@ fn combined_clauses_keep_names_acronyms_decimals_and_quotes() {
     };
     assert_eq!(
         p.compose().unwrap(),
-        "Brief Priya.\nFor: me.\nWhy: NASA data arrives late; Priya reviews 2.5 GB nightly; \"Ship it. Then rest\" is the motto; it costs hours; IT handles access; a backup exists."
+        "Brief Priya.
+For: me.
+Why: NASA data arrives late. Priya reviews 2.5 GB nightly; \"Ship it. Then rest\" is the motto. It costs hours. IT handles access. A backup exists."
     );
     let a = constraints(&["must keep NASA terms; Priya signs off at 2.5 GB"], &[]);
     assert_eq!(

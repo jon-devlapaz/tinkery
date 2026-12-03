@@ -1,4 +1,5 @@
-"""Think keeps the operator's condition in the goal; fake Pi, temporary TEST roots, no providers."""
+"""Think keeps the operator's condition in the goal and each sentence of why whole;
+fake Pi, temporary TEST roots, no providers."""
 import json
 import re
 from pathlib import Path
@@ -14,16 +15,16 @@ if request.get('kind') == 'decision-review':
     print('{"decisions":[]}')
 else:
     print(json.dumps(dict(parts=dict(who='I', outcome=OUTCOME, when='at work',
-        why='TEST reason', done_when='TEST done'),
+        why=WHY, done_when='TEST done'),
         open=['why'], questions=[dict(id='reason', target='why', text='Which TEST reason?')])))
 '''
 
 
-def journey(outcome, goal):
+def journey(outcome, goal, why='TEST reason', shown=None):
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-condition-') as directory:
         root = Path(directory)
         host = root / 'TEST-pi'
-        host.write_text(HOST.replace('OUTCOME', json.dumps(outcome)))
+        host.write_text(HOST.replace('OUTCOME', json.dumps(outcome)).replace('WHY', json.dumps(why)))
         host.chmod(0o700)
         sessions = root / 'TEST-sessions'
         make_session(sessions)
@@ -38,6 +39,8 @@ def journey(outcome, goal):
             text = ' '.join(screen.replace('│', ' ').split())
             assert goal in text, text
             assert len(re.findall(r'\bat work\b', text)) == 1, text
+            if shown:
+                assert shown in text and '; Most' not in text, text
             print(f'Think condition: {goal!r} shown once')
         finally:
             terminal.close()
@@ -48,3 +51,6 @@ if __name__ == '__main__':
     journey('see if my thermostat works', 'See if my thermostat works, at work. For: me.')
     # A condition the outcome already states as whole words is not repeated.
     journey('check the thermostat at work', 'Check the thermostat at work. For: me.')
+    # Rounds 20 and 21 dogfood: a sentence joined with ";" kept its capital, as in "fails; Most are".
+    journey('see the slip', 'See the slip, at work. For: me.', why='One IBAN in forty fails. Most are a swapped pair',
+            shown='Why: One IBAN in forty fails. Most are a swapped pair.')

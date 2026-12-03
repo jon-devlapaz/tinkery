@@ -106,10 +106,11 @@ fn constraint_identity(text: &str) -> String {
         c.to_lowercase().collect::<String>() + chars.as_str()
     })
 }
-/// Clauses of prose (why, done when, the goal line, when). Constraint items are never
-/// split: each is one line as the model gave it. Quoted and backticked text is never split,
-/// and a stray mark between spaces is a word, so commands keep their bytes.
-fn clauses(text: &str) -> Vec<String> {
+/// Clauses of prose (why, done when, the goal line, when), each with the sentence mark that
+/// ended it, if any. Constraint items are never split: each is one line as the model gave
+/// it. Quoted and backticked text is never split, and a stray mark between spaces is a
+/// word, so commands keep their bytes.
+fn clauses(text: &str) -> Vec<(String, Option<char>)> {
     let chars = text
         .trim()
         .trim_end_matches(['.', ',', ';'])
@@ -181,14 +182,17 @@ fn clauses(text: &str) -> Vec<String> {
                     && previous.is_some_and(|c| !c.is_whitespace())
                     && next.is_some_and(char::is_whitespace)))
         {
-            parts.push(current.trim().to_owned());
+            parts.push((
+                current.trim().to_owned(),
+                matches!(c, '.' | '!' | '?').then_some(c),
+            ));
             current.clear();
         } else {
             current.push(if c == '\n' { ' ' } else { c });
         }
     }
-    parts.push(current.trim().to_owned());
-    parts.into_iter().filter(|s| !s.is_empty()).collect()
+    parts.push((current.trim().to_owned(), None));
+    parts.into_iter().filter(|(s, _)| !s.is_empty()).collect()
 }
 /// Abbreviations whose period is not a clause end (see `clauses`).
 const ABBREVIATIONS: [&str; 14] = [
@@ -202,25 +206,37 @@ const LOWERED: [&str; 34] = [
     "there", "these", "they", "this", "those", "we", "you", "your",
 ];
 fn prose(text: &str) -> String {
-    clauses(text)
-        .into_iter()
-        .enumerate()
-        .map(|(i, s)| {
-            let first = s.split_whitespace().next().unwrap_or_default();
-            let mut chars = s.chars();
-            match chars.next() {
-                Some(c)
-                    if i > 0
-                        && LOWERED.contains(&first.to_lowercase().as_str())
-                        && !first.chars().skip(1).any(char::is_uppercase) =>
-                {
-                    c.to_lowercase().collect::<String>() + chars.as_str()
-                }
-                _ => s,
+    let mut out = String::new();
+    let mut ended: Option<Option<char>> = None;
+    for (s, mark) in clauses(text) {
+        match ended {
+            None => out.push_str(&s),
+            // Rounds 20 and 21 dogfood: "…expired; Support's retry advice…". A sentence
+            // stays a sentence, with its own mark and case.
+            Some(Some(mark)) => {
+                out.push(mark);
+                out.push(' ');
+                out.push_str(&s);
             }
-        })
-        .collect::<Vec<_>>()
-        .join("; ")
+            Some(None) => {
+                out.push_str("; ");
+                let first = s.split_whitespace().next().unwrap_or_default();
+                let mut chars = s.chars();
+                match chars.next() {
+                    Some(c)
+                        if LOWERED.contains(&first.to_lowercase().as_str())
+                            && !first.chars().skip(1).any(char::is_uppercase) =>
+                    {
+                        out.extend(c.to_lowercase());
+                        out.push_str(chars.as_str());
+                    }
+                    _ => out.push_str(&s),
+                }
+            }
+        }
+        ended = Some(mark);
+    }
+    out
 }
 fn finish(s: String) -> String {
     if s.ends_with(['.', '!', '?']) {
@@ -229,11 +245,28 @@ fn finish(s: String) -> String {
         s + "."
     }
 }
-/// Text as the goal block would show it after a `Done when:` label: the same words, with
-/// clauses joined and finished as composition does. Equal results mean the same words in
-/// the same order, never similar meaning.
-pub fn composed_line(text: &str) -> String {
-    finish(prose(text))
+/// Whether two texts hold the same clauses in the same order, as composition splits them.
+/// Only the marks between clauses and the first letter's case of a later clause may differ,
+/// so a line saved as "A; b" still matches "A. B" (#381, round 21 dogfood); `ignore_case`
+/// widens letter case everywhere. Never similar meaning.
+pub fn same_clauses(a: &str, b: &str, ignore_case: bool) -> bool {
+    let key = |text: &str| {
+        clauses(text)
+            .into_iter()
+            .enumerate()
+            .map(|(i, (clause, _))| {
+                if ignore_case {
+                    return clause.to_lowercase();
+                }
+                let mut chars = clause.chars();
+                match chars.next() {
+                    Some(c) if i > 0 => c.to_lowercase().collect::<String>() + chars.as_str(),
+                    _ => clause,
+                }
+            })
+            .collect::<Vec<_>>()
+    };
+    key(a) == key(b)
 }
 /// Explicit leading negative syntax, matched case-insensitively; see goal-block.md.
 const NEGATIVE: [&str; 4] = ["must not", "do not", "don't", "don\u{2019}t"];
@@ -253,7 +286,7 @@ pub(super) fn looks_compound(item: &str) -> bool {
     clauses(item)
         .iter()
         .skip(1)
-        .any(|c| constraint_syntax(c, false).is_some())
+        .any(|(c, _)| constraint_syntax(c, false).is_some())
 }
 /// Where an unambiguous leading prefix puts this clause: (is an exclusion, remainder).
 fn constraint_syntax(clause: &str, negative: bool) -> Option<(bool, &str)> {

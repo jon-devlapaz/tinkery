@@ -280,7 +280,7 @@ pub(crate) fn keeps_criterion(statement: &str, criterion: &str, ignore_case: boo
             a == criterion
         }
     };
-    same(statement) || same(&crate::goal::composed_line(statement))
+    same(statement) || crate::goal::same_clauses(statement, criterion, ignore_case)
 }
 
 /// Keep each explicit confirmed success line in one whole statement; never infer semantic coverage.

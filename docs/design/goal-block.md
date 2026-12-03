@@ -76,7 +76,8 @@ exactly, except the first letter's case, so “use IT” and “use it” are bo
 ### Prose and rendering
 
 Prose parts (why, done when, the goal line, `when`) are split into clauses
-and joined with `;`. Done when is first split at each line, outside a double quote: each line becomes its
+and joined on one line. A clause that ended a sentence keeps its mark (`.`, `!` or `?`)
+and the next clause keeps its case; other clauses are joined with `;`. Done when is first split at each line, outside a double quote: each line becomes its
 own `Done when:` line, so Shape keeps each check whole on its own (a Think list of
 checks arrives as lines). A clause ends at a newline, `;` or a sentence end outside quotes (`"…"`,
 `“…”`, `'…'` or `‘…’`; a single quote opens after a space or punctuation and closes
@@ -84,10 +85,11 @@ at the last single quote of its kind, so an apostrophe never ends it early). A p
 between digits, or after a lone letter or a common abbreviation (“U.S.”, “e.g.”,
 “Dr.”; the list is `ABBREVIATIONS` in `src/goal/mod.rs`), is not a sentence end.
 
-When later clauses of why, done when, the goal line or `when` are joined with `;`,
-a clause keeps its case unless its first word is one of a short list of common
+When a later clause is joined with `;`, it keeps its case unless its first word is one of a short list of common
 words (`the`, `it`, `both`…) written in lower or title case. Names, acronyms
-(including “IT”), quotes and numbers keep their case.
+(including “IT”), quotes and numbers keep their case. Shape matches a check to a
+Done when line by the same clauses in the same order, so a line saved with `;` joins
+still matches.
 
 The goal line is the outcome alone: the operator asked to see who and outcome as two
 parts, never one joined sentence. Its first letter is capitalised unless it starts with
