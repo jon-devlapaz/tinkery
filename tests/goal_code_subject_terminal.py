@@ -1,5 +1,5 @@
-"""Plain POSIX PTY, stub provider: a code-led or article-led outcome leads the goal line (round 8, 9 and 12 dogfood),
-and the reading prompt asks a predicate outcome to agree with who (round 16)."""
+"""Plain POSIX PTY, stub provider: the outcome is the goal's headline and who has its own For line
+(round 8, 9, 12 and 16 dogfood; the operator asked for two parts, never one joined sentence)."""
 from terminal_process import wait_deadline, wait_output
 import fcntl, json, os, struct, tempfile, termios
 import test_launch as subprocess
@@ -35,18 +35,19 @@ def journey(width,height,outcome,line,glued):
    await_text("What's on your mind?")
    os.write(master,b'colorama init() eats colors in CI.');await_text('eats colors in CI.')
    os.write(master,b'\x1b[13;9u');await_text('1 Clarify into a goal')
-   os.write(master,b'1');await_text(line)
-   # Before the fix the who and the outcome ran together as one clause.
+   os.write(master,b'1');await_text(line);await_text('For: colorama users.')
+   # Before the split, who and the outcome ran together as one clause.
    assert glued not in joined() and glued.capitalize() not in joined(),screen.text()
-   # Round 16 dogfood: "Index mirror opt in"; the reading prompt asks the verb to agree with who.
+   assert ', for colorama users' not in joined(),screen.text()
    argv=json.loads(Path(str(host)+'.argv').read_text().splitlines()[0])
    prompt=argv[argv.index('--system-prompt')+1]
-   assert 'A predicate outcome agrees with who in number' in prompt,prompt[:200]
+   assert 'Tinkery shows who on its own For line below it' in prompt,prompt[:200]
    print(json.dumps(dict(width=width,height=height,journey=line,provider='stub')))
   finally:
    if process.poll() is None:process.kill();process.wait()
    os.close(master);os.close(slave)
-CASES=[('`init()` keeps ANSI colors when FORCE_COLOR is set','`init()` keeps ANSI colors when FORCE_COLOR is set, for colorama users','colorama users `init()`'),
- ('a forced color stays in CI logs','A forced color stays in CI logs, for colorama users','colorama users a forced')]
+CASES=[('`init()` keeps ANSI colors when FORCE_COLOR is set','`init()` keeps ANSI colors when FORCE_COLOR is set.','colorama users `init()`'),
+ ('a forced color stays in CI logs','A forced color stays in CI logs.','colorama users a forced'),
+ ('keep ANSI colors in CI logs','Keep ANSI colors in CI logs.','colorama users keep')]
 for size in [(100,30),(160,40)]:
  for case in CASES:journey(*size,*case)

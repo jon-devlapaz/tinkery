@@ -67,16 +67,16 @@ fn prompts_reach_pi_byte_for_byte_as_recorded() {
     assert_eq!(review, recorded("decision_review.txt"));
 }
 
-/// Round 16 dogfood: who "index mirror" and outcome "opt in ..." read "Index mirror opt in".
+/// The operator asked to see who and outcome as two parts; the model must not write for a join.
 /// Pins the sent rule, not the model's compliance.
 #[cfg(unix)]
 #[test]
-fn the_outcome_agreement_rule_reaches_pi() {
+fn the_separate_who_rule_reaches_pi() {
     let (prompt, _) = sent_prompts("index mirror operators want a strict wheel name check");
     assert!(
         prompt.contains(
-            "A predicate outcome agrees with who in number, since Tinkery joins them as written"
-        ),
+            "Tinkery shows who on its own For line below it, never joined to the outcome"
+        ) && !prompt.contains("Tinkery joins them"),
         "{prompt}"
     );
 }

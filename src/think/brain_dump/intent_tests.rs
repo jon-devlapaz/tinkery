@@ -9,7 +9,7 @@ fn head() -> serde_json::Value {
     serde_json::json!({"who":"I","outcome":"keep field notes","why":"signal drops","done_when":"a week of notes syncs later"})
 }
 const HEAD: &str =
-    "I keep field notes.\nWhy: signal drops.\nDone when: a week of notes syncs later.";
+    "Keep field notes.\nFor: me.\nWhy: signal drops.\nDone when: a week of notes syncs later.";
 /// Decoded and verified through the same path as a provider reply.
 fn app(raw: serde_json::Value) -> BrainDump {
     let mut a = BrainDump::with_host(Arc::new(Simulated)).with_sessions(None);
@@ -320,7 +320,9 @@ fn combined_clauses_keep_names_acronyms_decimals_and_quotes() {
     };
     assert_eq!(
         p.compose().unwrap(),
-        "I brief Priya.\nWhy: NASA data arrives late. Priya reviews 2.5 GB nightly; \"Ship it. Then rest\" is the motto. It costs hours. IT handles access. A backup exists."
+        "Brief Priya.
+For: me.
+Why: NASA data arrives late. Priya reviews 2.5 GB nightly; \"Ship it. Then rest\" is the motto. It costs hours. IT handles access. A backup exists."
     );
     let a = constraints(&["must keep NASA terms; Priya signs off at 2.5 GB"], &[]);
     assert_eq!(
@@ -345,7 +347,7 @@ fn a_command_in_done_when_keeps_every_byte() {
         };
         assert_eq!(
             p.compose().unwrap(),
-            format!("I guard scope.\nDone when: {done_when}.")
+            format!("Guard scope.\nFor: me.\nDone when: {done_when}.")
         );
     }
 }
@@ -357,7 +359,7 @@ fn timing_is_emitted_once_beside_normalized_constraints() {
     let text = a.conversation.board().unwrap().goal().unwrap();
     assert_eq!(
         text,
-        "My mom spots a fake text before tapping anything.\nMust not: need an app."
+        "Spots a fake text before tapping anything.\nFor: My mom.\nMust not: need an app."
     );
     assert_eq!(text.matches("before tapping anything").count(), 1);
 }

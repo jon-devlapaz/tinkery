@@ -356,60 +356,25 @@ impl GoalParts {
             .into_iter()
             .filter(|p| self.get(*p).is_none())
     }
-    /// The known intent, with its beneficiary and situation when supplied, without its final
-    /// period. A missing beneficiary stays unknown, never invented; only a missing outcome
-    /// prevents a headline. Repeated subjects and situations aren't said twice. An uppercase
-    /// standalone outcome, or one led by code such as `init()`, leads, with the beneficiary
-    /// after it ("I" becomes "me"). An uppercase situation starts its own sentence; a
-    /// lowercase situation keeps the comma join.
+    /// The goal's headline: the outcome alone, with its situation when supplied, without its
+    /// final period. Who is never joined in; [`GoalParts::compose`] shows it on its own `For:`
+    /// line. Only a missing outcome prevents a headline. An outcome led by code such as
+    /// `init()` keeps its case. An uppercase situation starts its own sentence; a lowercase
+    /// situation keeps the comma join.
     pub fn goal_line(&self) -> Option<String> {
-        let outcome = self.get(Part::Outcome)?;
-        let raw_who = self.get(Part::Who).map(prose).unwrap_or_default();
-        let who = capitalise(&raw_who);
-        let mut outcome = prose(outcome);
-        let mut separator = if who.is_empty() { "" } else { " " };
-        let repeated_subject = outcome
-            .get(..raw_who.len())
-            .is_some_and(|prefix| identity(prefix) == identity(&raw_who))
-            && outcome.get(raw_who.len()..).is_some_and(|rest| {
-                rest.starts_with(char::is_whitespace)
-                    || ["'s", "’s"].iter().any(|suffix| {
-                        rest.strip_prefix(suffix)
-                            .is_some_and(|tail| tail.starts_with(char::is_whitespace))
-                    })
-            });
-        if repeated_subject {
-            let rest = &outcome[raw_who.len()..];
-            if !rest.starts_with(char::is_whitespace) {
-                separator = "";
-            }
-            outcome = rest.trim_start().to_owned();
-        }
+        let mut outcome = prose(self.get(Part::Outcome)?);
         while outcome.starts_with("can can ") {
             outcome = outcome[4..].to_owned();
         }
-        // Round 8 dogfood: "init() keeps colors" glued onto its who; code can't be capitalised.
+        // Round 8 dogfood: code such as `init()` can't be capitalised.
         let code_subject = outcome
             .split_whitespace()
             .next()
             .is_some_and(|word| word.contains(['(', '`', '_']));
-        // Round 12 dogfood: "...into tables a str cell that parses ... keeps its text".
-        // An article never starts a predicate, so the outcome names its own subject.
-        let article_subject = outcome
-            .split_whitespace()
-            .next()
-            .is_some_and(|word| ["a", "an", "the"].contains(&word));
-        if article_subject && !repeated_subject && !raw_who.is_empty() {
-            outcome = capitalise(&outcome);
-        }
-        let mut goal = if !repeated_subject
-            && !raw_who.is_empty()
-            && (outcome.starts_with(char::is_uppercase) || code_subject)
-        {
-            let beneficiary = if raw_who == "I" { "me" } else { &raw_who };
-            format!("{outcome}, for {beneficiary}")
+        let mut goal = if code_subject {
+            outcome
         } else {
-            capitalise(&format!("{who}{separator}{outcome}"))
+            capitalise(&outcome)
         };
         if let Some(when) = self.get(Part::When).map(prose)
             && !states_whole_words(&goal, &when)
@@ -469,17 +434,29 @@ impl GoalParts {
                 .is_some_and(|line| identity(&line) == identity(done))
                 || self
                     .get(Part::Outcome)
-                    .is_some_and(|outcome| identity(outcome) == identity(done)))
+                    .is_some_and(|outcome| identity(outcome) == identity(done))
+                || self
+                    .get(Part::Who)
+                    .zip(self.get(Part::Outcome))
+                    .is_some_and(|(who, outcome)| {
+                        identity(&format!("{who} {outcome}")) == identity(done)
+                    }))
         {
             self.done_when = None;
         }
     }
-    /// The whole goal block as people see and save it: the goal line, then Why, one Done when
-    /// line per line of done when, and one line per distinct constraint. `None` when there is nothing to show yet.
+    /// The whole goal block as people see and save it: the goal line, then For (who), Why,
+    /// one Done when line per line of done when, and one line per distinct constraint. `None`
+    /// when there is nothing to show yet.
     pub fn compose(&self) -> Option<String> {
         let mut lines = vec![];
         if let Some(goal) = self.goal_line() {
             lines.push(finish(goal));
+        }
+        // The operator asked to see who and outcome as two parts, never one joined sentence.
+        if let Some(who) = self.get(Part::Who).map(prose) {
+            let who = if who == "I" { "me".into() } else { who };
+            lines.push(finish(format!("For: {who}")));
         }
         if let Some(value) = self.get(Part::Why) {
             lines.push(finish(format!("{}: {}", Part::Why.label(), prose(value))));

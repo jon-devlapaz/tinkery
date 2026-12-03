@@ -94,7 +94,10 @@ def journey(width,height,home=False,menu_only=False,home_case='absolute',session
    if literals:
     await_text('Must: accept "A  B".')
     assert 'Must: accept "A B".' in screen.text(),screen.text()
-   review();assert ('made in TEST-repo' in right())==in_repo and ('made in' in right())==in_repo,screen.text();assert "type confirm to save the goal and its record. You can't edit it after." in right() or "PgDn: read to the end first." in right(),screen.text();assert not root.exists() and not records.exists()
+   review()
+   # The For line can push the repo line below the fold at 80x24; one page shows it.
+   if in_repo and 'made in' not in right() and 'PgDn: read to the end first.' in right():send(b'\x1b[6~','made in TEST-repo')
+   assert ('made in TEST-repo' in right())==in_repo and ('made in' in right())==in_repo,screen.text();assert "type confirm to save the goal and its record. You can't edit it after." in right() or "PgDn: read to the end first." in right(),screen.text();assert not root.exists() and not records.exists()
    if literals:
     assert 'Must: accept "A  B".' in screen.text() and 'Must: accept "A B".' in screen.text(),screen.text()
    # A refused Enter says why where the confirm prompt was: scroll first, or type the word.
@@ -114,7 +117,7 @@ def journey(width,height,home=False,menu_only=False,home_case='absolute',session
    assert not any(k in status for k in ('viewer','snapshot','snapshot_current'))
    origin=next(n for n in ledger['nodes'] if n['id']==ledger['origin'])
    assert origin['status']=='settled' and origin['kind']=='decision' and origin['authority']=='user'
-   assert origin['answer']==ledger['goal']=='I judge a PR ready for human review as restaurateur while both the harness and codebase compound.\nWhy: I retain final judgment.\nDone when: a PR is ready for human review.\nMust: human taste.'+('\nMust: accept \"A  B\".\nMust: accept \"A B\".\nMust: use IT.\nMust: use it.' if literals else '')+'\nMust not: cook.\nMust not: show cost unless it is way off.\nMust not: build a dashboard.'
+   assert origin['answer']==ledger['goal']=='Judge a PR ready for human review as restaurateur while both the harness and codebase compound.\nFor: me.\nWhy: I retain final judgment.\nDone when: a PR is ready for human review.\nMust: human taste.'+('\nMust: accept \"A  B\".\nMust: accept \"A B\".\nMust: use IT.\nMust: use it.' if literals else '')+'\nMust not: cook.\nMust not: show cost unless it is way off.\nMust not: build a dashboard.'
    context=json.loads(origin['evidence'][-1]['observed'])
    assert ledger['draft']['outcome']==context['success']==context['goal_parts']['done_when']=='a PR is ready for human review'
    assert context['constraints']==dict(must=(['human taste', 'accept \"A  B\"', 'accept \"A B\"', 'use IT', 'use it'] if literals else ['human taste']),must_not=['cook','show cost unless it is way off','build a dashboard'])

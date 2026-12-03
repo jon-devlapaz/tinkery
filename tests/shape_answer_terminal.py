@@ -1741,7 +1741,7 @@ def exit_hint(width, height, stage):
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-exit-hint-') as directory:
         cwd = Path(directory).resolve()
         situation = 'For the first slice' if stage == 'goal' else 'for the first slice'
-        headline = ('Keep refusals calm, for me' + ('. ' if stage == 'goal' else ', ')
+        headline = ('Keep refusals calm' + ('. ' if stage == 'goal' else ', ')
                     + situation + '.')
         run = Run(cwd, width, height, budget=5, replies=[{**SEED, 'found': []}], situation=situation)
         try:

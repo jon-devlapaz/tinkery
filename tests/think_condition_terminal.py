@@ -48,9 +48,9 @@ def journey(outcome, goal, why='TEST reason', shown=None):
 
 if __name__ == '__main__':
     # #717: "thermostat works" contains the letters of "at work" but does not state it.
-    journey('see if my thermostat works', 'I see if my thermostat works, at work')
+    journey('see if my thermostat works', 'See if my thermostat works, at work. For: me.')
     # A condition the outcome already states as whole words is not repeated.
-    journey('check the thermostat at work', 'I check the thermostat at work')
+    journey('check the thermostat at work', 'Check the thermostat at work. For: me.')
     # Rounds 20 and 21 dogfood: a sentence joined with ";" kept its capital, as in "fails; Most are".
-    journey('see the slip', 'I see the slip, at work', why='One IBAN in forty fails. Most are a swapped pair',
+    journey('see the slip', 'See the slip, at work. For: me.', why='One IBAN in forty fails. Most are a swapped pair',
             shown='Why: One IBAN in forty fails. Most are a swapped pair.')

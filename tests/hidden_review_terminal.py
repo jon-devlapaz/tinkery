@@ -13,7 +13,7 @@ from agent_operation_terminal import ACTOR, LONG_WHY
 from shape_answer_terminal import Run, F1, F2, helper
 from vt_screen import Screen
 
-GOAL = f'I keep refusals calm.\nWhy: {LONG_WHY}.\nDone when: Refusals never show private text.'
+GOAL = f'Keep refusals calm.\nFor: me.\nWhy: {LONG_WHY}.\nDone when: Refusals never show private text.'
 
 
 def pump(run, seconds=.2):
@@ -149,7 +149,7 @@ def guidance(width, height, long):
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-review-guidance-') as directory:
         root = Path(directory)
         why = LONG_WHY if long else 'the work is stuck'
-        goal = f'I keep refusals calm.\nWhy: {why}.\nDone when: Refusals never show private text.'
+        goal = f'Keep refusals calm.\nFor: me.\nWhy: {why}.\nDone when: Refusals never show private text.'
         run = Run(root, width, height, 4, agent=True, why=why)
         try:
             run.wait('1  think')

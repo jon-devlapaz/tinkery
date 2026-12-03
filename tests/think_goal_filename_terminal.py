@@ -28,7 +28,7 @@ def goal_below(screen, heading):
 
 def journey(marker, displayed_marker):
     original = f'archive report{marker}cod.exe'
-    expected_row = f'I archive report{displayed_marker}cod.exe.'
+    expected_row = f'Archive report{displayed_marker}cod.exe.'
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-goal-filename-') as directory:
         root = Path(directory).resolve()
         records, sessions = root / 'TEST-records', root / 'TEST-sessions'
@@ -52,7 +52,7 @@ def journey(marker, displayed_marker):
             ledger = json.loads((sessions / record['seed_me_session'] / 'ledger.json').read_bytes())
             assert record['turns'][0]['text'] == original
             assert record['goal'] == ledger['goal'] == (
-                f'I {original}.\nWhy: the handoff must keep filenames.\nDone when: the exact name is listed.')
+                f'A{original[1:]}.\nFor: me.\nWhy: the handoff must keep filenames.\nDone when: the exact name is listed.')
             assert record['goal_confirmation']['declaration'] == 'declared: agent'
             assert record['goal_confirmation']['action'] == 'typed confirm at this terminal'
             assert ledger['operator'] == 'agent'
@@ -68,7 +68,7 @@ def journey(marker, displayed_marker):
             rows = {'review': goal_below(review, 'You are confirming'),
                     'receipt': goal_below(receipt, 'Saved.'),
                     'Tend detail': next(line.strip() for line in detail.splitlines()
-                                        if line.strip().startswith('I archive')),
+                                        if line.strip().startswith('Archive')),
                     'history': goal_below(history, 'Confirmed goal')}
             assert all(row == expected_row for row in rows.values()), (expected_row, rows)
         finally:

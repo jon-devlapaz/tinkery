@@ -75,12 +75,12 @@ fn possessive_subject_in_stub_outcome_is_composed_once() {
             }}),
             ORIGINAL,
         );
-        let goal = format!("{headline}.");
+        let goal = format!("{headline}.\nFor: Shape.");
         assert_eq!(a.conversation.board().unwrap().goal(), Some(goal.as_str()));
         assert_eq!(a.conversation.sources()[0].text, ORIGINAL);
         for mono in [false, true] {
             let screen = snapshot(320, 40, &mut a, mono).unwrap();
-            assert!(screen.contains(&goal));
+            assert!(goal.lines().all(|line| screen.contains(line)));
             assert!(!screen.contains("Shape Shape"));
         }
         assert!(a.copy_text().contains(&goal));
@@ -165,7 +165,7 @@ fn subject_prefix_without_a_boundary_is_not_removed() {
             outcome: Some(outcome.into()),
             ..Default::default()
         };
-        assert_eq!(p.goal_line().unwrap(), format!("{outcome}, for Shape"));
+        assert_eq!(p.goal_line().unwrap(), outcome);
     }
 }
 #[test]
@@ -181,10 +181,7 @@ fn an_outcome_led_by_code_is_its_own_sentence() {
             outcome: Some(outcome.into()),
             ..Default::default()
         };
-        assert_eq!(
-            p.goal_line().unwrap(),
-            format!("{outcome}, for colorama users")
-        );
+        assert_eq!(p.goal_line().unwrap(), outcome);
     }
 }
 #[test]
@@ -193,11 +190,11 @@ fn an_outcome_led_by_an_article_is_its_own_sentence() {
     for (outcome, line) in [
         (
             "a str cell in exponent form keeps its original text",
-            "A str cell in exponent form keeps its original text, for people pasting part numbers",
+            "A str cell in exponent form keeps its original text",
         ),
         (
             "the printed id matches the input",
-            "The printed id matches the input, for people pasting part numbers",
+            "The printed id matches the input",
         ),
     ] {
         let p = GoalParts {
@@ -212,10 +209,7 @@ fn an_outcome_led_by_an_article_is_its_own_sentence() {
         outcome: Some("can see the id they gave".into()),
         ..Default::default()
     };
-    assert_eq!(
-        p.goal_line().unwrap(),
-        "People pasting part numbers can see the id they gave"
-    );
+    assert_eq!(p.goal_line().unwrap(), "Can see the id they gave");
 }
 #[test]
 fn standalone_outcomes_keep_spelling_through_display_copy_and_confirmation() {
@@ -224,43 +218,43 @@ fn standalone_outcomes_keep_spelling_through_display_copy_and_confirmation() {
             "developers",
             "Count whitespace-separated words in one UTF-8 text file and print the count.",
             Some("in this README-only scratch repo"),
-            "Count whitespace-separated words in one UTF-8 text file and print the count, for developers, in this README-only scratch repo.",
+            "Count whitespace-separated words in one UTF-8 text file and print the count, in this README-only scratch repo.\nFor: developers.",
         ),
         (
             "I",
             "Read a local count.",
             None,
-            "Read a local count, for me.",
+            "Read a local count.\nFor: me.",
         ),
         (
             "I",
             "Count words.",
             Some("For the first slice"),
-            "Count words, for me. For the first slice.",
+            "Count words. For the first slice.\nFor: me.",
         ),
         (
             "I",
             "Count words.",
             Some("London only"),
-            "Count words, for me. London only.",
+            "Count words. London only.\nFor: me.",
         ),
         (
             "I",
             "count words",
             Some("for the first slice"),
-            "I count words, for the first slice.",
+            "Count words, for the first slice.\nFor: me.",
         ),
         (
             "developers",
             "Tally prints a local count.",
             None,
-            "Tally prints a local count, for developers.",
+            "Tally prints a local count.\nFor: developers.",
         ),
         (
             "People who sign up",
             "return for a second session",
             None,
-            "People who sign up return for a second session.",
+            "Return for a second session.\nFor: People who sign up.",
         ),
     ] {
         let original = format!("{who}\n{outcome}");
@@ -270,7 +264,11 @@ fn standalone_outcomes_keep_spelling_through_display_copy_and_confirmation() {
         );
         assert_eq!(a.conversation.board().unwrap().goal(), Some(headline));
         for mono in [false, true] {
-            assert!(snapshot(320, 40, &mut a, mono).unwrap().contains(headline));
+            let screen = snapshot(320, 40, &mut a, mono).unwrap();
+            assert!(
+                headline.lines().all(|line| screen.contains(line)),
+                "{screen}"
+            );
         }
         assert!(a.copy_text().contains(headline));
         a.review_goal();
@@ -288,7 +286,7 @@ fn outcome_is_a_behaviour_without_forced_can() {
     };
     assert_eq!(
         p.compose().as_deref(),
-        Some("People who sign up return for a second session.")
+        Some("Return for a second session.\nFor: People who sign up.")
     );
 }
 #[test]
@@ -323,7 +321,7 @@ fn timing_and_capacity_are_not_duplicated_and_constraints_each_get_a_line() {
     };
     assert_eq!(
         p.compose().unwrap(),
-        "My mom can spot a fake before tapping anything.\nMust: one step; one step.\nMust: simple.\nMust not: require installing an app."
+        "Can spot a fake before tapping anything.\nFor: My mom.\nMust: one step; one step.\nMust: simple.\nMust not: require installing an app."
     );
 }
 #[test]
@@ -333,7 +331,10 @@ fn repeated_subjects_and_uncited_supports_are_not_fabricated_citations() {
         outcome: Some("new users return".into()),
         ..Default::default()
     };
-    assert_eq!(p.compose().as_deref(), Some("New users return."));
+    assert_eq!(
+        p.compose().as_deref(),
+        Some("New users return.\nFor: New users.")
+    );
     let a = app(
         serde_json::json!({"parts":parts(),"supports":["A possible explanation",{"option":"Try a mechanism"}],"open":["A report remains unverified"]}),
     );
@@ -486,7 +487,7 @@ fn changed_lines_ink_unchanged_muted_until_any_keystroke_paste_or_send() {
         terminal.draw(|f| render(f, &mut a, palette)).unwrap();
         let buffer = terminal.backend().buffer();
         let unchanged_cell = &buffer[(a.screen.agent_area.x, a.screen.agent_area.y + 1)];
-        let changed_cell = &buffer[(a.screen.agent_area.x, a.screen.agent_area.y + 2)];
+        let changed_cell = &buffer[(a.screen.agent_area.x, a.screen.agent_area.y + 3)];
         if mono {
             assert!(
                 unchanged_cell
