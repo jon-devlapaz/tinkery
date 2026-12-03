@@ -1567,6 +1567,12 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
             Some(json!([{"risk": "the order changes on reload", "check": 2}])),
             "a covered risk goes in risks on its own check",
         ),
+        (
+            Some(
+                json!([{"risk": "the order changes on reload", "check": 2, "out_of_scope": "TEST"}]),
+            ),
+            "a covered risk goes in risks on its own check",
+        ),
     ] {
         let root = tempfile::Builder::new()
             .prefix("TEST-1010-")

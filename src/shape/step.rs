@@ -1103,8 +1103,8 @@ enum Cover {
     OutOfScope(String),
 }
 
-/// Complete one-line risk entries, each with exactly one of check or out_of_scope; anything else
-/// gives none, never a repaired list.
+/// Complete one-line out-of-scope risk entries; a risk that names a check, or anything else,
+/// gives none, never a repaired list. A covered risk sits on its own check.
 fn risks(value: &Value) -> Option<Vec<Risk>> {
     value
         .as_array()?
@@ -1118,6 +1118,9 @@ fn risks(value: &Value) -> Option<Vec<Risk>> {
                         .map(str::to_owned)
                 })
             };
+            if r.get("check").is_some() {
+                return None;
+            }
             Some(Risk {
                 words: field("risk")??,
                 covered: Cover::OutOfScope(field("out_of_scope")??),
