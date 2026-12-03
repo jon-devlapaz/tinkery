@@ -552,7 +552,7 @@ pub(super) fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
 /// With no question in focus: no goal yet, quiet unnamed Who, readiness, or open intent.
 /// Only goal content decides, including submitted words not yet applied; transient
 /// states such as voice or unsent text do not.
-/// Review preserves every open item; this names one thing.
+/// Review preserves every open item; this names the first and counts the rest.
 pub(super) fn open_intent(app: &BrainDump) -> Option<String> {
     let g = app.conversation.board()?;
     Some(if g.goal().is_none() {
@@ -564,7 +564,40 @@ pub(super) fn open_intent(app: &BrainDump) -> Option<String> {
     } else if app.conversation.nothing_open() && app.shaping.ready.is_none() {
         READY_FOR_REVIEW.into()
     } else {
-        "Some parts remain open for the Tink.".into()
+        // Round 4 dogfood: the bare sentence left the operator to open review to learn what.
+        // The same items, in the same order, that review lists under Still open.
+        let (questions, notes) = app.conversation.review_context();
+        let open: Vec<String> = questions
+            .into_iter()
+            .map(|q| q.text)
+            .chain(notes)
+            .map(|text| super::board::agent_text(&text))
+            .collect();
+        // Long items are cut at a word, so the status line keeps its place on small screens.
+        let end = |t: &str| {
+            let t = t.trim();
+            if t.chars().count() > 90 {
+                let cut: String = t.chars().take(90).collect();
+                return format!(
+                    "{}…",
+                    cut.rsplit_once(' ').map_or(cut.as_str(), |(head, _)| head)
+                );
+            }
+            if t.ends_with(['.', '?', '!']) {
+                t.to_owned()
+            } else {
+                format!("{t}.")
+            }
+        };
+        match open.as_slice() {
+            [] => "Some parts remain open for the Tink.".into(),
+            [one] => format!("Open for the Tink: {}", end(one)),
+            [first, rest @ ..] => format!(
+                "Open for the Tink: {} {} more in review.",
+                end(first),
+                rest.len()
+            ),
+        }
     })
 }
 pub(super) fn help_text(app: &BrainDump) -> String {

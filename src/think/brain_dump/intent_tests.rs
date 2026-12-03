@@ -469,7 +469,7 @@ fn present_but_open_and_deferred_context_is_not_called_missing() {
     assert!(a.conversation.focused_question().is_none() && !a.goal_ready());
     for screen in screens(&mut a) {
         assert!(
-            screen.contains("Some parts remain open for the Tink. Review when you're ready."),
+            screen.contains("Open for the Tink: Why — still open. Review when you're ready."),
             "{screen}"
         );
         assert!(!screen.contains("Still missing") && !screen.contains("Ready for your review"));
@@ -557,7 +557,7 @@ fn a_skipped_question_without_a_target_keeps_the_goal_open() {
     });
     for screen in screens(&mut a) {
         assert!(
-            screen.contains("Some parts remain open for the Tink."),
+            screen.contains("Open for the Tink: Which goal comes first?"),
             "{screen}"
         );
         assert!(!screen.contains("Ready for your review"));
@@ -710,4 +710,27 @@ fn ctrl_c_during_a_save_claims_no_cancel() {
     assert!(!a.notice().contains("Cancelled"), "{}", a.notice());
     assert_eq!(a.notice(), before);
     assert!(a.running(), "Ctrl-C does not stop a save");
+}
+#[test]
+fn the_open_count_matches_what_review_lists() {
+    // PR 1139 review: the status count must be the count review lists under Still open.
+    let mut parts = head();
+    parts["why"] = serde_json::json!("signal drops");
+    parts["must"] = serde_json::json!(["must work offline"]);
+    let long = "Which of these many long words ".repeat(5);
+    let mut a = app(serde_json::json!({
+        "parts": parts,
+        "unresolved_notes": [long.trim(), "Who owns it?"],
+    }));
+    let named = layout::open_intent(&a).unwrap();
+    assert!(
+        named.starts_with("Open for the Tink: Which of these")
+            && named.contains('…')
+            && named.ends_with(" 1 more in review."),
+        "{named}"
+    );
+    for screen in screens(&mut a) {
+        assert!(screen.contains("1 more in review."), "{screen}");
+    }
+    review_lists_and_saves(&mut a, &["Who owns it?"]);
 }

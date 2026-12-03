@@ -163,7 +163,7 @@ With no focused question (none left, skipped or a part asked twice), show one mu
 | Ready, review available | Ready for your review. F1, then 1: Review the goal. |
 | Ready, review unavailable | Ready for your review. |
 | Required part missing | Still missing: Done when. Review when you're ready. (Name the first missing part: who, outcome, why, done when.) |
-| Required parts present, other intent open | Some parts remain open for the seed. Review when you're ready. |
+| Required parts present, other intent open | Open for the Tink: [first open question, decision or note]. [N more in review.] Review when you're ready. (Some parts remain open for the Tink. when none can be named.) |
 
 Ready describes the recorded parts and open questions, not complete coverage of the
 person's intent. The [#401 replay](../../tests/fixtures/think-delivery-401-notes.md)
