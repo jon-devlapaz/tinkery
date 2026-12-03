@@ -276,7 +276,7 @@ fn bundled_guidance_keeps_the_pinned_source_bytes() {
         ),
         (
             include_str!("../src/seed_me/seed-contract.txt"),
-            "e89e3fcc130a788ad36f62e1d895491309b820ba4f2f8380026eb29b257d6f09",
+            "ab0495484c18e6fd57628f6ab985d8baddf153ddcb46e93e0edef5136dae8c97",
         ),
     ] {
         assert_eq!(format!("{:x}", Sha256::digest(text.as_bytes())), expected);

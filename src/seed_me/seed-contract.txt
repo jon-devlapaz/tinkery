@@ -153,7 +153,7 @@ Unknown kinds and fields are refused. Exact schema (required fields unless marke
 - `kind: "provisional"`: also `expect`, `cwd`, `missing`; optional `cmd` is a proposed command.
   Record what must exist before it can run. This does not block confirmation and is not verification.
   Implementation replaces it with a real check once runnable.
-- `kind: "judge"`: no additional required fields; optional `how_to_judge` describes human judgment.
+- `kind: "judge"`: still `failure_case`, like every new check; optional `how_to_judge` describes human judgment.
   It is not a runnable command or completed verification.
 
 `cwd` is relative to the repository root (`.` means that root). Absolute paths, any `..` path
