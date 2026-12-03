@@ -468,6 +468,8 @@ mod tests {
             "Choose Full or Lean",
             "Paste the unchanged",
             "## You are confirming",
+            // Round 3 dogfood: the schema called failure_case optional while drafts need it.
+            "optional `failure_case`",
         ] {
             assert!(!instructions.contains(contradiction), "{contradiction}");
         }
