@@ -1,6 +1,7 @@
 //! The fixed probes Shape puts to the operator itself, without a model call, before any seed:
 //! a real sample of the input, then the pre-mortem. A "no sample" answer adds one more fixed
-//! question, who needs this, since then nobody has observed the need (#952). Each is asked once,
+//! question, who needs this, since then nobody has observed the need (#952). Then each decision
+//! the operator left open in Think is asked as it was offered, so no draft picks its answer. Each is asked once,
 //! never displaces a current question, and is answered only in the operator's words; refuses a
 //! stale version. Once every probe was asked, and before the first model call, Shape records the
 //! open and merged PRs that reference the issues the goal names as a finding (#1054): facts only,
@@ -14,6 +15,27 @@ use std::{path::Path, sync::atomic::AtomicBool};
 
 /// The finding's ledger id.
 const RELATED: &str = "related-prs";
+
+/// The ledger id prefix of a decision Think left open, numbered from 1 in Think's order.
+const THINK_OPEN: &str = "think-open-";
+
+/// The decisions Think's confirmed goal left open, as its saved answer/question context lists
+/// them. A goal saved without that context leaves none.
+fn think_open(state: &Value) -> Vec<Value> {
+    nodes(state)
+        .iter()
+        .filter(|n| n["id"] == "goal")
+        .flat_map(|n| n["evidence"].as_array().cloned().unwrap_or_default())
+        .filter(|e| {
+            e["checked"]
+                .as_str()
+                .is_some_and(|c| c.starts_with("Tinkery answer/question context"))
+        })
+        .filter_map(|e| serde_json::from_str::<Value>(e["observed"].as_str()?).ok())
+        .flat_map(|c| c["decisions"].as_array().cloned().unwrap_or_default())
+        .filter(|d| d["text"].as_str().is_some_and(|t| !t.trim().is_empty()))
+        .collect()
+}
 
 /// The probe the interview requires the operator to answer before the seed: its ledger id and wording.
 pub const PROBE: (&str, &str) = (
@@ -96,6 +118,36 @@ pub fn probe(session: &Path, expected: u64) -> Result<Option<u64>, Refusal> {
             "label": "Probe: pre-mortem", "question": question, "choices": null,
         });
         (node, "Shape puts the pre-mortem probe to the operator.")
+    } else if let Some((n, open)) = think_open(&ledger.state)
+        .into_iter()
+        .enumerate()
+        .find(|(n, _)| !asked(&format!("{THINK_OPEN}{}", n + 1)))
+    {
+        // Round 5 dogfood: Think's open decision reached Shape only as context, and the draft
+        // picked one of its answers without asking.
+        let text = open["text"].as_str().unwrap_or_default();
+        let answers: Vec<&str> = open["answers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let question = open["question"]
+            .as_str()
+            .filter(|q| !q.trim().is_empty())
+            .unwrap_or(text);
+        let node = json!({
+            "id": format!("{THINK_OPEN}{}", n + 1), "kind": "decision", "status": "unresolved",
+            "prerequisites": [], "evidence": [], "owner": "User",
+            "gate": format!("Your choice on what you left open in Think: {text}"),
+            "label": "Left open in Think",
+            "question": format!("{question}\nAnswers Think offered: {}", answers.join(" / ")),
+            "choices": null,
+        });
+        (
+            node,
+            "Shape asks a decision the operator left open in Think.",
+        )
     } else {
         return Ok(None);
     };
