@@ -179,6 +179,15 @@ impl Shape {
                  Open Tend (2), select this saved goal, press Enter, then s to reopen Shape."
                 .to_owned()
         };
+        // 2026-12-03 eldritch pilot: the agent typed the operator's answers here and they were
+        // recorded as the agent's; the relayed door existed but was out of sight.
+        let promise = match self.confirmation.actor() {
+            Ok(actor) if actor.session_operator() == "agent" => format!(
+                "{promise}\n\nAnswers typed here are the agent's. To record the operator's own words as theirs, \
+                 use `tinkery seed step DIR answer --relayed FILE` (see docs/terminal-setup.md)."
+            ),
+            _ => promise,
+        };
         let editing = if self.takes_text() {
             "\nArrows, Home/End and Ctrl+Left/Right move; Shift selects; Ctrl+W or Alt+Backspace deletes a word.\n\
              Ctrl+U undoes, Ctrl+R redoes; PgUp/PgDn scroll the reading."

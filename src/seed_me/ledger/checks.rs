@@ -307,13 +307,19 @@ pub(crate) fn validate_goal_checks(goal: &str, records: &Value) -> Result<()> {
 /// An operator repairing a stored draft is not held to this.
 pub(crate) fn validate_new_draft_checks(goal: &str, records: &Value) -> Result<()> {
     validate_goal_checks(goal, records)?;
-    if let Some(check) = draft_checks(records).find(|check| check.gap().is_some()) {
+    // Every gap at once, so a retry cannot fix one and drop another (2026-12-03 Haiku pilot).
+    let gaps: Vec<_> = draft_checks(records)
+        .filter_map(|check| {
+            let gap = check.gap()?;
+            Some(format!("check {}: {}", check.index + 1, gap.missing()))
+        })
+        .collect();
+    if !gaps.is_empty() {
         return Err(format!(
-            "No Tink was drafted: check {}: {}, so it could never be confirmed. \
+            "No Tink was drafted: {}, so it could never be confirmed. \
              A judge check needs how_to_judge and every other check needs cmd; \
              with no command known to fail, make it a judge check.",
-            check.index + 1,
-            check.gap().unwrap().missing()
+            gaps.join("; ")
         ));
     }
     // #1012: pilot reversion probes edited source text with a regex, then read
