@@ -80,11 +80,15 @@ def journey(root, size=(100, 30)):
         terminal.send(terminal.screen.pick('Clarify it into a goal'), 'Ready for your review')
         terminal.send(b'\x1bOP', 'Review the goal')
         screens['Goal review'] = terminal.send(terminal.screen.pick('Review the goal'), 'You are confirming')
-        screens['Garden choice after goal confirmation'] = terminal.send(b'confirm\r', PICK)
-        assert TOOLS in screens['Garden choice after goal confirmation']
+        # Review names the garden saved in last; Tab picks another before confirming.
+        assert 'The goal files in ' + TOOLS in ' '.join(screens['Goal review'].split())
+        screens['Garden choice from review'] = terminal.send(b'\t', PICK)
+        assert TOOLS in screens['Garden choice from review']
         terminal.send(b'n', 'New garden name')
         terminal.send(paste(POST), POST)
-        screens['Confirmed goal filed'] = terminal.send(b'\r', 'Filed in ' + POST)
+        terminal.send(b'\r', 'You are confirming')
+        assert not (project / 'tink-wiki/gardens' / POST).exists(), 'Choosing a garden wrote it'
+        screens['Confirmed goal filed'] = terminal.send(b'confirm\r', 'Filed in ' + POST)
         terminal.send(b'\x1b', MENU)
         terminal.send(b'1', "What's on your mind?")
         terminal.send(paste(FOLLOWUP), FOLLOWUP)

@@ -15,7 +15,7 @@ Outside a Git project, Enter opens a choice above the key bar:
 Only a fresh, unmodified digit picks. Enter, repeated keys and paste never pick.
 Esc returns to writing with exact words unchanged. Without thought storage, option 2
 says it is unavailable and names the reason. Ctrl+S and F3 also start a save.
-In a Git project, Ctrl-S or a confirmed goal opens the [garden picker](shape-and-handoff.md#project-wiki-and-goal-gardens).
+In a Git project, Ctrl-S opens the [garden picker](shape-and-handoff.md#project-wiki-and-goal-gardens). A confirmed goal files in the garden saved in last, and Tab in review picks another.
 Esc leaves the words available. A successful fresh thought save clears the box and names its garden.
 If filing fails after goal confirmation, the receipt names both outcomes. Enter retries the wiki write.
 Press `g` to change gardens while the receipt is open. Both actions reuse the saved session.

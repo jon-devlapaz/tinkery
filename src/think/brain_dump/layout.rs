@@ -771,6 +771,13 @@ pub(super) fn key_bar_items(app: &BrainDump) -> Vec<(&'static str, &'static str)
         if review.scroll < review.max {
             return vec![("PgDn", "read to end"), ("esc", "back")];
         }
+        if app.handoff.gardens.goal_garden().is_some() {
+            return vec![
+                ("type confirm", "save goal"),
+                ("tab", "another garden"),
+                ("esc", "back"),
+            ];
+        }
         let save = if app.handoff.gardens.wiki.is_some() {
             "choose garden"
         } else if app.records() {

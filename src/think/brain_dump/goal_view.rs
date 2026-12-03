@@ -266,6 +266,7 @@ impl BrainDump {
         }
         self.screen.reset_original(true);
         self.tell("Nothing saved. Review the goal and remaining questions before affirming.");
+        self.handoff.gardens.propose_goal_garden();
         self.handoff.open(Review {
             affirmation,
             input: String::new(),
@@ -382,8 +383,14 @@ impl BrainDump {
             {
                 review.input.push(c)
             }
+            // Fable intake review: a second garden picker hid the goal and asked again.
+            KeyCode::Tab if key.modifiers.is_empty() && self.handoff.gardens.wiki.is_some() => {
+                self.choose_garden(filing::Item::GoalDestination)
+            }
             KeyCode::Enter if review.input == "confirm" && review.scroll >= review.max => {
-                if self.handoff.gardens.wiki.is_some() {
+                if self.handoff.gardens.wiki.is_some()
+                    && self.handoff.gardens.goal_garden().is_none()
+                {
                     self.choose_garden(filing::Item::Goal);
                 } else {
                     self.start_goal_save();
@@ -510,7 +517,12 @@ pub(super) fn render_goal(frame: &mut Frame, app: &mut BrainDump, palette: Palet
     let Some(review) = app.handoff.save.review_mut() else {
         return;
     };
-    let instruction = if app.handoff.gardens.wiki.is_some() {
+    let instruction = if let Some(garden) = app.handoff.gardens.goal_garden() {
+        format!(
+            "Type confirm, then Enter. The goal files in {}. Tab picks another garden.",
+            crate::shown_line(garden)
+        )
+    } else if app.handoff.gardens.wiki.is_some() {
         "Type confirm, then choose a garden to save the goal.".to_owned()
     } else {
         format!(
