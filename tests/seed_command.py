@@ -296,9 +296,9 @@ def readings():
         now = asked['now']
         assert now['stage'] == 'question', now
         assert now['question'] == ('The goal reads two ways that build different things: '
-                                   'TEST ask before erasing, or TEST erase and offer undo. Which one?'), now
+                                   '"TEST ask before erasing" or "TEST erase and offer undo". Which one?'), now
         assert now['suggestion'] is None, 'The draft chose for the operator'
-        assert [g['label'] for g in asked['gray']] == ['TEST ask before erasing, or TEST erase and offer undo']
+        assert [g['label'] for g in asked['gray']] == ['"TEST ask before erasing" or "TEST erase and offer undo"']
         assert not (Path(session) / 'seed-contract.md').exists(), 'The draft that picked a reading was saved'
         run.refused('no suggestion to delegate', 'step', session, 'delegate')
         draft = json.loads(run.ok('step', session, 'answer', '--relayed', str(relay)))
