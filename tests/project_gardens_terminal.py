@@ -67,6 +67,12 @@ def journey(root, size=(100, 30)):
     try:
         terminal.wait(lambda screen: MENU in screen)
         terminal.send(b'1', "What's on your mind?")
+        # Round 2 dogfood: help named a "2 in the choice" that garden saving never shows.
+        terminal.send(b'\x1bOP', 'How it works')
+        words = ' '.join(terminal.send(b'h', 'Saving').split())
+        assert 'Before sending, Enter or Ctrl-S saves exact' in words, words
+        assert '2 in the choice' not in words, words
+        terminal.send(b'\x1bOP', "What's on your mind?")
         terminal.send(paste(PARCEL), PARCEL)
         # Enter saves at once in the last garden; F1 clarifies that save into a goal.
         terminal.send(b'\r', 'Thought saved in ' + TOOLS)

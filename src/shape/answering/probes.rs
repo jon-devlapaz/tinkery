@@ -79,7 +79,13 @@ pub fn probe(session: &Path, expected: u64) -> Result<Option<u64>, Refusal> {
         )
     } else if !asked(PROBE.0) {
         let (id, question) = PROBE;
-        let question = if ledger.findings().is_empty() {
+        // Round 3 dogfood: an agent launch's attribution receipt on the sample answer marked
+        // every pre-mortem NOT independent, though no finding had been shown.
+        let shown = ledger
+            .findings()
+            .iter()
+            .any(|f| !super::ATTRIBUTION.contains(&f["checked"].as_str().unwrap_or_default()));
+        let question = if !shown {
             question.to_owned()
         } else {
             format!("{question}\nNOT independent: asked after findings were shown.")

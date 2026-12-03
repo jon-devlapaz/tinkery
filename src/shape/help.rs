@@ -168,7 +168,7 @@ impl Shape {
                 .to_owned()
         } else if agent.is_some() {
             "Opening, scrolling and typing write nothing. Enter runs the one action the key bar names; F1 lists the rest by number. \
-                 Saving an answer, a deferral or a delegation then looks into the next; only F2 on a drafted Tink confirms it, with your words. \
+                 Saving an answer, a deferral or a delegation then looks into the next; only typing confirm on a drafted Tink, then Enter, confirms it. \
                  Revision saves and looks, asking recorded dependents before a model call. \
                  Ending a session, from F1, asks once more, then ends it for good."
                 .to_owned()

@@ -654,6 +654,8 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   with the operator's authority, never a confirmation, then takes one drafting step behind Enter's
   budget gate; the redraft lists the change under Decisions. Empty words or words that leave the
   change open are refused, saving nothing. Esc keeps the confirmation words untouched.
+  The saved change outdates draft rN: until a redraft succeeds, Shape waits with Enter's look,
+  never offers rN for confirmation, so a refused redraft is retried, not stranded (round 2 dogfood).
 - **Defer:** F1's **Defer** opens the reason; Enter advances to the revisit condition; Tab switches
   between them. The form shows the question's gate: the operator alone decides it can wait.
   Enter on the condition saves both fields verbatim as `deferred`, never confirmed or settled.
@@ -811,7 +813,9 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   Copy settled commands exactly. Repository-grounded proposals name source paths
   and lines in `source`. A proposed command must run in the checkout as cloned: setup
   that CI, tox, a Makefile or package scripts do before the runner goes into `cmd`,
-  preferring forms that change nothing outside the checkout (#657). Behavior-specific regressions name the assertion expected
+  preferring forms that change nothing outside the checkout (#657). `PYTHONPATH=src` replaces an install
+  only when nothing is generated at install and the test dependencies are present; otherwise the
+  project's own runner (tox, nox, make) runs. Behavior-specific regressions name the assertion expected
   to fail before the change or under targeted reversion. Reversion is proved through behaviour,
   against a baseline built in the test or the base commit's files. A new draft whose check `cmd`,
   `expect` or `missing` edits source text or reads git history is refused naming the check.
@@ -893,6 +897,8 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   Done when line hears both faults in one refusal. A check that keeps a Done when line whole but
   changes only its letter case, or repeats the `Done when:` label, is saved in the goal's own words;
   other wording still refuses.
+  A new draft's check that repeats a Must not line without its `must not` is refused, because it
+  asks for what the goal forbids; the same refusal also names any missing command or manual steps.
   A missing check source explains what can establish it without inventing evidence. Enter retries explicitly,
   retaining saved answers; nothing retries automatically. During the same opened visit,
   the next explicit Enter retry receives the last reply-decoding, review or acceptance-check

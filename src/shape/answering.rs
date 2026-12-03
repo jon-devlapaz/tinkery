@@ -775,9 +775,9 @@ fn settle(
             .ok_or_else(|| Refusal::Refused("Invalid answer evidence.".into()))?;
         let at = publication_time(SystemTime::now())?;
         evidence.push(match relay {
-            Some(relay) => json!({"checked":"Relayed operator words, origin unverified",
+            Some(relay) => json!({"checked":ATTRIBUTION[1],
                 "at":at, "observed":format!("relay file sha256 {}; typed at {}; relayed by {}", relay.sha256, relay.place, context.details())}),
-            None => json!({"checked":"Caller-declared authorization, not authenticated identity",
+            None => json!({"checked":ATTRIBUTION[0],
                 "at":at, "observed":context.details()}),
         });
     }
@@ -1023,7 +1023,7 @@ pub fn change_draft(
         "authority_source": actor.reason("asked for this change to the draft in Tinkery Shape."),
     });
     if let Some(context) = actor.context() {
-        node["evidence"] = json!([{"checked":"Caller-declared authorization, not authenticated identity",
+        node["evidence"] = json!([{"checked":ATTRIBUTION[0],
             "at":publication_time(SystemTime::now())?, "observed":context.details()}]);
     }
     ledger.state["nodes"]
@@ -1040,8 +1040,14 @@ pub fn change_draft(
     )
 }
 
+/// What an attribution receipt checked: who typed an answer, never something found in the work.
+pub(super) const ATTRIBUTION: [&str; 2] = [
+    "Caller-declared authorization, not authenticated identity",
+    "Relayed operator words, origin unverified",
+];
+
 /// The label of a decision recorded from a change the operator asked for in a seed draft.
-pub const CHANGE: &str = "Change to Tink Contract draft";
+pub const CHANGE: &str = crate::seed_me::ready::CHANGE;
 
 /// The label of a decision recorded from an objection to an assumption.
 pub const OBJECTION: &str = "Instead of assuming";

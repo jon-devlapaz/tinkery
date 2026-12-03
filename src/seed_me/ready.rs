@@ -227,6 +227,10 @@ fn from_ledger(
     })
 }
 
+/// The label of a decision recorded from a change the operator asked for in a seed draft,
+/// followed by the draft's revision.
+pub const CHANGE: &str = "Change to Tink Contract draft";
+
 /// Where the seed stands, from the ledger and its verified `status`. An open question comes
 /// before a seed, so a reopened decision is never hidden behind an older draft.
 pub(crate) fn stand(ledger: &Value, status: &Value) -> Stand {
@@ -295,7 +299,16 @@ pub(crate) fn stand(ledger: &Value, status: &Value) -> Stand {
     if seed.is_none() {
         return Stand::Waiting;
     }
+    // A change the operator asked for in this draft outdates it until a redraft succeeds, so a
+    // refused redraft leaves Enter to retry it instead of stranding the saved change.
+    let changed = |r: &String| {
+        let label = format!("{CHANGE} {r}");
+        nodes
+            .iter()
+            .any(|n| text(n, "label").as_deref() == Some(&label))
+    };
     match line {
+        Some(Some(Status::Draft)) if revision.as_ref().is_some_and(changed) => Stand::Waiting,
         Some(Some(Status::Draft)) => Stand::Drafted(revision),
         Some(Some(Status::Simulated)) => Stand::Practice,
         Some(Some(Status::Confirmed)) if verified => Stand::Ready {
