@@ -233,9 +233,20 @@ pub fn validate_support(node: &Value, nodes: &Value) -> Result<()> {
                 source.string().unwrap_or_default()
             ),
         )?;
+        // Round 24 dogfood: an inference cited an unknown, and the refusal named neither.
         require(
             found["kind"].is("fact") && !found["claim"]["type"].is("unknown"),
-            "supported_by must name a fact that records evidence, not a decision or an unknown",
+            format!(
+                "supported_by must name a fact that records evidence, not a decision or an unknown: \
+                 {} cites {}, which is {}",
+                node["id"].string().unwrap_or("the question"),
+                source.string().unwrap_or_default(),
+                if found["kind"].is("fact") {
+                    "an unknown"
+                } else {
+                    "a decision"
+                }
+            ),
         )?;
         require(
             claim == &Value::Null || found["claim"]["type"].is("observation"),
