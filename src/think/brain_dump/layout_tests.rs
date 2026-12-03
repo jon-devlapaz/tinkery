@@ -344,7 +344,7 @@ fn one_shape_then_one_review_never_auto_repairs_or_withholds() {
     for (mode, success) in [
         ("pass", true),
         ("syntax", false),
-        ("invalid", false),
+        ("invalid", true),
         ("transport", false),
         ("review-transport", true),
         ("review-syntax", true),
@@ -493,7 +493,9 @@ print(json.dumps(dict(parts=dict(who='I',outcome='judge the result',why='w'*3150
             assert!(!d.request_key.is_empty());
         }
         if mode == "invalid" {
-            assert!(checks::why(&pi.diagnostics()).contains("Rejected attempt — not confirmable"));
+            // An invented quote is dropped; the reading stands without it.
+            let guess = result.as_ref().unwrap();
+            assert!(guess.framings.iter().all(|f| f.supports.is_empty()));
         }
     }
 }

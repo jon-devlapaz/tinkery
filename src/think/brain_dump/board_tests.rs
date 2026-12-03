@@ -322,16 +322,26 @@ fn claimed_citations_remain_exact_and_grapheme_safe_even_without_parts() {
         serde_json::json!({"source":true,"quote":"Exact"}),
         serde_json::json!({"quote":"Exact"}),
     ] {
+        // A support that misquotes the person is dropped with a note; a malformed one refuses.
         for raw in [
             serde_json::json!({"supports":[span.clone()]}),
             serde_json::json!({"framings":[{"supports":[span.clone()]}]}),
-            serde_json::json!({"misfits":[span]}),
         ] {
-            assert!(
-                Guess::decode(&raw.to_string(), &request(), &mut vec![]).is_err(),
-                "{raw}"
-            );
+            let mut changes = vec![];
+            if let Ok(guess) = Guess::decode(&raw.to_string(), &request(), &mut changes) {
+                let kept: usize = guess.framings.iter().map(|f| f.supports.len()).sum();
+                assert_eq!(kept, 0, "{raw}");
+                assert!(
+                    changes.iter().any(|c| c.starts_with("Dropped a support:")),
+                    "{raw}: {changes:?}"
+                );
+            }
         }
+        let misfit = serde_json::json!({"misfits":[span]});
+        assert!(
+            Guess::decode(&misfit.to_string(), &request(), &mut vec![]).is_err(),
+            "{misfit}"
+        );
     }
     let (b, _) = parsed(
         r#"{"parts":{"who":"I","outcome":"read"},"supports":[{"source":1,"quote":"Café 👩‍💻"}]}"#,
@@ -846,4 +856,27 @@ fn a_fenced_board_followed_by_prose_is_read_and_a_second_object_is_refused() {
     );
     let error = Guess::decode(&format!("{board}\n{board}"), &request(), &mut vec![]).unwrap_err();
     assert!(error.contains("a second JSON object"), "{error}");
+}
+
+#[test]
+fn a_misquoted_support_is_dropped_and_the_reading_stands() {
+    // Round 29 dogfood: a reply quoted the person's ";" as "," and the whole reading was refused.
+    let mut raw = success_choice();
+    raw["supports"] = serde_json::json!([
+        {"source": 1, "quote": "Exact Café", "occurrence": 0},
+        {"source": 1, "quote": "Exact Cafe", "occurrence": 0}
+    ]);
+    let (board, changes) = parsed(&raw.to_string());
+    let reading = board.reading.as_ref().expect("the reading stands");
+    let board::Grounding::Cited(spans) = &reading.supports else {
+        panic!("the exact support is kept: {:?}", reading.supports);
+    };
+    assert_eq!(spans.len(), 1);
+    assert_eq!(spans[0].quote, "Exact Café");
+    assert!(
+        changes
+            .iter()
+            .any(|c| c.starts_with("Dropped a support:") && c.contains("Exact Cafe")),
+        "{changes:?}"
+    );
 }

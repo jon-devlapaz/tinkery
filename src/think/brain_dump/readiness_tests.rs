@@ -632,12 +632,12 @@ fn trailing_commas_normalize_only_outside_strings_and_span_guards_remain() {
     assert!(changes.iter().any(|s| s.contains("trailing JSON")));
     a.apply_result(r.clone(), Ok(g));
     assert!(a.conversation.board().is_some());
-    for raw in [
-        r#"{"parts":{"outcome":"a"} "open":[],}"#,
-        r#"{"supports":[{"source":99,"quote":"An intact original",},],}"#,
-    ] {
-        assert!(Guess::decode(raw, &r, &mut vec![]).is_err());
-    }
+    assert!(Guess::decode(r#"{"parts":{"outcome":"a"} "open":[],}"#, &r, &mut vec![]).is_err());
+    let mut changes = vec![];
+    let raw = r#"{"supports":[{"source":99,"quote":"An intact original",},],}"#;
+    let guess = Guess::decode(raw, &r, &mut changes).unwrap();
+    assert!(guess.framings.iter().all(|f| f.supports.is_empty()));
+    assert!(changes.iter().any(|c| c.starts_with("Dropped a support:")));
 }
 #[derive(Default)]
 struct Refinements(std::sync::Mutex<Vec<BoardRequest>>);
