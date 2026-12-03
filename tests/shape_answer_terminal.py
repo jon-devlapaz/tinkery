@@ -971,6 +971,30 @@ def prerequisite_questions(width, height):
             run.close()
 
 
+def flagged_goal_lines(width, height):
+    """Round 13 dogfood: a flagged goal showed its lines glued ("tools.Why: ...")."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-flagged-goal-') as directory:
+        cwd = Path(directory).resolve()
+        (cwd / 'README.md').write_text('# TEST\n\nA later observation conflicts with the goal.\n')
+        conflict = {'id': 'conflict', 'claim': {'type': 'observation', 'scope': 'TEST later lines'},
+                    'checked': 'README.md:3', 'observed': 'TEST later evidence conflicts with the goal',
+                    'contradicts': 'goal'}
+        make(cwd / 'TEST-sessions', question=False)
+        run = Run(cwd, width, height, budget=1, replies=[{**SEED, 'found': [conflict]}])
+        try:
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, 'Current question: review flagged answer')
+            run.wait('Settled answer: I can see where my seed stands without switching tools.')
+            rows = [row.strip() for row in run.screen.text().splitlines()]
+            for row in ['Why: I lose the thread.', 'Done when: Refusals never show private text.']:
+                assert row in rows, run.screen.text()
+            assert 'tools.Why' not in run.flat(), run.screen.text()
+            print(f'Shape flagged goal lines passed at {width}x{height}: each goal line on its own row')
+        finally:
+            run.close()
+
+
 def typed_findings_review(width, height):
     """Two stub investigations, then an operator-only review before confirmation (#282)."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-typed-findings-') as directory:
@@ -1846,6 +1870,7 @@ if __name__ == '__main__':
         answer_actions(*size)
     for size in small:
         typed_findings_review(*size)
+        flagged_goal_lines(*size)
     for size in both:
         full_journey(*size)
     for name in ['zero budget', 'stale', 'model failure', 'stop', 'helper refusal', 'model tries to confirm',

@@ -568,6 +568,29 @@ fn a_flagged_answer_has_a_read_only_route_and_an_explicit_budget_free_keep_key()
 }
 
 #[test]
+fn a_flagged_goal_keeps_each_line_of_its_answer() {
+    // Round 13 dogfood: the flagged goal read "max_length.Why: ...", its lines glued together.
+    let stage = Shaped::Review {
+        revisable: false,
+        id: "storage".into(),
+        title: "goal".into(),
+        answer: "TEST slugs keep whole words.\nWhy: TEST the slug lied.\nDone when: TEST stop-the."
+            .into(),
+        found: vec!["contradicting: TEST one.\nTEST two.".into()],
+    };
+    let mut shape = done(stage, Some(agent(0)));
+    let text = screen(&mut shape, 100, 30, true);
+    let rows: Vec<&str> = text.lines().map(str::trim).collect();
+    for row in [
+        "Settled answer: TEST slugs keep whole words.",
+        "Why: TEST the slug lied.",
+        "Done when: TEST stop-the.",
+    ] {
+        assert!(rows.contains(&row), "{row}\n{text}");
+    }
+}
+
+#[test]
 fn seed_ready_points_to_approve_and_copies_nothing() {
     for ended in [false, true] {
         let mut shape = done(
