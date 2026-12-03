@@ -743,6 +743,41 @@ fn a_check_that_drops_must_not_from_a_goal_line_is_refused() {
 }
 
 #[test]
+fn a_check_that_drops_must_from_a_goal_line_is_saved_with_it() {
+    // Round 27 dogfood: "Must: valid tokens and every other error behave exactly as they do
+    // today." became the check "valid tokens and every other error behave ...", which no longer
+    // said it was a Must and began mid-sentence.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-must-")
+        .tempdir()
+        .unwrap();
+    let goal_tail = "Existing output is correct.\nMust: valid rows stay as they are.";
+    let session = done_when_session(root.path(), goal_tail);
+    let mut reply = valid_reply();
+    reply["checks"][2]["statement"] = "valid rows stay as they are".into();
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    assert_eq!(look_again(&session, root.path(), &agent), Ok(Done::Drafted));
+    let checks: Value =
+        serde_json::from_slice(&fs::read(session.join("seed-checks.json")).unwrap()).unwrap();
+    assert_eq!(checks[2]["statement"], "Must: valid rows stay as they are.");
+    let contract = fs::read_to_string(session.join("seed-contract.md")).unwrap();
+    assert!(
+        contract.contains("\nMust: valid rows stay as they are.\n"),
+        "{contract}"
+    );
+
+    // A Must item that is also a Done when line keeps the Done when words, so the draft passes.
+    let goal_tail = "Valid rows stay as they are.\nMust: valid rows stay as they are.";
+    let session = done_when_session(&root.path().join("both"), goal_tail);
+    reply["checks"][2]["statement"] = "Valid rows stay as they are.".into();
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    assert_eq!(look_again(&session, root.path(), &agent), Ok(Done::Drafted));
+    let checks: Value =
+        serde_json::from_slice(&fs::read(session.join("seed-checks.json")).unwrap()).unwrap();
+    assert_eq!(checks[2]["statement"], "Valid rows stay as they are.");
+}
+
+#[test]
 fn each_check_think_listed_in_done_when_drafts_as_its_own_check() {
     // Round 3 dogfood: Think's two done_when checks became one "; "-joined line, and Shape refused
     // a draft that kept each in its own check.

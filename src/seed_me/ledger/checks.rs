@@ -252,10 +252,15 @@ pub(crate) fn goal_criteria(goal: &str) -> Vec<&str> {
 
 /// The confirmed goal's Must not items, without their label.
 fn goal_must_not(goal: &str) -> Vec<&str> {
+    goal_items(goal, "Must not:")
+}
+
+/// The confirmed goal's items under `label`, such as "Must:", without the label.
+pub(crate) fn goal_items<'a>(goal: &'a str, label: &str) -> Vec<&'a str> {
     let mut in_list = false;
     goal.lines()
         .filter_map(|line| {
-            if let Some(value) = line.strip_prefix("Must not:") {
+            if let Some(value) = line.strip_prefix(label) {
                 in_list = true;
                 Some(value.trim())
             } else if in_list {

@@ -34,8 +34,8 @@ mod seed;
 mod storage;
 pub(crate) use checks::prose_headings;
 pub(crate) use checks::{
-    CheckMethod, DraftCheck, draft_checks, goal_criteria, human_signoff, keeps_criterion,
-    validate_new_draft_checks,
+    CheckMethod, DraftCheck, draft_checks, goal_criteria, goal_items, human_signoff,
+    keeps_criterion, validate_new_draft_checks,
 };
 pub use checks::{checks_block, read_checks, readable_acceptance, validate_checks};
 pub(crate) use seed::{Acceptance, read_seed_bytes, status_from_bytes};
