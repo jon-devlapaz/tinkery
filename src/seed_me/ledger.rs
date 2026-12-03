@@ -224,9 +224,14 @@ pub fn validate_support(node: &Value, nodes: &Value) -> Result<()> {
     )?;
     for source in support.items() {
         let found = find(nodes, source.string().unwrap());
+        // Round 17 dogfood: a reply cited "inference-gha-rule" for "read-gha-rule"; the refusal
+        // named no id, so neither the retry nor the operator could see which one.
         require(
             found != &Value::Null && source != &node["id"],
-            "supported_by must name another node",
+            format!(
+                "supported_by must name another node: {} is not another node's id",
+                source.string().unwrap_or_default()
+            ),
         )?;
         require(
             found["kind"].is("fact") && !found["claim"]["type"].is("unknown"),
@@ -518,7 +523,11 @@ pub fn validate(state: &Value) -> Result<Vec<String>> {
                     && text(target)
                     && target != &node["id"]
                     && seen.contains(target.string().unwrap_or("")),
-                "contradicts must name another node and is only allowed on a fact",
+                format!(
+                    "contradicts must name another node and is only allowed on a fact: {} names {}",
+                    node["id"].string().unwrap_or_default(),
+                    target.string().unwrap_or_default()
+                ),
             )?;
         }
     }

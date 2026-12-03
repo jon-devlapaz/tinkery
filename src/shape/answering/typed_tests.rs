@@ -115,7 +115,15 @@ fn ledger_refuses_bad_facts_and_support_without_saving_any_part_of_a_reply() {
         ),
         (
             question(vec![bad_target], None),
-            "contradicts must name another node",
+            "contradicts must name another node and is only allowed on a fact: read names missing",
+        ),
+        // Round 17 dogfood: the refusal names the id that is not in the ledger.
+        (
+            question(
+                vec![fact("read", "observation")],
+                Some(json!(["inference-read"])),
+            ),
+            "supported_by must name another node: inference-read is not another node's id",
         ),
     ] {
         let before = fs::read(session.join("ledger.json")).unwrap();

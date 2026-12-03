@@ -552,6 +552,9 @@ def case(name, width=100, height=30):
             replies = ['SLOW']
         if name == 'helper refusal':
             replies = [{**QUESTION, 'found': [{**QUESTION['found'][0], 'checked': 'config', 'observed': 'key AKIAABCDEFGHIJKLMNOP'}]}]
+        if name == 'missing support':
+            # Round 17 dogfood: a reply cited "inference-gha-rule" for "read-gha-rule".
+            replies = [{**QUESTION, 'supported_by': ['read-local', 'inference-local']}]
         if name == 'model tries to confirm':
             replies = [{'next': 'confirm', 'revision': 'r1', 'source': 'yes'}]
         if name == 'seed secret':
@@ -779,6 +782,7 @@ def case(name, width=100, height=30):
                     'zero budget': "No drafting responses are left: this launch's allowance is 0.",
                     'model failure': 'Your answer is saved. Looking into the next question failed: Pi exited',
                     'helper refusal': "Your answer is saved. The model's reply was refused, so nothing from it was saved: receipt appears to contain a secret",
+                    'missing support': "The model's reply was refused, so nothing from it was saved: supported_by must name another node: inference-local is not another node's id",
                     'model tries to confirm': "Looking into the next question failed: Reply field next must be question or seed; a model reply cannot confirm a Tink.",
                     'model writes decisions': "field confirming / Problem statement, line 2: ## Decisions (from the ledger)",
                     'seed secret': "The model's reply was refused, so nothing from it was saved: receipt appears to contain a secret",
@@ -1919,7 +1923,7 @@ if __name__ == '__main__':
         flagged_goal_lines(*size)
     for size in both:
         full_journey(*size)
-    for name in ['zero budget', 'stale', 'model failure', 'stop', 'helper refusal', 'model tries to confirm',
+    for name in ['zero budget', 'stale', 'model failure', 'stop', 'helper refusal', 'missing support', 'model tries to confirm',
                  'model writes decisions', 'seed secret', 'practice confirmation', 'unfound citation', 'nothing found',
                  'end the interview', 'assumptions']:
         case(name)
