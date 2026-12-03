@@ -38,8 +38,10 @@ mod unknown_tests;
 mod review_reply;
 mod teach_back;
 
-/// One bounded host diagnostic for an explicit retry against the same saved context.
-/// It is neither an operator answer nor ledger evidence, and is never persisted.
+/// Bounded host diagnostics for an explicit retry against the same saved context: the latest
+/// refusal, and the earlier distinct ones since the context last changed, so a retry does not
+/// repeat a fault it was already told about. Neither an operator answer nor ledger evidence, and
+/// never persisted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RetryFeedback {
     session: PathBuf,
@@ -47,6 +49,7 @@ pub(super) struct RetryFeedback {
     folder: PathBuf,
     reason: String,
     truncated: bool,
+    earlier: Vec<String>,
 }
 
 impl RetryFeedback {
@@ -57,7 +60,13 @@ impl RetryFeedback {
         self.session == session && self.version == version && self.folder == folder
     }
 
-    fn new(session: &Path, version: u64, folder: &Path, reason: &str) -> Option<Self> {
+    fn new(
+        session: &Path,
+        version: u64,
+        folder: &Path,
+        reason: &str,
+        prior: Option<&Self>,
+    ) -> Option<Self> {
         let line = reason
             .lines()
             .next()
@@ -72,17 +81,31 @@ impl RetryFeedback {
             reason.truncate(end);
             reason.push('…');
         }
+        let mut earlier = Vec::new();
+        if let Some(prior) = prior.filter(|p| p.applies(session, version, folder)) {
+            for old in prior.earlier.iter().chain([&prior.reason]) {
+                let room = earlier.iter().map(String::len).sum::<usize>() + old.len();
+                if *old != reason && !earlier.contains(old) && room <= Self::LIMIT {
+                    earlier.push(old.clone());
+                }
+            }
+        }
         Some(Self {
             session: session.into(),
             version,
             folder: folder.into(),
             reason,
             truncated,
+            earlier,
         })
     }
 
     fn input(&self) -> Value {
-        json!({"reason": self.reason, "truncated": self.truncated})
+        let mut input = json!({"reason": self.reason, "truncated": self.truncated});
+        if !self.earlier.is_empty() {
+            input["earlier"] = json!(self.earlier);
+        }
+        input
     }
 }
 
@@ -410,9 +433,8 @@ pub(super) struct Failure {
 impl Failure {
     fn rejected(
         mut self,
-        session: &Path,
-        version: u64,
-        folder: &Path,
+        (session, version, folder): (&Path, u64, &Path),
+        prior: Option<&RetryFeedback>,
         cancelled: &AtomicBool,
     ) -> Self {
         let reason = match &self.why {
@@ -423,7 +445,8 @@ impl Failure {
         if !cancelled.load(Ordering::Relaxed)
             && let Some(reason) = reason
         {
-            self.feedback = RetryFeedback::new(session, version, folder, &reason).map(Box::new);
+            self.feedback =
+                RetryFeedback::new(session, version, folder, &reason, prior).map(Box::new);
         }
         self
     }
@@ -811,7 +834,8 @@ fn look(
             recorded,
         )
     };
-    let rejected = |failure: Failure| failure.rejected(session, expected, folder, cancelled);
+    let rejected =
+        |failure: Failure| failure.rejected((session, expected, folder), feedback, cancelled);
     // A ledger rule the reply broke is retry feedback too; storage refusals never are (#432).
     let reply_refused = |refusal: Refusal| match refusal {
         Refusal::Rejected(_) | Refusal::Rule(_) => rejected(refused(answer_saved)(refusal)),
