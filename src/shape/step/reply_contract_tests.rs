@@ -1600,8 +1600,11 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
     let mut on_check = valid_reply();
     on_check["checks"][2]["risks"] = json!(["the order changes on reload"]);
     on_check["checks"][1]["risks"] = json!(["None of the above moves out of last place"]);
-    on_check["risks"] =
-        json!([{"risk": "or the order changes on reload.", "out_of_scope": "TEST not here"}]);
+    on_check["risks"] = json!([
+        {"risk": "or the order changes on reload.", "out_of_scope": "TEST not here"},
+        // Round 10 dogfood: the same words on a check and out of scope; the check wins.
+        {"risk": "the order changes on reload", "out_of_scope": "TEST covered by a check"},
+    ]);
     let (on_check_session, done) = drafted_after(root.path(), words, &on_check);
     assert_eq!(done, Ok(Done::Drafted));
     let on_check_seed = seed_text(&on_check_session);
@@ -1612,6 +1615,10 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
     ] {
         assert!(on_check_seed.contains(line), "{line}\n{on_check_seed}");
     }
+    assert!(
+        !on_check_seed.contains("TEST covered by a check"),
+        "{on_check_seed}"
+    );
     let root = tempfile::Builder::new()
         .prefix("TEST-1010-")
         .tempdir()

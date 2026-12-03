@@ -983,7 +983,8 @@ is recorded as unknown. It blocks nothing, and a goal that names no issue reads 
 - A seed reply accounts for each risk the operator's own pre-mortem answer names, in its words copied
   on one line. The prompt asks for the words in `risks` on the check that would fail; Tinkery saves the
   check without that field. A risk this Tink leaves out goes in the top-level `risks` with an
-  `out_of_scope` line. A top-level risk that names a check is refused (round 7 dogfood: a numbered
+  `out_of_scope` line. If the same words also sit on a check, the check wins and the out-of-scope
+  line is dropped (round 10 dogfood: the Tink listed a covered risk as out of scope too). A top-level risk that names a check is refused (round 7 dogfood: a numbered
   risk named the check after the right one). Tinkery refuses the draft when the answer is substantive and the list is empty,
   or when the words are not in the answer. Skipped, "not sure" and delegated answers owe no list,
   but a draft may copy risks from a delegated agent's answer; Tinkery labels them as that agent's words.
