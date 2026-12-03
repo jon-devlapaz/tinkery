@@ -1238,7 +1238,9 @@ def closing_summary(width, height):
                          'A check that covers a Must not line keeps its "Must not: " in the statement',
                          'passes before the change, so it is never provisional',
                          # Round 13 dogfood: contradictions flagged the goal and an operator's run.
-                         'does not contradict the goal', 'a changed goal needs a new Think']:
+                         'does not contradict the goal', 'a changed goal needs a new Think',
+                         # Round 18 dogfood: against named Option 1 and option 2 under Option A and Option B.
+                         'Tinkery shows the first option as Option A and the second as Option B']:
                 assert rule in prompt, rule
             run.type('confirm')
             run.read_until('End of Tink Contract', whole_line=True)
