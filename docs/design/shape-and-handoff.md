@@ -811,7 +811,9 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   Copy settled commands exactly. Repository-grounded proposals name source paths
   and lines in `source`. A proposed command must run in the checkout as cloned: setup
   that CI, tox, a Makefile or package scripts do before the runner goes into `cmd`,
-  preferring forms that change nothing outside the checkout (#657). Behavior-specific regressions name the assertion expected
+  preferring forms that change nothing outside the checkout (#657). `PYTHONPATH=src` replaces an install
+  only when nothing is generated at install and the test dependencies are present; otherwise the
+  project's own runner (tox, nox, make) runs. Behavior-specific regressions name the assertion expected
   to fail before the change or under targeted reversion. Reversion is proved through behaviour,
   against a baseline built in the test or the base commit's files. A new draft whose check `cmd`,
   `expect` or `missing` edits source text or reads git history is refused naming the check.
