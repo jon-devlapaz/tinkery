@@ -575,7 +575,9 @@ pub(super) fn open_intent(app: &BrainDump) -> Option<String> {
             .collect();
         // Long items are cut at a word, so the status line keeps its place on small screens.
         let end = |t: &str| {
+            // Round 8 and 11 dogfood: "Open for the Tink: Open decision: ..." said its label twice.
             let t = t.trim();
+            let t = t.strip_prefix("Open decision: ").unwrap_or(t);
             if t.chars().count() > 90 {
                 let cut: String = t.chars().take(90).collect();
                 return format!(
