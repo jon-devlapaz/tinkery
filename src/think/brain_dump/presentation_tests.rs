@@ -412,6 +412,11 @@ fn a_confirmed_goal_files_in_the_garden_saved_in_last_and_tab_picks_another() {
         let screen = snapshot(160, 60, &mut app, true).unwrap();
         assert!(screen.contains("The goal files in TEST first."), "{screen}");
         assert!(screen.contains("another garden"), "{screen}");
+        // A refusal keeps the destination in view (agent review on #1194).
+        key(&mut app, KeyCode::Enter);
+        let screen = snapshot(160, 60, &mut app, true).unwrap();
+        assert!(screen.contains("Nothing saved."), "{screen}");
+        assert!(screen.contains("The goal files in TEST first."), "{screen}");
         if elsewhere {
             key(&mut app, KeyCode::Tab);
             assert!(
@@ -421,6 +426,7 @@ fn a_confirmed_goal_files_in_the_garden_saved_in_last_and_tab_picks_another() {
             );
             key(&mut app, KeyCode::Char('n'));
             app.paste("TEST second");
+            key(&mut app, KeyCode::Enter);
             key(&mut app, KeyCode::Enter);
             let screen = snapshot(160, 60, &mut app, true).unwrap();
             assert!(

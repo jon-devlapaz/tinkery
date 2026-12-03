@@ -647,11 +647,15 @@ pub(super) fn render_goal(frame: &mut Frame, app: &mut BrainDump, palette: Palet
     } else {
         &instruction
     };
-    let prompt = format!(
-        "{}\n{}",
-        message.as_deref().unwrap_or(guidance),
-        review.input
-    );
+    // A refusal never hides where the goal files: confirming must name its destination.
+    let shown = match (message, app.handoff.gardens.goal_garden()) {
+        (Some(message), Some(garden)) if !saving => {
+            format!("{message} The goal files in {}.", crate::shown_line(garden))
+        }
+        (Some(message), _) => message,
+        (None, _) => guidance.to_owned(),
+    };
+    let prompt = format!("{shown}\n{}", review.input);
     frame.render_widget(
         Paragraph::new(prompt.clone())
             .wrap(Wrap { trim: false })
