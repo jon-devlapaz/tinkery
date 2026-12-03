@@ -1090,9 +1090,14 @@ fn restore_done_when(goal: &str, checks: &mut [Value]) {
 /// Restore a goal's "Must:" label where a check states that Must item without it. Round 27
 /// dogfood: "valid tokens and every other error behave ..." read as a broken sentence and no
 /// longer said it was a Must. Only a whole item, ignoring case and a final period, is restored.
+/// An item that is also a Done when line keeps that line's exact words, which the goal check needs.
 fn restore_must_label(goal: &str, checks: &mut [Value]) {
     let bare = |s: &str| s.trim().trim_end_matches('.').trim().to_lowercase();
+    let done_when: Vec<String> = ledger::goal_criteria(goal).into_iter().map(bare).collect();
     for item in ledger::goal_items(goal, "Must:") {
+        if done_when.contains(&bare(item)) {
+            continue;
+        }
         for check in checks.iter_mut() {
             if check["statement"]
                 .as_str()

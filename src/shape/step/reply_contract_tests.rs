@@ -765,6 +765,16 @@ fn a_check_that_drops_must_from_a_goal_line_is_saved_with_it() {
         contract.contains("\nMust: valid rows stay as they are.\n"),
         "{contract}"
     );
+
+    // A Must item that is also a Done when line keeps the Done when words, so the draft passes.
+    let goal_tail = "Valid rows stay as they are.\nMust: valid rows stay as they are.";
+    let session = done_when_session(&root.path().join("both"), goal_tail);
+    reply["checks"][2]["statement"] = "Valid rows stay as they are.".into();
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    assert_eq!(look_again(&session, root.path(), &agent), Ok(Done::Drafted));
+    let checks: Value =
+        serde_json::from_slice(&fs::read(session.join("seed-checks.json")).unwrap()).unwrap();
+    assert_eq!(checks[2]["statement"], "Valid rows stay as they are.");
 }
 
 #[test]
