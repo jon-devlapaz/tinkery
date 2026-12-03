@@ -876,6 +876,20 @@ fn look(
                 assumed: ask.assumed,
             }))
         }
+        Next::Readings(asks) => {
+            let mut version = expected;
+            for ask in &asks {
+                version = answering::ask(session, version, ask, folder).map_err(reply_refused)?;
+            }
+            Ok(Done::Asked(Asked {
+                withheld: None,
+                assumed: asks
+                    .into_iter()
+                    .next()
+                    .map(|ask| ask.assumed)
+                    .unwrap_or_default(),
+            }))
+        }
         Next::Seed {
             mut confirming,
             checks,
@@ -1100,6 +1114,8 @@ pub(super) fn prompt() -> String {
 pub(super) enum Next {
     /// The next question.
     Question(Box<Ask>),
+    /// Each reading of the goal a draft would pick, asked in turn instead of saving the draft.
+    Readings(Vec<Ask>),
     /// The seed's summary and canonical prose sections, and what the step found.
     Seed {
         confirming: Value,
@@ -1263,30 +1279,40 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                 )
                 .to_owned());
             };
-            if let Some(reading) = readings.first() {
-                let part = |k: &str| {
-                    let words = reading[k].as_str().unwrap_or_default().trim();
-                    words.trim_end_matches(['.', '?', '!', ';', ',']).to_owned()
-                };
-                let (chosen, other) = (part("chosen"), part("other"));
-                // Round 17 dogfood: "..., or Select the plain theme" put a capital mid-sentence.
-                // Quoted, each reading keeps its own case.
-                return Ok(Next::Question(Box::new(Ask {
-                    id: "reading".into(),
-                    // Round 19 dogfood: a label made of both readings showed them twice.
-                    label: "Which reading of the goal to build".into(),
-                    question: format!(
-                        "The goal reads two ways that build different things: \"{chosen}\" or \"{other}\". Which one?"
-                    ),
-                    gate: part("why"),
-                    found,
-                    resolves: value.get("resolves").cloned(),
-                    supported_by: None,
-                    prerequisites: None,
-                    suggestion: None,
-                    assumed: assumptions(&value["assumed"]),
-                    choices: None,
-                })));
+            // Round 25 dogfood: only the first of two readings was asked; the next draft dropped
+            // the other. Each reading is queued as its own open decision, asked in turn.
+            if !readings.is_empty() {
+                let mut found = Some(found);
+                let asks = readings
+                    .iter()
+                    .map(|reading| {
+                        let part = |k: &str| {
+                            let words = reading[k].as_str().unwrap_or_default().trim();
+                            words.trim_end_matches(['.', '?', '!', ';', ',']).to_owned()
+                        };
+                        let (chosen, other) = (part("chosen"), part("other"));
+                        let first = found.is_some();
+                        // Round 17 dogfood: "..., or Select the plain theme" put a capital
+                        // mid-sentence. Quoted, each reading keeps its own case.
+                        Ask {
+                            id: "reading".into(),
+                            // Round 19 dogfood: a label made of both readings showed them twice.
+                            label: "Which reading of the goal to build".into(),
+                            question: format!(
+                                "The goal reads two ways that build different things: \"{chosen}\" or \"{other}\". Which one?"
+                            ),
+                            gate: part("why"),
+                            found: found.take().unwrap_or_default(),
+                            resolves: first.then(|| value.get("resolves").cloned()).flatten(),
+                            supported_by: None,
+                            prerequisites: None,
+                            suggestion: None,
+                            assumed: if first { assumptions(&value["assumed"]) } else { Vec::new() },
+                            choices: None,
+                        }
+                    })
+                    .collect();
+                return Ok(Next::Readings(asks));
             }
             let mut checks = value["checks"]
                 .as_array()

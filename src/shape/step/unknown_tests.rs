@@ -231,6 +231,7 @@ fn resolution_reply_field_is_optional_but_never_silently_coerced() {
             let actual = match decoded {
                 Next::Question(ask) => ask.resolves,
                 Next::Seed { resolves, .. } => resolves,
+                Next::Readings(asks) => asks[0].resolves.clone(),
             };
             assert_eq!(actual, links);
         }
