@@ -2438,10 +2438,11 @@ fn prompt_states_the_must_not_statement_refusal_before_a_draft_meets_it() {
     assert!(prompt.contains(
         "A guard for behavior that already holds, such as a Must not line, passes before the change, so it is never provisional"
     ));
-    assert!(
-        prompt
-            .contains("a judge check whose failure_case names the over-broad change it must catch")
-    );
+    // Review on #1150: an observable must-not keeps its checkout cmd before any judge fallback.
+    assert!(prompt.contains("or a cmd that reads the checkout when a command can observe it"));
+    assert!(prompt.contains(
+        "only when neither fits, a judge check whose failure_case names the over-broad change it must catch"
+    ));
 }
 
 #[test]
