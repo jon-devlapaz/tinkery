@@ -838,6 +838,12 @@ fn a_fenced_board_followed_by_prose_is_read_and_a_second_object_is_refused() {
     );
     let (_, changes) = parsed(&format!("```json\n{board}\n```"));
     assert!(changes.iter().any(|s| s.contains("code fence")));
+    let (_, changes) = parsed(&format!("{board}\nIt adds {{ a = 1 }} to the table."));
+    assert!(
+        changes
+            .iter()
+            .any(|s| s.contains("Removed text around the JSON object"))
+    );
     let error = Guess::decode(&format!("{board}\n{board}"), &request(), &mut vec![]).unwrap_err();
     assert!(error.contains("a second JSON object"), "{error}");
 }

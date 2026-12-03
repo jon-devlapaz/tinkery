@@ -886,7 +886,11 @@ pub(super) fn read(raw: &str, changes: &mut Vec<String>) -> Result<serde_json::V
             (value, normalized[end..].trim().to_owned())
         }
     };
-    if rest.contains('{') {
+    // Prose may hold braces, such as a TOML inline table; only a second JSON object is refused.
+    if rest
+        .find('{')
+        .is_some_and(|brace| first(&rest[brace..]).is_ok())
+    {
         return Err("Unreadable board response: a second JSON object follows the first".into());
     }
     let before = text[..start].trim();
