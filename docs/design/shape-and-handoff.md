@@ -1130,7 +1130,9 @@ Delegation (#239), deferral (#240) and typed findings (#241) are shipped through
   saves no findings or question and shows its reason. An answer saved before the step stays saved.
 - Question findings display `What I found: PATH:LINE: what was seen`; So far holds all.
   Seed-step findings also become facts, including blast radius, and later steps receive
-  them with IDs and claims in `found_so_far`. Model replies cannot revalidate, confirm
+  them with IDs and claims in `found_so_far`. A finding re-sent under a saved fact's ID, with
+  the same check, answer, support and contradiction, and the same claim (an observation may
+  restate its scope), cites that fact and is not saved again; any other reuse of an ID is refused. Model replies cannot revalidate, confirm
   or settle a decision. Untyped `checked`/`observed` replies are refused, not guessed
   into types; existing sessions' untyped receipts still read and render unchanged.
 - `found_so_far` excludes confirmed-goal provenance, superseded facts and resolved unknowns;
