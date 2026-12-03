@@ -356,6 +356,10 @@ when absent, they say **Not yet captured**, not that the desired experience was
 unsupplied. Rejected-reply summaries label raw `parts.done_when` as unaccepted
 success criteria; the original diagnostic evidence stays unchanged.
 
+A reply that leaves a part's key out of `parts` keeps the previous reading's words for that
+part, unless it lists the part in `open` or asks or decides about it; an explicit `null` or `""` still clears it. The
+kept part is named in the reply's notes (round 3 dogfood: a refinement dropped Why). The reading prompt tells the model to send `null` to remove a part the person drops or moves elsewhere.
+
 Overflow keeps muted `PgUp/PgDn scroll reading` below the reading. The active
 question grows to fit above the answer while retaining reading and input space.
 If it still overflows, `PgUp/PgDn scroll question` names the same scroll route;

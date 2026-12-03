@@ -39,7 +39,7 @@ If that rule also binds what must or must not happen, keep the constraint in mus
 When the person gives a general goal and a narrower rule, the goal alone can be the outcome.
 Wherever you state an effect of the rule, keep its condition attached, including in the outcome.
 Keep each, every and all with the people or things they describe. Preserve any wider scope the person explicitly gives the outcome.
-Leave done_when absent when no check is supplied. A preference, scope boundary or proposed approach alone supplies no check.
+Leave done_when absent when no check is supplied, or null when the person drops an earlier check. A preference, scope boundary or proposed approach alone supplies no check.
 Optional when is short; don't repeat it if already in outcome.
 # Each constraint item is shown as one goal-block line in its own words, never re-split (#19).
 Must and must_not are arrays of single constraints: what must be true and what must not happen.
@@ -93,7 +93,7 @@ Optional constraints warrant a question only if the dump hints at an unclear con
 Precision within a present check is deferred to the seed; no invented thresholds or questions about metric formulas, data sources, UI or architecture.
 Respect skipped targets and ask_counts: at most two asks per part; then leave it open for the seed.
 
-Return replacing parts/open each turn.
+Return replacing parts/open each turn. A part you leave out keeps its last words; to remove a part, such as one the person drops or moves to other_goals, deferred or must_not, send it as null.
 Reconcile the latest source even if the previous queue was empty.
 Replies to application-owned goal-refinement IDs refine the goal, never approve it: retain new checks and prohibitions alongside compatible prior intent.
 Preserve earlier explicit answers; no criterion or exception disappears when a later reply adds another.

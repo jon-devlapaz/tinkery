@@ -496,7 +496,46 @@ fn reviewed(
     if obj.contains_key("uncertain") {
         changes.push("Legacy uncertainty flag ignored as a count/authority signal; all readings remain provisional".into());
     }
-    let parts = read_parts(obj.get("parts"), changes)?;
+    let mut parts = read_parts(obj.get("parts"), changes)?;
+    // Round 3 dogfood: a refinement left out "why" and the settled Why line vanished. A part the
+    // reply leaves out keeps the previous reading's words; an explicit null or "" still clears it.
+    if let (Some(previous), Some(given)) = (
+        &request.previous,
+        obj.get("parts").and_then(serde_json::Value::as_object),
+    ) {
+        for part in Part::ALL {
+            // A part the reply leaves open, or asks or decides about, is not kept.
+            let names = |key: &str, field: Option<&str>| {
+                obj.get(key)
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|items| {
+                        items.iter().any(|item| {
+                            field.map_or(item, |f| &item[f]).as_str() == Some(part.name())
+                        })
+                    })
+            };
+            let reopened = names("open", None)
+                || names("decisions", Some("part"))
+                || names("questions", Some("target"));
+            if reopened || given.contains_key(part.name()) || previous.parts.get(part).is_none() {
+                continue;
+            }
+            let old = &previous.parts;
+            match part {
+                Part::Who => parts.who.clone_from(&old.who),
+                Part::Outcome => parts.outcome.clone_from(&old.outcome),
+                Part::When => parts.when.clone_from(&old.when),
+                Part::Why => parts.why.clone_from(&old.why),
+                Part::DoneWhen => parts.done_when.clone_from(&old.done_when),
+                Part::Must => parts.must.clone_from(&old.must),
+                Part::MustNot => parts.must_not.clone_from(&old.must_not),
+            }
+            changes.push(format!(
+                "The reply left out {}; kept the previous reading's words",
+                part.name()
+            ));
+        }
+    }
     let other_goals = items(obj.get("other_goals"), "other goals", changes)
         .iter()
         .filter_map(|v| display(Some(v), "other goal", changes))

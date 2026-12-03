@@ -378,3 +378,40 @@ fn review_context_keeps_scope_restored_and_skipped_questions_in_order() {
         before
     );
 }
+
+#[test]
+fn a_part_the_next_reply_leaves_out_keeps_its_words_and_null_still_clears_it() {
+    // Round 3 dogfood: a refinement left out "why", and the settled Why line vanished.
+    let mut c = Conversation::default();
+    turn(&mut c, DUMP, serde_json::json!({"parts": parts()}));
+    let mut without_why = parts();
+    without_why.as_object_mut().unwrap().remove("why");
+    let staged = c.stage("TEST before nine", false, false, vec![]).unwrap();
+    c.commit(&staged);
+    let mut notes = vec![];
+    let guess = Guess::decode(
+        &serde_json::json!({"parts": without_why}).to_string(),
+        &staged.request,
+        &mut notes,
+    )
+    .unwrap();
+    assert!(
+        notes.iter().any(|n| n.contains("left out why")),
+        "{notes:?}"
+    );
+    c.apply(staged.request, Ok(guess)).unwrap();
+    assert_eq!(
+        c.board().unwrap().parts.why.as_deref(),
+        Some("rushed mornings spill into the day")
+    );
+
+    // An explicit null is the model saying the part is gone; it is not kept.
+    let mut cleared = parts();
+    cleared["why"] = serde_json::Value::Null;
+    turn(
+        &mut c,
+        "TEST drop the reason",
+        serde_json::json!({"parts": cleared}),
+    );
+    assert_eq!(c.board().unwrap().parts.why, None);
+}
