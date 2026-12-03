@@ -102,6 +102,8 @@ fn a_saved_finding_sent_again_unchanged_is_cited_not_refused() {
     // Review of #1172: anything else new under a used id is refused, never dropped.
     let mut changed = fact("read", "observation");
     changed.observed = "TEST a different reading".into();
+    let mut limited = fact("read", "observation");
+    limited.claim["limits"] = "TEST only the first line".into();
     let mut contradicting = fact("read", "observation");
     contradicting.contradicts = Some(json!("choice"));
     let mut saved_inference = fact("inferred", "inference");
@@ -112,7 +114,10 @@ fn a_saved_finding_sent_again_unchanged_is_cited_not_refused() {
     ask_step(&session, &seed, root.path());
     let mut rescoped = saved_inference;
     rescoped.claim["scope"] = "TEST wider".into();
-    for (i, finding) in [changed, contradicting, rescoped].into_iter().enumerate() {
+    for (i, finding) in [changed, limited, contradicting, rescoped]
+        .into_iter()
+        .enumerate()
+    {
         let id = finding.id.clone();
         let mut clash = question(vec![finding], Some(json!(["read"])));
         clash.id = format!("clash-{i}");

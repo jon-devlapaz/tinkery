@@ -449,8 +449,14 @@ fn facts(state: &mut Value, found: &[Found], folder: &Path) {
     // Round 24 dogfood: a step re-sent two saved findings word for word under their ids.
     let repeat = |f: &Found| {
         state["nodes"].as_array().into_iter().flatten().any(|n| {
+            let unscoped = |claim: &Value| {
+                let mut claim = claim.clone();
+                claim.as_object_mut().map(|c| c.remove("scope"));
+                claim
+            };
             let same_claim = n["claim"] == f.claim
-                || (f.claim["type"] == "observation" && n["claim"]["type"] == "observation");
+                || (f.claim["type"] == "observation"
+                    && unscoped(&n["claim"]) == unscoped(&f.claim));
             n["id"] == f.id.as_str()
                 && n["kind"] == "fact"
                 && same_claim
