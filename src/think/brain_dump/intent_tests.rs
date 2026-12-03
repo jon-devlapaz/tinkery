@@ -490,13 +490,13 @@ fn present_but_open_and_deferred_context_is_not_called_missing() {
         assert!(!screen.contains("Still missing") && !screen.contains("Ready for your review"));
     }
     let paper = a.copy_text();
-    assert!(paper.contains("for the Tink: editing can wait"));
+    assert!(paper.contains("deferred: editing can wait"));
     assert!(paper.contains("also in your dump: release builds"));
     review_lists_and_saves(
         &mut a,
         &[
             "Why — still open",
-            "for the Tink: editing can wait",
+            "deferred: editing can wait",
             "release builds",
         ],
     );

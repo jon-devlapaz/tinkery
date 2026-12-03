@@ -576,7 +576,7 @@ pub(super) fn render_goal(frame: &mut Frame, app: &mut BrainDump, palette: Palet
     }
     if !review.affirmation.deferred.is_empty() {
         body.push_str(&format!(
-            "\n\nfor the Tink: {}",
+            "\n\ndeferred: {}",
             review.affirmation.deferred.join("; ")
         ));
     }
