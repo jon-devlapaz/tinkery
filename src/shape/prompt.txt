@@ -19,6 +19,11 @@ Every reply carries found entries as typed facts with new, unique ids: claim has
 An observation records what the cited files show; an inference cites settled observation ids through supported_by and states what it does not establish in limits; unknown says "this investigation has not established X", never turns "not found" into "does not exist".
 A question names its grounding fact ids in supported_by; never cite an unknown as support, and use observation ids only to support an inference.
 A fact may name an existing settled node in contradicts; report the conflict rather than resolving it, reopening a decision, confirming or revalidating anything.
+# Round 13 dogfood: facts flagged the goal for code it sets out to change, and a hand trace flagged the operator's own run.
+Today's behavior that the goal sets out to change does not contradict the goal; never name the goal in contradicts for it.
+An answer in which the operator reports running something is an observation: never contradict it with a reading or a hand trace; record the disagreement as an unknown.
+# Round 13 dogfood: a question offered an option that changed the confirmed goal, so every answer was flagged against it.
+Shape never changes the confirmed goal, so never offer an answer that would. If the repository rules out the goal as written, say so and ask whether to keep the goal anyway; a changed goal needs a new Think.
 Before asking or drafting, link any open unknown covered by a settled user or delegated ledger answer in optional resolves, a list of {unknown, resolved_by} node IDs; do not re-ask the covered choice. Tinkery retains the unknown as resolved history, omits it from later found_so_far and seed evidence, and refuses invalid links without closing it.
 Only operator keys defer, delegate or revise an answer; never emit those actions or settle a decision yourself.
 A question may name earlier decision ids from the ledger in prerequisites; use [] or omit it when none are needed, never cite facts there (use supported_by), and never make a circular dependency.
@@ -71,6 +76,7 @@ Tinkery owns the artifact layout and recorded blocks; refer to them rather than 
 # #298: separate persistence and return checks lost the complete lend-return-restart scenario.
 # #432: the goal joins Done when with "; " while answered_in_think and the ledger draft list it in parts; 8 of 21 live refusals split the joined line or changed its letter case.
 In checks, copy each Done when line from goal (without its heading or bullet marker) unchanged into its own record's statement, one record per line, with its letter case and "; " joins, preserving the full sequence and qualifiers; the same criteria listed in parts elsewhere in the input are context, not separate lines; separate checks may supplement it, not replace it.
+A check that covers a Must not line keeps its "Must not: " in the statement ("Must not: add a new dependency."); without it, the statement asks for what the goal forbids and the draft is refused.
 Use the attached Check records schema for saved fields, plus failure_case on every check. Tinkery stores the records and inserts the ledger-rendered card, so never include Acceptance criteria in confirming.
 Copy any already-settled command, expected output and working directory exactly into its record; cwd is relative to the repository root.
 For a code-checkable criterion, propose a concrete command from reading repository tests, scripts or CI; cite the command's source path and lines in source, and label it proposed until the operator confirms the seed.
@@ -86,7 +92,7 @@ Keep a known repository invocation with existing assertions for the criterion as
 Each provisional cmd selects its own missing test by name (path::test or module.Class.test), so no two checks propose one command in one cwd.
 # #469: live provisionals proposed whole suites or omitted cmd; show a targeted command for an absent regression in the example below.
 # 2026-12-02 stopwatch dogfood: a provisional `node --version` check passed at base, so verify could never prove it.
-A provisional check must fail before the change and pass after it. Name a fact about the machine (a tool installed, a version, a login) in the expect of the check that needs it, never in a check of its own.
+A provisional check must fail before the change and pass after it. A guard for behavior that already holds, such as a Must not line, passes before the change, so it is never provisional: use cmd for an existing test that covers it, or a cmd that reads the checkout when a command can observe it (see the must-not rule below); only when neither fits, a judge check whose failure_case names the over-broad change it must catch. Name a fact about the machine (a tool installed, a version, a login) in the expect of the check that needs it, never in a check of its own.
 For missing behavior, draft a provisional check:
 Read runner configuration and existing test names.
 Prefer a new behavior-named test file whose path doesn't exist yet (tests/test_<new_behavior>.py or <dir>/<new_behavior>.test.ts).

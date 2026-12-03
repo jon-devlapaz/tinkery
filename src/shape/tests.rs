@@ -568,6 +568,29 @@ fn a_flagged_answer_has_a_read_only_route_and_an_explicit_budget_free_keep_key()
 }
 
 #[test]
+fn a_flagged_goal_keeps_each_line_of_its_answer() {
+    // Round 13 dogfood: the flagged goal read "max_length.Why: ...", its lines glued together.
+    let stage = Shaped::Review {
+        revisable: false,
+        id: "storage".into(),
+        title: "goal".into(),
+        answer: "TEST slugs keep whole words.\nWhy: TEST the slug lied.\nDone when: TEST stop-the."
+            .into(),
+        found: vec!["contradicting: TEST one.\nTEST two.".into()],
+    };
+    let mut shape = done(stage, Some(agent(0)));
+    let text = screen(&mut shape, 100, 30, true);
+    let rows: Vec<&str> = text.lines().map(str::trim).collect();
+    for row in [
+        "Settled answer: TEST slugs keep whole words.",
+        "Why: TEST the slug lied.",
+        "Done when: TEST stop-the.",
+    ] {
+        assert!(rows.contains(&row), "{row}\n{text}");
+    }
+}
+
+#[test]
 fn seed_ready_points_to_approve_and_copies_nothing() {
     for ended in [false, true] {
         let mut shape = done(
@@ -2423,6 +2446,40 @@ fn prompt_states_the_shared_command_refusal_before_a_draft_meets_it() {
     let prompt = step::prompt();
     assert!(prompt.contains("Each provisional cmd selects its own missing test by name"));
     assert!(prompt.contains("so no two checks propose one command in one cwd"));
+}
+
+#[test]
+fn prompt_states_the_must_not_statement_refusal_before_a_draft_meets_it() {
+    // Round 12 dogfood: checks stated "add a new dependency." bare and the draft was refused.
+    let prompt = step::prompt();
+    assert!(
+        prompt.contains(
+            "A check that covers a Must not line keeps its \"Must not: \" in the statement"
+        )
+    );
+    // The same draft called a missing guard test "a known tension with the provisional rule".
+    assert!(prompt.contains(
+        "A guard for behavior that already holds, such as a Must not line, passes before the change, so it is never provisional"
+    ));
+    // Review on #1150: an observable must-not keeps its checkout cmd before any judge fallback.
+    assert!(prompt.contains("or a cmd that reads the checkout when a command can observe it"));
+    assert!(prompt.contains(
+        "only when neither fits, a judge check whose failure_case names the over-broad change it must catch"
+    ));
+}
+
+#[test]
+fn prompt_keeps_the_confirmed_goal_and_the_operators_runs_out_of_contradictions() {
+    // Round 13 dogfood: the goal and an operator's run were flagged, and Shape offered a goal change.
+    let prompt = step::prompt();
+    for rule in [
+        "Today's behavior that the goal sets out to change does not contradict the goal",
+        "An answer in which the operator reports running something is an observation",
+        "never offer an answer that would",
+        "a changed goal needs a new Think",
+    ] {
+        assert!(prompt.contains(rule), "{rule}");
+    }
 }
 
 #[test]

@@ -2155,12 +2155,14 @@ fn standing(
                 palette.muted,
             ));
             lines.push(Line::styled(format!("Keep {title}?"), palette.jade));
+            // Round 13 dogfood: a flagged goal read "max_length.Why: ...", its lines glued.
+            let mut rows = answer.lines();
             lines.push(Line::styled(
-                format!("Settled answer: {answer}"),
+                format!("Settled answer: {}", rows.next().unwrap_or_default()),
                 palette.ink,
             ));
-            for reason in found {
-                lines.push(Line::styled(reason.clone(), palette.ink));
+            for row in rows.chain(found.iter().flat_map(|reason| reason.lines())) {
+                lines.push(Line::styled(row.to_owned(), palette.ink));
             }
             lines.push(Line::styled(
                 "Confirmation is held until each flagged node is reviewed.",
