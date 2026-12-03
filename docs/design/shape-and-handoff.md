@@ -925,6 +925,8 @@ existing question without options; the unresolved operator decision still gets a
 A question can omit options or give an empty list. An offer must contain exactly two choices.
 Each choice needs a trade-off and an undo cost of `cheap`, `moderate` or `hard`.
 Shape refuses a malformed offer before saving the question, its findings or its suggestion.
+Shape adds the option letters itself. It refuses a question, suggestion or case against that
+names an option as `Option A`, `Option B`, `Option 1` or `Option 2`.
 A previous answer saved in the same step stays saved.
 
 Shape stores the literal question apart from the choices, their costs and the optional case against.

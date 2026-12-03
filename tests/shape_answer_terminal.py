@@ -1661,6 +1661,30 @@ def every_risk_sentence(width, height):
             run.close()
 
 
+def option_by_number(width, height):
+    """Round 23 dogfood: "Against my suggestion: Option 2 gives…" sat under Options A and B."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-option-number-') as directory:
+        cwd = Path(directory).resolve()
+        session = make(cwd / 'TEST-sessions', question=False)
+        options = [{'choice': 'Keep records local', 'tradeoff': 'TEST simple', 'undo': 'cheap'},
+                   {'choice': 'Sync records', 'tradeoff': 'TEST shared', 'undo': 'cheap'}]
+        reply = {**QUESTION, 'options': options, 'against': 'Option 2 gives TEST sharing.'}
+        run = Run(cwd, width, height, budget=1, replies=[reply])
+        try:
+            before = helper.load(session)
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, 'never by letter or number')
+            assert 'names "Option 2"' in run.flat(), run.screen.text()
+            assert helper.load(session) == before, 'A question naming Option 2 was saved'
+            argv = run.calls()[0]['argv']
+            prompt = argv[argv.index('--system-prompt') + 1]
+            assert 'refuses a question that names "Option A" or "Option 1"' in prompt, prompt
+            print(f'Shape option by number passed at {width}x{height}: refused, nothing saved, 1 stub call')
+        finally:
+            run.close()
+
+
 def reading_question(width, height):
     """Round 17 dogfood: two readings joined as "..., or Select ..." put a capital mid-sentence."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-reading-') as directory:
@@ -1934,6 +1958,7 @@ if __name__ == '__main__':
         revise_after_a_refused_redraft(*size)
         risk_as_statement(*size)
         every_risk_sentence(*size)
+        option_by_number(*size)
         reading_question(*size)
         closing_summary(*size)
         completion_reviews(*size)

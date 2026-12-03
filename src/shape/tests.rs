@@ -2488,6 +2488,7 @@ fn prompt_names_options_by_their_choice_words() {
     // Round 20 dogfood: a suggestion said Option B but described Option A.
     let prompt = step::prompt();
     assert!(prompt.contains("name an option only by its choice words, never by letter or number"));
+    assert!(prompt.contains("refuses a question that names \"Option A\" or \"Option 1\""));
     assert!(!prompt.contains("call them that or by their choice words"));
 }
 
@@ -3809,6 +3810,54 @@ fn asking_to_end_or_object_takes_no_words_so_a_paste_changes_nothing() {
         assert_eq!(shape.open.as_ref().unwrap().typed.text(), "TEST kept");
         shape.key(key(KeyCode::Esc));
         assert!(shape.takes_text());
+    }
+}
+
+#[test]
+fn a_question_naming_an_option_by_letter_or_number_is_refused() {
+    // Round 23 dogfood: "Against my suggestion: Option 2 gives…" sat under Options A and B.
+    let decode = |question: &str, suggestion: &str, against: &str| {
+        let reply = serde_json::json!({"next": "question", "question": question, "found": [],
+            "suggestion": suggestion, "against": against, "options": [
+                {"choice": "Local", "tradeoff": "TEST simple", "undo": "cheap"},
+                {"choice": "Synced", "tradeoff": "TEST shared", "undo": "cheap"}]});
+        step::decode(&reply.to_string(), "")
+    };
+    for (question, suggestion, against, named) in [
+        (
+            "Local?",
+            "Local.",
+            "Option 2 gives one behavior.",
+            "Option 2",
+        ),
+        (
+            "Local?",
+            "Option 1: keep it local.",
+            "Synced helps later.",
+            "Option 1",
+        ),
+        (
+            "Is option B worth it?",
+            "Local.",
+            "Synced helps later.",
+            "option B",
+        ),
+        ("Local?", "Local.", "(Option A) is slower.", "Option A"),
+    ] {
+        let error = decode(question, suggestion, against).err().expect(named);
+        assert!(error.contains(&format!("names \"{named}\"")), "{error}");
+        assert!(error.contains("never by letter or number"), "{error}");
+    }
+    for words in [
+        "Option Alpha keeps it local.",
+        "Keep the local option 3 times.",
+        "Adoption 2 grows.",
+        "No option.",
+    ] {
+        assert!(
+            decode("Local?", words, "Synced helps later.").is_ok(),
+            "{words}"
+        );
     }
 }
 
