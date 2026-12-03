@@ -14,6 +14,7 @@ use std::{
     time::Duration,
 };
 
+pub mod command;
 mod storage;
 #[cfg(test)]
 mod tests;

@@ -35,7 +35,7 @@ pub mod menu;
 pub mod model_setup;
 pub mod pi;
 mod process;
-mod project_wiki;
+pub mod project_wiki;
 mod regular_file;
 pub mod repo;
 mod sdlc;
