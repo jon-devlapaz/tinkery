@@ -3846,7 +3846,7 @@ fn a_question_naming_an_option_by_letter_or_number_is_refused() {
         ),
         ("Local?", "Local.", "(Option A) is slower.", "Option A"),
     ] {
-        let error = decode(question, suggestion, against).err().expect(named);
+        let error = decode(question, suggestion, against).expect_err(named);
         assert!(error.contains(&format!("names \"{named}\"")), "{error}");
         assert!(error.contains("never by letter or number"), "{error}");
     }
