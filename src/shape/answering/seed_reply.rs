@@ -109,11 +109,17 @@ pub(super) fn instructions(reference: &str) -> Result<String, Refusal> {
             "Prose only for this section; no heading, fence, HTML comment, metadata or confirmation line.".into()
         }))
     }).collect();
+    // Rounds 12 and 13 dogfood: the alphabetical example put "You are confirming" last, and
+    // replies dropped or misnamed it. The list keeps the contract's order.
+    let names: Vec<String> = fields().map(|name| format!("\"{name}\"")).collect();
     Ok(format!(
-        "Seed reply fields: confirming must be an object with exactly these named string fields, in any order: {}. \
+        "Seed reply fields: confirming must be an object with exactly these {} named string fields, \
+         starting with \"You are confirming\": {}. Each field's content: {}. \
          Tinkery writes every heading and inserts Acceptance criteria, Decisions (from the ledger), \
          Assumed (not confirmed by you), and Evidence and uncertainty itself. Never send those blocks or headings.\n\
          Section content guidance from Seed Me's artifact contract:\n{guidance}\nCheck records schema:\n{schema}",
+        names.len(),
+        names.join(", "),
         Value::Object(example)
     ))
 }
@@ -476,6 +482,17 @@ mod tests {
             assert!(!instructions.contains(contradiction), "{contradiction}");
         }
         assert!(instructions.contains("Exactly five lines"));
+        // Rounds 12 and 13 dogfood: replies dropped the field the alphabetical example put last.
+        let list = format!(
+            "exactly these {} named string fields, starting with \"You are confirming\": {}.",
+            fields().count(),
+            fields()
+                .map(|name| format!("\"{name}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        assert!(instructions.contains(&list), "{instructions}");
+        assert!(list.contains("\"You are confirming\", \"Problem statement\""));
         assert!(instructions.contains("Check records schema"));
         assert!(instructions.contains("four parts:"));
         assert!(instructions.contains("tinkery seed status --json <session>"));
