@@ -234,7 +234,11 @@ pub fn validate_support(node: &Value, nodes: &Value) -> Result<()> {
         )?;
         require(
             claim == &Value::Null || found["claim"]["type"].is("observation"),
-            "an inference is supported by observations, not by other inferences",
+            format!(
+                "an inference is supported by observations, not by other inferences: {} is an \
+                 inference; cite the observations it rests on",
+                source.string().unwrap_or_default()
+            ),
         )?;
     }
     Ok(())
@@ -1167,4 +1171,23 @@ pub(crate) fn gray_decisions(
         .filter(|n| n["kind"] == "decision" && n["id"] != "goal")
         .filter(|n| n["id"] != PRE_MORTEM && n["id"] != REAL_SAMPLE)
         .filter(|n| n["status"] == "unresolved" || n["authority"] != "user")
+}
+
+#[cfg(test)]
+mod support_tests {
+    use super::*;
+
+    #[test]
+    fn an_inference_citing_an_inference_hears_which_one() {
+        // Round 4 dogfood: the refusal named the rule but not the cited node, so the retry guessed.
+        let nodes = Value::from(serde_json::json!([
+            {"id":"seen","kind":"fact","claim":{"type":"observation","scope":"TEST"}},
+            {"id":"guess","kind":"fact","claim":{"type":"inference","scope":"TEST"}}
+        ]));
+        let node = Value::from(serde_json::json!(
+            {"id":"next","kind":"fact","claim":{"type":"inference","scope":"TEST"},"supported_by":["seen","guess"]}
+        ));
+        let error = validate_support(&node, &nodes).unwrap_err();
+        assert!(error.contains("guess is an inference"), "{error}");
+    }
 }
