@@ -90,6 +90,7 @@ Answers and added dumps remain separate exact sources. F1’s “Add a dump to t
 keeps the current reading and switches the writing box to add words, not answer the question.
 Sending refines the same conversation, even with a ready reading. Skips persist; F1 brings the last one back. Separate
 goals stay aside, not in each other's constraints; deferred items remain seed context.
+The reading labels them `deferred:`, because "for the Tink:" read as scope the operator had excluded.
 Constraint-polarity errors remain possible; decision coverage is a model
 judgment, not proof that choices mean the same thing.
 Originals are plain ink. Exact cited spans validate invisibly; uncited words are

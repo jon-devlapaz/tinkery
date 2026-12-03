@@ -434,9 +434,10 @@ pub(super) fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
                 palette.muted,
             ));
         }
+        // Round 33 dogfood: "for the Tink:" read as included after the operator excluded it.
         if !g.deferred.is_empty() {
             lines.push(ratatui::text::Line::styled(
-                format!("for the Tink: {}", g.deferred.join("; ")),
+                format!("deferred: {}", g.deferred.join("; ")),
                 palette.muted,
             ));
         }
