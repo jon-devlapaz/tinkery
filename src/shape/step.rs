@@ -1296,6 +1296,16 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                     covered: Cover::Check(statement.to_owned()),
                 }));
             }
+            // Round 10 dogfood: a risk on its check was also listed "Out of scope: not applicable;
+            // this risk is covered by ...", so the Tink contradicted itself. The check wins.
+            let on_checks: Vec<String> = risks
+                .iter()
+                .filter(|r| matches!(r.covered, Cover::Check(_)))
+                .map(|r| r.words.clone())
+                .collect();
+            risks.retain(|r| {
+                !matches!(r.covered, Cover::OutOfScope(_)) || !on_checks.contains(&r.words)
+            });
             let review = review_reply::decode(value["review"].clone(), &mut checks);
             let checks = Value::Array(checks);
             let mut confirming = value.get("confirming").cloned().ok_or_else(||
