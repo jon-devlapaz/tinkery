@@ -1129,6 +1129,8 @@ Delegation (#239), deferral (#240) and typed findings (#241) are shipped through
   `claim` and a receipt (`checked`, `at`, `observed`, `check: read-only file tools in FOLDER`).
   `claim.type` is `observation`, `inference` or `unknown`, and `claim.scope` names what
   was examined. Inferences cite observations through `supported_by` and state `limits`.
+  The prompt asks `observed` to name its subject, because the Tink's decisions list it without
+  `checked` (round 30 dogfood read `[evidence] No matches.`). Nothing enforces it.
   Unknowns retain [the ledger's meaning and resolution rules](shape-ledger.md#2-what-shape-writes).
   A question cites its facts through `supported_by`; a fact may name a settled node it
   `contradicts`. The ledger alone validates these rules and receipts; a refused reply

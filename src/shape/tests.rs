@@ -2495,6 +2495,14 @@ fn prompt_names_options_by_their_choice_words() {
 }
 
 #[test]
+fn prompt_asks_each_finding_to_name_its_subject() {
+    // Round 30 dogfood: the Tink's decisions listed "[evidence] No matches." with no subject.
+    assert!(step::prompt().contains(
+        "observed states the finding as a sentence that names its subject, because the Tink also lists it alone"
+    ));
+}
+
+#[test]
 fn prompt_splits_a_pre_mortem_answer_into_its_risks() {
     // Rounds 16, 18 and 19 dogfood: an answer naming two risks became one risk on one check.
     assert!(step::prompt().contains(
