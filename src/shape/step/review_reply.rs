@@ -32,15 +32,28 @@ pub(super) fn decode(value: Value, checks: &mut [Value]) -> Result<Box<Completio
     })?;
     let cases = match wire.failure_cases {
         Some(cases) => cases,
-        None => cases
-            .into_iter()
-            .enumerate()
-            .map(|(index, case)| {
-                case.and_then(|c| c.as_str().map(str::to_owned))
-                    .filter(|c| !c.trim().is_empty())
-                    .ok_or_else(|| format!("Check {} needs a non-empty failure_case string describing what must not pass it.", index + 1))
-            })
-            .collect::<Result<_, _>>()?,
+        None => {
+            let cases: Vec<_> = cases
+                .into_iter()
+                .map(|case| {
+                    case.and_then(|c| c.as_str().map(str::to_owned))
+                        .filter(|c| !c.trim().is_empty())
+                })
+                .collect();
+            // Name every check at once: a retry told one gap at a time fixes it and drops
+            // another (2026-12-03 Haiku pilot: 8 drafts lost, one field each).
+            let gaps: Vec<_> = (1..=cases.len())
+                .filter(|i| cases[i - 1].is_none())
+                .collect();
+            if !gaps.is_empty() {
+                return Err(format!(
+                    "{} {} a non-empty failure_case string describing what must not pass it.",
+                    numbered("Check", &gaps),
+                    if gaps.len() == 1 { "needs" } else { "need" }
+                ));
+            }
+            cases.into_iter().flatten().collect()
+        }
     };
     let failure_cases = CompletionReview::pair_cases(cases, &Value::Array(checks.to_vec()).into())?;
     for (check, failure) in checks.iter_mut().zip(&failure_cases) {
@@ -54,4 +67,14 @@ pub(super) fn decode(value: Value, checks: &mut [Value]) -> Result<Box<Completio
         done: wire.done,
         failure_cases,
     }))
+}
+
+/// "Check 2" or "Checks 2, 3 and 5", for a refusal that names every gap.
+pub(crate) fn numbered(noun: &str, numbers: &[usize]) -> String {
+    let n: Vec<_> = numbers.iter().map(usize::to_string).collect();
+    match n.as_slice() {
+        [one] => format!("{noun} {one}"),
+        [rest @ .., last] => format!("{noun}s {} and {last}", rest.join(", ")),
+        [] => String::new(),
+    }
 }

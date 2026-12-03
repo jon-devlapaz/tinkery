@@ -1124,6 +1124,38 @@ fn attached_cases_refuse_missing_malformed_or_mixed_coverage_without_writes() {
         .unwrap()
         .remove("failure_case");
     replies.push((partial, "Check 2 needs a non-empty failure_case"));
+    // Every gap in one refusal, so a retry fixes all of them (2026-12-03 Haiku pilot).
+    let mut two = attached_reply();
+    for i in [1, 2] {
+        two["checks"][i]
+            .as_object_mut()
+            .unwrap()
+            .remove("failure_case");
+    }
+    replies.push((two, "Checks 2 and 3 need a non-empty failure_case"));
+    let mut methods = attached_reply();
+    methods["checks"][1].as_object_mut().unwrap().remove("cmd");
+    methods["checks"][2]
+        .as_object_mut()
+        .unwrap()
+        .remove("how_to_judge");
+    replies.push((
+        methods,
+        "check 2: Missing command; check 3: Missing manual steps, so it could never be confirmed",
+    ));
+    let mut fields = attached_reply();
+    fields["checks"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("expect");
+    fields["checks"][2]
+        .as_object_mut()
+        .unwrap()
+        .remove("source");
+    replies.push((
+        fields,
+        "check 2 missing fields: expect. Supply the missing check details before drafting. check 3 missing fields: source.",
+    ));
     for legacy in [Value::Null, json!([]), json!(["TEST extra case"])] {
         let mut mixed = attached_reply();
         mixed["review"]["failure_cases"] = legacy;

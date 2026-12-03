@@ -4893,3 +4893,18 @@ fn retired_function_keys_do_nothing_and_f1_reaches_every_action() {
         assert!(offers(&shape, label), "{label}: {}", shape.help_text());
     }
 }
+
+#[test]
+fn an_agent_launch_names_the_relayed_answer_door() {
+    let agent = GoalConfirmation::terminal(Some("agent")).unwrap();
+    let declared = Shape::new(Open::List, None, &agent, false);
+    assert!(
+        declared
+            .help_text()
+            .contains("Answers typed here are the agent's. To record the operator's own words as theirs, use `tinkery seed step DIR answer --relayed FILE`"),
+        "{}",
+        declared.help_text()
+    );
+    let operator = Shape::new(Open::List, None, &GoalConfirmation::default(), false);
+    assert!(!operator.help_text().contains("--relayed"));
+}
