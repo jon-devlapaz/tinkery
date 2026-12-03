@@ -2258,7 +2258,7 @@ fn standing(
                 if !assumed.is_empty() {
                     lines.push(Line::default());
                     lines.push(Line::styled(
-                        "I'll assume these unless you object:",
+                        "I'll assume these unless you object (F1, then Object to an assumption):",
                         palette.muted,
                     ));
                     for (i, a) in assumed.iter().enumerate() {

@@ -3656,7 +3656,9 @@ fn assumptions_show_with_their_question_and_object_then_a_number_objects_to_one(
         let text = screen(&mut shape, width, height, true);
         let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(
-            flat.contains("I'll assume these unless you object:"),
+            flat.contains(
+                "I'll assume these unless you object (F1, then Object to an assumption):"
+            ),
             "{text}"
         );
         assert!(
