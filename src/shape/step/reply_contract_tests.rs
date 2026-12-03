@@ -743,6 +743,27 @@ fn a_check_that_drops_must_not_from_a_goal_line_is_refused() {
 }
 
 #[test]
+fn each_check_think_listed_in_done_when_drafts_as_its_own_check() {
+    // Round 3 dogfood: Think's two done_when checks became one "; "-joined line, and Shape refused
+    // a draft that kept each in its own check.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-done-when-list-")
+        .tempdir()
+        .unwrap();
+    let parts = crate::goal::GoalParts {
+        done_when: Some("A glance tells me\nItems 900-1000 took 61% of the time".into()),
+        ..Default::default()
+    };
+    let block = parts.compose().unwrap();
+    let session = done_when_session(root.path(), block.strip_prefix("Done when: ").unwrap());
+    let mut reply = valid_reply();
+    reply["checks"][0]["statement"] = "A glance tells me.".into();
+    reply["checks"][1]["statement"] = "Items 900-1000 took 61% of the time.".into();
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    assert_eq!(look_again(&session, root.path(), &agent), Ok(Done::Drafted));
+}
+
+#[test]
 fn a_done_when_line_repeating_its_label_is_saved_in_the_operator_words() {
     // 2026-12-01 Haiku dogfood: the check read "Done when: subtract(5, 3) returns 2." and was refused.
     let root = tempfile::Builder::new()

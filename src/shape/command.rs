@@ -57,17 +57,19 @@ pub fn new_goal(
     if goal.trim().is_empty() {
         return Err("The goal is empty; nothing was saved.".into());
     }
-    // A goal that states its own check keeps it; the ledger reads the same `Done when:` line.
+    // A goal that states its own check keeps it; the ledger reads the same `Done when:` lines.
     let outcome = goal
         .lines()
-        .find_map(|line| line.trim().strip_prefix("Done when:"))
-        .map_or("", str::trim);
+        .filter_map(|line| line.trim().strip_prefix("Done when:"))
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join("\n");
     let actor = confirmation.actor()?;
     let declared = actor.session_operator();
     let receipt = seed_me::Config::new(Some(root)).confirm_as(
         seed_me::Affirmed {
             goal: goal.to_owned(),
-            outcome: outcome.to_owned(),
+            outcome,
             options: Vec::new(),
             originals: vec![seed_me::Original {
                 id: 1,
