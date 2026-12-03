@@ -556,7 +556,8 @@ def case(name, width=100, height=30):
             # Round 17 dogfood: a reply cited "inference-gha-rule" for "read-gha-rule".
             replies = [{**QUESTION, 'supported_by': ['read-local', 'inference-local']}]
         if name == 'unknown support':
-            # Round 24 dogfood: an inference cited an unknown, and the refusal named neither.
+            # Round 24 dogfood: an inference cited an unknown. #1192: the ledger refuses that
+            # finding alone; it is kept as an unknown, and the rest of the reply stands.
             gap = {'id': 'unknown-gap', 'claim': {'type': 'unknown', 'scope': 'TEST gap'},
                    'checked': 'README.md', 'observed': 'This investigation has not established TEST.'}
             guess = {'id': 'inference-guess', 'claim': {'type': 'inference', 'scope': 'TEST', 'limits': 'TEST'},
@@ -792,18 +793,25 @@ def case(name, width=100, height=30):
                     'model failure': 'Your answer is saved. Looking into the next question failed: Pi exited',
                     'helper refusal': "Your answer is saved. The model's reply was refused, so nothing from it was saved: receipt appears to contain a secret",
                     'missing support': "The model's reply was refused, so nothing from it was saved: supported_by must name another node: inference-local is not another node's id",
-                    'unknown support': "not a decision or an unknown: inference-guess cites unknown-gap, which is an unknown",
+                    'unknown support': 'Drafting responses left this launch: 1 of 2.',
                     'model tries to confirm': "Looking into the next question failed: Reply field next must be question or seed; a model reply cannot confirm a Tink.",
                     'model writes decisions': "field confirming / Problem statement, line 2: ## Decisions (from the ledger)",
                     'seed secret': "The model's reply was refused, so nothing from it was saved: receipt appears to contain a secret",
                 }[name]
                 run.send(F2, expected)
-                assert run.flat().count('Next:') == 1, run.screen.text()
+                # A refusal names one next step; an accepted reply shows its question instead.
+                assert run.flat().count('Next:') == (name != 'unknown support'), run.screen.text()
                 ledger = helper.load(session)
                 if name == 'zero budget':
                     run.wait('Next: add responses from F1, Model and responses')
                     run.wait('your answer Local.')
                     assert files(sessions) == before and run.calls() == [], 'Zero budget wrote or called'
+                elif name == 'unknown support':
+                    found = {n['id']: n for n in ledger['nodes']}
+                    assert 'inference-guess' not in found, 'A refused inference was saved as evidence'
+                    kept = found['inference-guess-left-out']
+                    assert kept['claim']['type'] == 'unknown' and 'the ledger refused it' in kept['answer'], kept
+                    assert ledger['nodes'][1]['answer'] == 'Local.', ledger['nodes']
                 elif name in ('model writes decisions', 'seed secret'):
                     assert not (session / 'seed-contract.md').exists(), 'A model-written decisions block or a secret was saved'
                 else:

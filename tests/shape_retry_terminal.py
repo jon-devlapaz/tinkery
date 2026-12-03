@@ -191,7 +191,7 @@ def retry_journey(width, height, case):
 
 
 def inference_journey(width, height):
-    """#649: the screen names the broken rule plainly; only the retry hears the node id."""
+    """#649, #1192: an inference the ledger refuses is kept as an unknown; the reply stands."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-649-') as directory:
         root = Path(directory).resolve()
         bad = copy.deepcopy(SEED)
@@ -200,22 +200,21 @@ def inference_journey(width, height):
             'checked': 'the cited investigation', 'observed': 'refusals pass through main',
             'supported_by': [SEED['found'][0]['id']]}]
         session = make(root / 'TEST-sessions', operator='agent')
-        run = Run(root, width, height, budget=2, replies=[bad, SEED], agent=True)
+        run = Run(root, width, height, budget=2, replies=[bad], agent=True)
         try:
             run.open_shape()
             run.wait('Keep records local or synced?')
             os.write(run.master, b'\x1b[200~TEST local only\x1b[201~')
             run.wait('TEST local only')
-            run.send(F2, 'Next: Enter looks into the next question.')
-            run.wait("The model's reply was refused, so nothing from it was saved: an inference must "
-                     'state its limits: what it does not establish.')
-            assert 'inference-counter-1' not in run.flat(), run.screen.text()
-            assert next(n for n in helper.load(session)['nodes'] if n['id'] == 'storage')['answer'] == 'TEST local only'
-            assert len(run.calls()) == 1, 'Rejection automatically retried'
             run.send(F2, 'Tink Contract r1')
-            reason = run.calls()[1]['input']['previous_refusal']['reason']
-            assert reason.startswith('Tinkery refused: node inference-counter-1: an inference must state its limits'), reason
-            print(json.dumps(dict(size=[width, height], case='inference', stub_calls=2, live_calls=0)))
+            nodes = {n['id']: n for n in helper.load(session)['nodes']}
+            assert 'inference-counter-1' not in nodes, 'A refused inference was saved as evidence'
+            kept = nodes['inference-counter-1-left-out']
+            assert kept['claim']['type'] == 'unknown', kept
+            assert 'an inference must state its limits' in kept['answer'], kept
+            assert nodes['storage']['answer'] == 'TEST local only'
+            assert len(run.calls()) == 1, 'A kept unknown cost another call'
+            print(json.dumps(dict(size=[width, height], case='inference', stub_calls=1, live_calls=0)))
         finally:
             run.close()
 
