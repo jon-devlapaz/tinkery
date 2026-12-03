@@ -193,7 +193,7 @@ pub fn help() -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!(
-        "Tinkery: a calm terminal front door for agentic work.\n\nUsage: tinkery [--home] [--no-color] [--snapshot]\n       tinkery --shape-pi [--harness pi|claude-code] --model MODEL\n       tinkery seed status --json DIR\n       tinkery seed checks DIR\n       tinkery [options] seed new GOAL_FILE [ORIGIN]\n       tinkery seed show DIR\n       tinkery [options] seed step DIR look|delegate|answer WORDS|answer --relayed FILE|confirm DRAFT_SHA256\n       tinkery --operator human|agent --sdlc-root ROOT --worker-model PIN --worker-responses N [--worker-authorization FILE] [--driver-session ID] [--verify-worker-commit] seed start DIR\n\nWithout a model, think is practice: replies are simulated and nothing leaves your machine.\nWith one, your words go to the model you chose and may cost money. Choose it with m on the menu\n(saved in ~/.config/tinkery/model.json for later launches) or with --shape-pi for one launch.\nNothing runs on its own. Only typing confirm or `seed new` saves a goal, and saving starts no work.\nInside, F2 runs the action the key bar names, F1 lists the rest by number, and Esc goes back.\n\n{options}\nTINKERY_NODE Node for local voice (otherwise found on PATH). Voice stays on your machine; installing it asks first."
+        "Tinkery: a calm terminal front door for agentic work.\n\nUsage: tinkery [--home] [--no-color] [--snapshot]\n       tinkery --shape-pi [--harness pi|claude-code] --model MODEL\n       tinkery seed status --json DIR\n       tinkery seed checks DIR\n       tinkery [options] seed new GOAL_FILE [ORIGIN]\n       tinkery seed show DIR\n       tinkery [options] seed step DIR look|delegate|answer WORDS|answer --relayed FILE|confirm DRAFT_SHA256\n       tinkery garden list DIR | garden read DIR GARDEN | garden save DIR GARDEN < WORDS\n       tinkery --operator human|agent --sdlc-root ROOT --worker-model PIN --worker-responses N [--worker-authorization FILE] [--driver-session ID] [--verify-worker-commit] seed start DIR\n\nWithout a model, think is practice: replies are simulated and nothing leaves your machine.\nWith one, your words go to the model you chose and may cost money. Choose it with m on the menu\n(saved in ~/.config/tinkery/model.json for later launches) or with --shape-pi for one launch.\nNothing runs on its own. Only typing confirm or `seed new` saves a goal, and saving starts no work.\nInside, F2 runs the action the key bar names, F1 lists the rest by number, and Esc goes back.\n\n{options}\nTINKERY_NODE Node for local voice (otherwise found on PATH). Voice stays on your machine; installing it asks first."
     )
 }
 
@@ -213,6 +213,8 @@ pub enum Args {
         /// `--wait-seconds`, when given before `seed`.
         wait_seconds: Option<usize>,
     },
+    /// `garden list`, `garden read` or `garden save`: the words after `garden`. Needs no launch.
+    Garden(Vec<String>),
     /// Open Tinkery, or run `seed new`, `seed step` or `seed start`, with these options.
     Run(Options),
 }
@@ -270,6 +272,12 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     };
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
+        if arg == "garden" {
+            if !options.values.is_empty() {
+                return Err("garden takes no options before it".into());
+            }
+            return Ok(Args::Garden(args.collect()));
+        }
         if arg == "seed" {
             let rest = args.by_ref().collect::<Vec<_>>();
             // Reads return here, before any launch setup can touch stored state.

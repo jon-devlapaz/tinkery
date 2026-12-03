@@ -46,6 +46,9 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   In a Git project, Enter saves fresh words at once in the garden you saved in last. The first save names a garden.
   Then F1 can move the save, make it a decision, or clarify it into a goal.
   A saved thought keeps your exact words. A confirmed goal also keeps its private session and Think record.
+- **Gardens as JSON:** `tinkery garden list DIR`, `garden read DIR GARDEN` and `garden save DIR GARDEN`
+  serve the project's gardens to another surface, such as the web app. `save` files the exact
+  words from standard input as a thought. A repeated save keeps the first page. Reads write nothing.
 - **Tend:** open Tend, pick a goal garden, then open a saved thought, decision or goal.
   Each page states when it was first saved, and a garden lists pages oldest first.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).
