@@ -301,6 +301,7 @@ fn malformed_json_fails_but_empty_partial_parts_display_without_fabrication() {
 }
 #[test]
 fn claimed_citations_remain_exact_and_grapheme_safe_even_without_parts() {
+    // A support that misquotes the person is dropped with a note, and the reading stands.
     for span in [
         serde_json::json!({"source":2,"quote":"Exact"}),
         serde_json::json!({"source":1,"quote":"invented"}),
@@ -310,6 +311,28 @@ fn claimed_citations_remain_exact_and_grapheme_safe_even_without_parts() {
         serde_json::json!({"source":"1","quote":"invented"}),
         serde_json::json!({"source":"1","quote":"👩"}),
         serde_json::json!({"source":"1","quote":"Exact","occurrence":1}),
+    ] {
+        for raw in [
+            serde_json::json!({"supports":[span.clone()]}),
+            serde_json::json!({"framings":[{"supports":[span.clone()]}]}),
+        ] {
+            let mut changes = vec![];
+            let guess = Guess::decode(&raw.to_string(), &request(), &mut changes).unwrap();
+            let kept: usize = guess.framings.iter().map(|f| f.supports.len()).sum();
+            assert_eq!(kept, 0, "{raw}");
+            assert!(
+                changes.iter().any(|c| c.starts_with("Dropped a support:")),
+                "{raw}: {changes:?}"
+            );
+        }
+        let misfit = serde_json::json!({"misfits":[span]});
+        assert!(
+            Guess::decode(&misfit.to_string(), &request(), &mut vec![]).is_err(),
+            "{misfit}"
+        );
+    }
+    // A malformed support still refuses the reading.
+    for span in [
         serde_json::json!({"source":"1","quote":"Exact","occurrence":"0"}),
         serde_json::json!({"source":"-1","quote":"Exact"}),
         serde_json::json!({"source":"+1","quote":"Exact"}),
@@ -322,26 +345,16 @@ fn claimed_citations_remain_exact_and_grapheme_safe_even_without_parts() {
         serde_json::json!({"source":true,"quote":"Exact"}),
         serde_json::json!({"quote":"Exact"}),
     ] {
-        // A support that misquotes the person is dropped with a note; a malformed one refuses.
         for raw in [
             serde_json::json!({"supports":[span.clone()]}),
             serde_json::json!({"framings":[{"supports":[span.clone()]}]}),
+            serde_json::json!({"misfits":[span]}),
         ] {
-            let mut changes = vec![];
-            if let Ok(guess) = Guess::decode(&raw.to_string(), &request(), &mut changes) {
-                let kept: usize = guess.framings.iter().map(|f| f.supports.len()).sum();
-                assert_eq!(kept, 0, "{raw}");
-                assert!(
-                    changes.iter().any(|c| c.starts_with("Dropped a support:")),
-                    "{raw}: {changes:?}"
-                );
-            }
+            assert!(
+                Guess::decode(&raw.to_string(), &request(), &mut vec![]).is_err(),
+                "{raw}"
+            );
         }
-        let misfit = serde_json::json!({"misfits":[span]});
-        assert!(
-            Guess::decode(&misfit.to_string(), &request(), &mut vec![]).is_err(),
-            "{misfit}"
-        );
     }
     let (b, _) = parsed(
         r#"{"parts":{"who":"I","outcome":"read"},"supports":[{"source":1,"quote":"Café 👩‍💻"}]}"#,

@@ -299,7 +299,8 @@ fn a_failed_last_send_cannot_pass_against_a_retained_old_reading() {
 fn readable_invalid_shaping_still_counts_a_review_before_rejection() {
     let mut data = dataset();
     let mut invalid = reading();
-    invalid["supports"] = json!([{"source": 1, "quote": "TEST invented quote", "occurrence": 0}]);
+    // A misquoted support is dropped (#1182); an invented misfit span still refuses.
+    invalid["misfits"] = json!([{"source": 1, "quote": "TEST invented quote", "occurrence": 0}]);
     data["replies"][0] = reply("shaping", invalid);
     let (_, report) = evaluate(data, 2);
     assert_eq!(report["requests"]["used"], 2);
