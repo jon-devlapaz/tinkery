@@ -330,14 +330,16 @@ fn an_inference_citing_an_inference_rests_on_the_observations_under_it() {
             fact("read-b", "observation"),
             bounded("first", json!(["read-a"])),
             bounded("second", json!(["read-b", "first", "read-a"])),
+            // A diamond: third reaches first directly and through second.
+            bounded("third", json!(["second", "first"])),
         ],
-        Some(json!(["second"])),
+        Some(json!(["third"])),
     );
     ask_step(&session, &ask, root.path());
     let state = read(&session).unwrap().state;
-    let second = nodes(&state)
-        .into_iter()
-        .find(|n| n["id"] == "second")
-        .unwrap();
-    assert_eq!(second["supported_by"], json!(["read-b", "read-a"]));
+    let support = |id: &str| {
+        nodes(&state).into_iter().find(|n| n["id"] == id).unwrap()["supported_by"].clone()
+    };
+    assert_eq!(support("second"), json!(["read-b", "read-a"]));
+    assert_eq!(support("third"), json!(["read-b", "read-a"]));
 }
