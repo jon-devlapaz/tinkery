@@ -1041,7 +1041,7 @@ pub fn change_draft(
 }
 
 /// The label of a decision recorded from a change the operator asked for in a seed draft.
-pub const CHANGE: &str = "Change to Tink Contract draft";
+pub const CHANGE: &str = crate::seed_me::ready::CHANGE;
 
 /// The label of a decision recorded from an objection to an assumption.
 pub const OBJECTION: &str = "Instead of assuming";
