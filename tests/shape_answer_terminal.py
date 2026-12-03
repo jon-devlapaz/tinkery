@@ -1608,6 +1608,27 @@ def revise_the_draft(width, height):
 
 
 
+def risk_as_statement(width, height):
+    """Round 14 dogfood: a check's statement was its own risk, so the Tink asked for the failure."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-risk-statement-') as directory:
+        cwd = Path(directory).resolve()
+        session = make(cwd / 'TEST-sessions', question=False)
+        checks = json.loads(json.dumps(SEED['checks']))
+        checks[0]['risks'] = ['refusals never show private text']
+        run = Run(cwd, width, height, budget=1, replies=[{**SEED, 'found': [], 'checks': checks}])
+        try:
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, 'as the statement; state what must hold, and keep the risk in risks')
+            assert not (session / 'seed-contract.md').exists(), 'A check that states its risk was saved'
+            argv = run.calls()[0]['argv']
+            prompt = argv[argv.index('--system-prompt') + 1]
+            assert 'Tinkery refuses a check whose statement repeats one of its risks' in prompt, prompt
+            print(f'Shape risk as statement passed at {width}x{height}: refused, no seed, 1 stub call')
+        finally:
+            run.close()
+
+
 def revise_after_a_refused_redraft(width, height):
     """Round 2 dogfood: a refused redraft stranded the saved change behind the old draft.
     The change outdates r1, so Enter redrafts it, also after leaving and reopening."""
@@ -1857,6 +1878,7 @@ if __name__ == '__main__':
         teach_back_retry(*size)
         revise_the_draft(*size)
         revise_after_a_refused_redraft(*size)
+        risk_as_statement(*size)
         closing_summary(*size)
         completion_reviews(*size)
         captured_reply_recovery(*size)

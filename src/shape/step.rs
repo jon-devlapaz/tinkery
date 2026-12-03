@@ -1291,6 +1291,13 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                         "Tink draft reply check \"{statement}\" field risks must be a list of one-line risks in the operator's words."
                     ));
                 };
+                // Round 14 dogfood: a check's statement was its own risk, so it asked for the failure.
+                let plain = |text: &str| text.trim().trim_end_matches('.').to_lowercase();
+                if let Some(risk) = words.iter().find(|w| plain(w) == plain(statement)) {
+                    return Err(format!(
+                        "Tink draft reply check \"{statement}\" states its risk \"{risk}\" as the statement; state what must hold, and keep the risk in risks."
+                    ));
+                }
                 risks.extend(words.into_iter().map(|w| Risk {
                     words: w.to_owned(),
                     covered: Cover::Check(statement.to_owned()),
