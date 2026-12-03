@@ -2511,6 +2511,14 @@ fn prompt_credits_shape_with_the_ledger_decisions_it_settled() {
 }
 
 #[test]
+fn prompt_asks_each_assumption_why_to_read_alone() {
+    // Round 32 dogfood: a Tink's Assumed list read "Either answer to the question above ...".
+    let prompt = step::prompt();
+    assert!(prompt.contains("Each why must read alone in the Tink's Assumed list"));
+    assert!(!prompt.contains("why either answer leaves the work about the same"));
+}
+
+#[test]
 fn prompt_splits_a_pre_mortem_answer_into_its_risks() {
     // Rounds 16, 18 and 19 dogfood: an answer naming two risks became one risk on one check.
     assert!(step::prompt().contains(

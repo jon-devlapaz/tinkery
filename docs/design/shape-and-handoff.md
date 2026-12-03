@@ -1027,7 +1027,8 @@ round 28 dogfood typed one, and the kept default refused a draft and repeated a 
   so a Tink that asked nothing still shows every choice made without the operator. A draft
   reply is refused unless `assumed` lists at most five defaults, each with text and why; `[]` says the draft chose none. An optional list
   was left out in 2 of 2 real drafts. They appear
-  in the seed's Assumed block. The draft has no question to show them under. A default the
+  in the seed's Assumed block. The draft has no question to show them under. The prompt asks each
+  why to name both choices and read alone there (round 32 dogfood read "the question above"). A default the
   operator objected to never returns, because their decision replaces it.
 - A draft reply must also list `readings`: each place the goal reads two ways that build different
   things, as `chosen`, `other` and `why` ([#942](https://github.com/jon-devlapaz/tinkery/issues/942)).
