@@ -589,7 +589,7 @@ def case(name, width=100, height=30):
                 del replies[0]['options'][0]['undo']
         if name == 'assumptions':
             question = False
-            replies = [{**QUESTION, 'assumed': [{'text': 'TEST notes are Markdown', 'why': 'TEST either format works'}]}]
+            replies = [{**QUESTION, 'assumed': [{'text': 'TEST notes are Markdown.', 'why': 'TEST either format works'}]}]
         if name == 'nothing found':
             replies = [{k: v for k, v in {**QUESTION, 'found': []}.items() if k != 'supported_by'}, {**SEED, 'found': []}]
         session = make(sessions, question=question, operator=operator)
@@ -680,8 +680,8 @@ def case(name, width=100, height=30):
             elif name == 'assumptions':
                 run.wait("Shape hasn't asked its next question yet.")
                 run.send(F2, "I'll assume these unless you object (F1, then Object to an assumption):")
-                run.wait('1. TEST notes are Markdown (why: TEST either format works)')
-                assert helper.load(session)['assumed'] == [{'text': 'TEST notes are Markdown', 'why': 'TEST either format works'}]
+                run.wait('1. TEST notes are Markdown. (why: TEST either format works)')
+                assert helper.load(session)['assumed'] == [{'text': 'TEST notes are Markdown.', 'why': 'TEST either format works'}]
                 assert len(run.calls()) == 1
                 # Asked which, typing is not words; Esc keeps them, then Object and its number objects.
                 before = files(sessions)
@@ -690,7 +690,9 @@ def case(name, width=100, height=30):
                 run.send(b'\x1b', 'Nothing was changed.')
                 assert files(sessions) == before, 'Asking which or Esc wrote'
                 run.choose('Object', 'Which assumption do you object to?')
-                run.send(b'1', 'Not assumed: TEST notes are Markdown.')
+                # Round 29 dogfood: a default ending in "." read "Markdown.. It's".
+                run.send(b'1', "Not assumed: TEST notes are Markdown. It's an open question now")
+                assert '..' not in run.flat(), run.screen.text()
                 ledger = helper.load(session)
                 assert ledger['assumed'] == [], ledger['assumed']
                 objection = next(n for n in ledger['nodes'] if n.get('label') == 'Instead of assuming')
