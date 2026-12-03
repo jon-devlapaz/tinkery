@@ -1,4 +1,4 @@
-"""`tinkery garden`: list, read and save thoughts as JSON, for a surface other than the terminal.
+"""`tinkery garden`: list, read, save, move and retype thoughts as JSON, for a surface other than the terminal.
 Uses the real binary in a temporary TEST project. No provider and no model calls."""
 import json
 import re
@@ -85,5 +85,44 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-garden-') as directory:
         assert done.returncode != 0 and 'garden takes no options before it' in done.stderr, done
     assert len(pages()) == 1, pages()
     assert not (root / 'home/.local').exists()
+
+    # Read names each page, so a surface can move or turn exactly that page.
+    code, answer, _ = garden('read', str(project), 'TEST ideas')
+    name = answer['pages'][0]['page']
+    assert name == page.name, answer
+    garden('save', str(project), 'TEST later', words=b'another garden')
+
+    # A move keeps the very same bytes, stamp included, and the page leaves its old garden.
+    code, answer, _ = garden('move', str(project), 'TEST ideas', name, 'TEST later')
+    assert code == 0 and answer == {'from': 'TEST ideas', 'to': 'TEST later', 'page': name}, answer
+    moved = project / 'tink-wiki/gardens/TEST later/thinks' / name
+    assert moved.read_bytes() == on_disk and not page.exists()
+
+    # Marking it a decision changes only the heading; marking it a thought restores every byte.
+    code, answer, _ = garden('retype', str(project), 'TEST later', name, 'decision')
+    assert code == 0 and answer['kind'] == 'decision' and answer['page'].startswith('decision-'), answer
+    decided = moved.with_name(answer['page'])
+    assert decided.read_bytes() == b'# Decision' + on_disk.removeprefix(b'# Thought')
+    code, answer, _ = garden('read', str(project), 'TEST later')
+    # The decision keeps its first-saved time, so it still sorts before the later thought.
+    assert [p['kind'] for p in answer['pages']] == ['decision', 'thought'], answer
+    code, answer, _ = garden('retype', str(project), 'TEST later', decided.name, 'thought')
+    assert code == 0 and moved.read_bytes() == on_disk and not decided.exists(), answer
+
+    # Refusals say why in one line and change nothing.
+    before = {p: (project / p).read_bytes() for p in pages()}
+    for args, reason in [
+        (('move', str(project), 'TEST later', name, 'TEST later'), 'already in that garden'),
+        (('move', str(project), 'TEST later', name, 'TEST nowhere'), 'no garden named'),
+        (('move', str(project), 'TEST later', '../TEST ideas/thinks/' + name, 'TEST ideas'), 'not in this garden'),
+        (('move', str(project), 'TEST later', name.upper(), 'TEST ideas'), 'not in this garden'),
+        (('retype', str(project), 'TEST later', name, 'thought'), 'already a thought'),
+        (('retype', str(project), 'TEST later', name, 'goal'), 'usage: tinkery garden'),
+    ]:
+        code, answer, error = garden(*args)
+        assert code == 1 and reason in error, (args, code, error)
+        assert error.startswith('Tinkery refused: ') and error.count('\n') == 1, error
+    assert {p: (project / p).read_bytes() for p in pages()} == before
+    assert not (project / 'tink-wiki/gardens/TEST nowhere').exists()
 
 print(json.dumps({'case': 'garden command', 'live_calls': 0}))

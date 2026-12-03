@@ -267,3 +267,155 @@ fn garden_names_follow_the_stored_spelling_and_ignore_unrelated_wiki_files() {
         [WikiEntry::Thought("only the original".into())]
     );
 }
+
+fn page_bytes(root: &TempDir, garden: &str, entry: &WikiEntry) -> Vec<u8> {
+    fs::read(
+        root.path()
+            .join("tink-wiki/gardens")
+            .join(garden)
+            .join("thinks")
+            .join(entry.filename()),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_move_keeps_the_same_page_and_refuses_anything_it_cannot_keep_whole() {
+    let (root, wiki) = initialized();
+    let words = "  Moved words λ\r\n\t ";
+    let thought = WikiEntry::Thought(words.into());
+    wiki.file_thought("from", words).unwrap();
+    wiki.file_thought("to", "already here").unwrap();
+    let before = page_bytes(&root, "from", &thought);
+    let name = thought.filename();
+
+    // Refusals change nothing and create no garden.
+    for (from, page, to, reason) in [
+        ("from", name.as_str(), "from", "already in that garden"),
+        ("from", name.as_str(), "nowhere", "no garden named"),
+        ("from", "../to/thinks/x.md", "to", "not in this garden"),
+        ("from", name.as_str(), "../to", "Use a garden name"),
+        ("from", &name.to_uppercase(), "to", "not in this garden"),
+        ("from", "thought-0.md", "to", "not in this garden"),
+    ] {
+        let error = wiki.move_page(from, page, to).unwrap_err();
+        assert!(error.contains(reason), "{page}: {error}");
+    }
+    assert!(!root.path().join("tink-wiki/gardens/nowhere").exists());
+
+    wiki.move_page("from", &name, "to").unwrap();
+    assert!(wiki.entries("from").unwrap().items.is_empty());
+    assert_eq!(
+        page_bytes(&root, "to", &thought),
+        before,
+        "same bytes, same stamp"
+    );
+
+    // A page with the same words saved at another time stays; both pages are kept.
+    wiki.file_thought("from", words).unwrap();
+    let error = wiki.move_page("from", &name, "to").unwrap_err();
+    assert!(error.contains("from another save"), "{error}");
+    assert_eq!(page_bytes(&root, "to", &thought), before);
+    assert_eq!(
+        wiki.entries("from").unwrap().items,
+        std::slice::from_ref(&thought)
+    );
+
+    // An interrupted move (the page linked into both) finishes on a repeat.
+    let thinks = |g: &str| root.path().join("tink-wiki/gardens").join(g).join("thinks");
+    fs::remove_file(thinks("from").join(&name)).unwrap();
+    fs::hard_link(thinks("to").join(&name), thinks("from").join(&name)).unwrap();
+    wiki.move_page("from", &name, "to").unwrap();
+    assert!(!thinks("from").join(&name).exists());
+    assert_eq!(page_bytes(&root, "to", &thought), before);
+
+    // Think undoing a page that already moved away finds nothing to undo, and says so plainly.
+    wiki.unfile("from", &thought).unwrap();
+}
+
+#[test]
+fn a_goal_never_moves_or_turns() {
+    let (_root, wiki) = initialized();
+    let private = tempdir().unwrap();
+    let ledger = serde_json::json!({"schema_version": 1, "session_id": "1-TEST", "goal": "A goal"});
+    fs::write(
+        private.path().join("ledger.json"),
+        serde_json::to_vec(&ledger).unwrap(),
+    )
+    .unwrap();
+    wiki.file_goal("garden", private.path(), "A goal", &["words".into()], &[])
+        .unwrap();
+    wiki.file_thought("other", "x").unwrap();
+    let goal = wiki.entries("garden").unwrap().items.remove(0);
+    let error = wiki
+        .move_page("garden", &goal.filename(), "other")
+        .unwrap_err();
+    assert!(error.contains("Goals stay"), "{error}");
+    let error = wiki.retype("garden", &goal.filename(), true).unwrap_err();
+    assert!(error.contains("Goals stay"), "{error}");
+    assert_eq!(wiki.entries("garden").unwrap().items, [goal]);
+}
+
+#[test]
+fn turning_a_thought_into_a_decision_changes_only_the_heading() {
+    let (root, wiki) = initialized();
+    let words = "Decide this λ\r\n\t ";
+    let thought = WikiEntry::Thought(words.into());
+    let decision = WikiEntry::Decision(words.into());
+    wiki.file_thought("garden", words).unwrap();
+    let before = page_bytes(&root, "garden", &thought);
+
+    assert_eq!(
+        wiki.retype("garden", &thought.filename(), true).unwrap(),
+        decision.filename()
+    );
+    assert_eq!(
+        wiki.entries("garden").unwrap().items,
+        std::slice::from_ref(&decision)
+    );
+    let after = page_bytes(&root, "garden", &decision);
+    assert_eq!(
+        after.strip_prefix(b"# Decision".as_slice()),
+        before.strip_prefix(b"# Thought".as_slice())
+    );
+    let error = wiki
+        .retype("garden", &decision.filename(), true)
+        .unwrap_err();
+    assert!(error.contains("already a decision"), "{error}");
+
+    // And back: the very same bytes as first saved.
+    wiki.retype("garden", &decision.filename(), false).unwrap();
+    assert_eq!(page_bytes(&root, "garden", &thought), before);
+
+    // A page from before stamps stays without one.
+    let thinks = root.path().join("tink-wiki/gardens/garden/thinks");
+    let old = WikiEntry::Thought("unstamped".into());
+    fs::write(thinks.join(old.filename()), "# Thought\n\nunstamped").unwrap();
+    wiki.retype("garden", &old.filename(), true).unwrap();
+    assert_eq!(
+        fs::read_to_string(thinks.join(WikiEntry::Decision("unstamped".into()).filename()))
+            .unwrap(),
+        "# Decision\n\nunstamped"
+    );
+
+    // An interrupted turn (both pages, equal bytes) finishes on a repeat.
+    fs::write(thinks.join(thought.filename()), &before).unwrap();
+    let turned = [
+        b"# Decision".as_slice(),
+        before.strip_prefix(b"# Thought".as_slice()).unwrap(),
+    ]
+    .concat();
+    fs::write(thinks.join(decision.filename()), &turned).unwrap();
+    wiki.retype("garden", &thought.filename(), true).unwrap();
+    assert!(!thinks.join(thought.filename()).exists());
+
+    // The same words kept as a decision at another time stay, and so does the thought.
+    wiki.file_thought("garden", words).unwrap();
+    let thought_now = page_bytes(&root, "garden", &thought);
+    let error = wiki
+        .retype("garden", &thought.filename(), true)
+        .unwrap_err();
+    assert!(error.contains("from another save"), "{error}");
+    assert_eq!(page_bytes(&root, "garden", &thought), thought_now);
+    assert_eq!(page_bytes(&root, "garden", &decision), turned);
+}
