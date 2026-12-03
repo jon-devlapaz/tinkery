@@ -93,7 +93,8 @@ The possessive suffix stays attached: `Shape` + `Shape's goal list shows…` bec
 `Shape's goal list shows…`, not `Shape Shape's…`. Other word prefixes stay intact.
 
 Otherwise, an outcome starting with an uppercase letter, or with code such as `init()`
-(a first word holding `(`, a backtick or `_`), is treated as a standalone statement: `[Outcome], for [who]`, with `I` becoming `me`. Both parts keep their
+(a first word holding `(`, a backtick or `_`; the prompt asks for backticks), is treated as
+a standalone statement: `[Outcome], for [who]`, with `I` becoming `me`. Both parts keep their
 spelling; names at the start of an outcome are not lowercased. For example,
 `developers` + `Count words` becomes `Count words, for developers`. A lowercase
 predicate keeps the subject-first composition above. The optional situation follows
