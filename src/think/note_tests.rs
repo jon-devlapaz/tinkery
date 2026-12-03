@@ -297,3 +297,37 @@ fn logical_and_wrapped_rows_reach_beyond_u16_without_aliasing() {
     assert_eq!(wrapped.index_at(65536, 0), 65536 * 3);
     assert_eq!(wrapped.index_at(69999, 0), 69999 * 3);
 }
+
+#[test]
+fn a_space_at_a_full_rows_end_hangs_instead_of_starting_the_next_row() {
+    // Round 23 dogfood: the dump pane showed " ceiling sags" and " dedupe" at row starts.
+    let text = "under the felt  ceiling sags";
+    let mut note = Note::new(text);
+    note.cursor = text.len();
+    let wrapped = note.wrap(14);
+    assert_eq!(
+        wrapped.lines,
+        ["under the felt", "ceiling sags"],
+        "rows break between words, with no space carried over"
+    );
+    assert!(wrapped.lines.iter().all(|line| !line.starts_with(' ')));
+    let hanging = text.find("  ceiling").unwrap();
+    for index in [hanging, hanging + 1] {
+        let (_, row, column) = wrapped
+            .positions
+            .iter()
+            .find(|(i, _, _)| *i == index)
+            .unwrap();
+        assert_eq!((*row, *column), (0, 14), "both spaces hang past row 0");
+    }
+    assert_eq!(wrapped.index_at(0, 14), hanging);
+    assert_eq!(wrapped.index_at(1, 0), text.find("ceiling").unwrap());
+    assert_eq!(wrapped.cursor, (1, 12));
+    let mut typed = Note::new("");
+    typed.insert("abcd ").unwrap();
+    assert_eq!(
+        typed.wrap(4).cursor,
+        (1, 0),
+        "a typed space at a full row moves the caret on"
+    );
+}

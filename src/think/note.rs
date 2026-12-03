@@ -312,7 +312,8 @@ impl Note {
     }
 
     /// The text laid out in `width` columns: words move whole to the next row when they fit
-    /// on one, longer ones break. Every view uses this, so the caret drawn is the caret edited.
+    /// on one, longer ones break, and a space that ends a full row hangs past its edge instead
+    /// of starting the next row. Every view uses this, so the caret drawn is the caret edited.
     pub fn wrap(&self, width: u16) -> Wrapped {
         let width = usize::from(width.max(2));
         let graphemes: Vec<_> = self.text.grapheme_indices(true).collect();
@@ -336,6 +337,12 @@ impl Note {
             }
             let display = Self::display(grapheme);
             let cells = display.trim_end_matches('\n').width();
+            // A space that ends a full row hangs past its edge, unseen, so no row starts with one.
+            if column + cells > width && column > 0 && display.chars().all(char::is_whitespace) {
+                positions.push((index, row, width));
+                column = width;
+                continue;
+            }
             if column + cells > width {
                 lines.push(String::new());
                 row += 1;
