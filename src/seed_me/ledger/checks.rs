@@ -309,7 +309,8 @@ pub(crate) fn validate_goal_checks(goal: &str, records: &Value) -> Result<()> {
         }
         _ => {
             return Err(format!(
-                "No Tink was drafted: keep these complete Done when lines unchanged, each in its own check statement: {} Separate checks may supplement them, not replace their sequence or qualifiers.",
+                "No Tink was drafted: keep these complete Done when lines unchanged, each in its own check \
+                 statement: {} Separate checks may supplement them, not replace their sequence or qualifiers.",
                 missing
                     .iter()
                     .map(|c| format!("({c})"))
