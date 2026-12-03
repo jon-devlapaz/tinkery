@@ -990,7 +990,9 @@ is recorded as unknown. It blocks nothing, and a goal that names no issue reads 
   but a draft may copy risks from a delegated agent's answer; Tinkery labels them as that agent's words.
   Tinkery adds each risk under Risks and verification, so the operator confirms each out-of-scope line
   with the Tink ([#1010](https://github.com/jon-devlapaz/tinkery/issues/1010): a pilot pre-mortem named
-  two risks that no check covered). It cannot tell whether the list names every risk in the answer.
+  two risks that no check covered). Once the list names any risk, each sentence or clause of the
+  answer must hold one, or Tinkery refuses the draft (round 22 dogfood: the second sentence was a
+  second risk, and no check carried it). It cannot tell two risks apart inside one clause.
 - The step investigates counter-example and outside-view probes as typed inference or unknown
   findings, asks instead of drafting when either raises an operator-only decision, and records
   consequences and a `Where we did not look:` line in Risks and verification. Only asked and

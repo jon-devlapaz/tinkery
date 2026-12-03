@@ -977,7 +977,9 @@ command-line tool or diff-only judgment needs none. Do not invent a server for i
 
 /// The Tink's pre-mortem lines: each risk in the answer's words, with the check that must fail if
 /// it happens or the out-of-scope line confirmed with the Tink. Refuses words not in the settled
-/// `answer` and an operator's substantive answer with no risk named. A delegated answer owes no list. It cannot tell whether every risk was named (#1010).
+/// `answer`, an operator's substantive answer with no risk named, and, once any risk is named, a
+/// sentence or clause of the answer that carries none. A delegated answer owes no list. Two risks
+/// inside one clause still pass unnoticed (#1010).
 fn pre_mortem_block(
     answer: Option<answering::PreMortem<'_>>,
     risks: &[Risk],
@@ -1017,6 +1019,25 @@ fn pre_mortem_block(
             "."
         };
         block.push_str(&format!("- Risk: \"{}\"{stop} {line}\n", risk.words));
+    }
+    // Round 22 dogfood: the answer's second sentence was a second risk, and no check carried it.
+    if let Some(answer) = answer.filter(|_| !risks.is_empty())
+        && let Some(clause) = crate::goal::clause_texts(answer.words)
+            .into_iter()
+            .find(|clause| {
+                !risks.iter().any(|risk| {
+                    let words = risk
+                        .words
+                        .trim()
+                        .trim_end_matches(['.', '!', '?', ';', ',']);
+                    clause.contains(words) || words.contains(clause.as_str())
+                })
+            })
+    {
+        return refuse(format!(
+            "the pre-mortem answer's part \"{clause}\" carries no risk; give each way it could go \
+             wrong its own risk in its words, on the check that would fail, or an out_of_scope line"
+        ));
     }
     Ok((!risks.is_empty()).then_some(block))
 }
