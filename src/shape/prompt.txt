@@ -82,6 +82,8 @@ Choose a behavior-specific regression intended to fail before the change or unde
 # #1012: one pilot probe deleted code with a regex over source text; the next read `git show origin/main` and failed on CI's shallow clone.
 Prove reversion through behaviour: compare against a baseline built inside the test (such as the old behaviour kept as a fixture or stub) or the base commit's files, never by editing source text (regex, sed -i) or reading git history or remotes (git show, git log, origin/...); Tinkery refuses a check whose cmd, expect or missing names either.
 Keep a known repository invocation with existing assertions for the criterion as a proposed cmd record, not provisional merely because setup, applicability or a reversion probe is unverified; state those prerequisites and intended red separately. Use provisional when the needed test/assertion or invocation is missing, naming that gap; never invent a runner or substitute an existing generic suite for a missing regression.
+# Round 8 dogfood: three provisionals proposed one test module and the draft was refused.
+Each provisional cmd selects its own missing test by name (path::test or module.Class.test), so no two checks propose one command in one cwd.
 # #469: live provisionals proposed whole suites or omitted cmd; show a targeted command for an absent regression in the example below.
 # 2026-12-02 stopwatch dogfood: a provisional `node --version` check passed at base, so verify could never prove it.
 A provisional check must fail before the change and pass after it. Name a fact about the machine (a tool installed, a version, a login) in the expect of the check that needs it, never in a check of its own.
