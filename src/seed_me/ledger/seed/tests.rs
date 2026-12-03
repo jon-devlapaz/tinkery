@@ -60,7 +60,7 @@ fn confirmation_keeps_source_whitespace_for_people_and_agents() {
                 (
                     3,
                     "agent",
-                    "; caller-declared declared: agent; typed confirm at this terminal; declaration is not verified identity",
+                    "; declared: agent; typed confirm at this terminal; declaration is not verified identity",
                 )
             } else {
                 (2, "human", "")
@@ -119,7 +119,7 @@ fn historical_trimmed_confirmation_notes_and_receipts_still_verify_unchanged() {
         // Freeze the old source/note pair explicitly. Historical writers discarded
         // surrounding whitespace before storing both fields; reads cannot recover it.
         let legacy_note = if actor.context().is_some() {
-            "Confirmed by: \"TEST confirmation only; caller-declared declared: agent; typed confirm at this terminal; declaration is not verified identity\" (revision r1, 2026-10-19). Not approved for implementation."
+            "Confirmed by: \"TEST confirmation only; declared: agent; typed confirm at this terminal; declaration is not verified identity\" (revision r1, 2026-10-19). Not approved for implementation."
         } else {
             "Confirmed by: \"TEST confirmation only\" (revision r1, 2026-10-19). Not approved for implementation."
         };
