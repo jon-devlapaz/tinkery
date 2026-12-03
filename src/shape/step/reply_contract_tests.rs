@@ -1600,14 +1600,15 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
     let mut on_check = valid_reply();
     on_check["checks"][2]["risks"] = json!(["the order changes on reload"]);
     on_check["checks"][1]["risks"] = json!(["None of the above moves out of last place"]);
-    on_check["risks"] = json!([{"risk": "or the order changes", "out_of_scope": "TEST not here"}]);
+    on_check["risks"] =
+        json!([{"risk": "or the order changes on reload.", "out_of_scope": "TEST not here"}]);
     let (on_check_session, done) = drafted_after(root.path(), words, &on_check);
     assert_eq!(done, Ok(Done::Drafted));
     let on_check_seed = seed_text(&on_check_session);
     for line in [
         "- Risk: \"None of the above moves out of last place\". Check: New output is correct.",
         "- Risk: \"the order changes on reload\". Check: The result feels calm.",
-        "- Risk: \"or the order changes\". Out of scope: TEST not here",
+        "- Risk: \"or the order changes on reload.\" Out of scope: TEST not here",
     ] {
         assert!(on_check_seed.contains(line), "{line}\n{on_check_seed}");
     }

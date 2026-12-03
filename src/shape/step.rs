@@ -1010,7 +1010,13 @@ fn pre_mortem_block(
             Cover::Check(statement) => format!("Check: {statement}"),
             Cover::OutOfScope(line) => format!("Out of scope: {line}"),
         };
-        block.push_str(&format!("- Risk: \"{}\". {line}\n", risk.words));
+        // Round 8 dogfood: words that end a sentence read `too.". Check:` with a second period.
+        let stop = if risk.words.ends_with(['.', '!', '?']) {
+            ""
+        } else {
+            "."
+        };
+        block.push_str(&format!("- Risk: \"{}\"{stop} {line}\n", risk.words));
     }
     Ok((!risks.is_empty()).then_some(block))
 }
