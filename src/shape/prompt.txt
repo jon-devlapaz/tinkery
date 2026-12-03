@@ -71,6 +71,7 @@ Tinkery owns the artifact layout and recorded blocks; refer to them rather than 
 # #298: separate persistence and return checks lost the complete lend-return-restart scenario.
 # #432: the goal joins Done when with "; " while answered_in_think and the ledger draft list it in parts; 8 of 21 live refusals split the joined line or changed its letter case.
 In checks, copy each Done when line from goal (without its heading or bullet marker) unchanged into its own record's statement, one record per line, with its letter case and "; " joins, preserving the full sequence and qualifiers; the same criteria listed in parts elsewhere in the input are context, not separate lines; separate checks may supplement it, not replace it.
+A check that covers a Must not line keeps its "Must not: " in the statement ("Must not: add a new dependency."); without it, the statement asks for what the goal forbids and the draft is refused.
 Use the attached Check records schema for saved fields, plus failure_case on every check. Tinkery stores the records and inserts the ledger-rendered card, so never include Acceptance criteria in confirming.
 Copy any already-settled command, expected output and working directory exactly into its record; cwd is relative to the repository root.
 For a code-checkable criterion, propose a concrete command from reading repository tests, scripts or CI; cite the command's source path and lines in source, and label it proposed until the operator confirms the seed.
@@ -86,7 +87,7 @@ Keep a known repository invocation with existing assertions for the criterion as
 Each provisional cmd selects its own missing test by name (path::test or module.Class.test), so no two checks propose one command in one cwd.
 # #469: live provisionals proposed whole suites or omitted cmd; show a targeted command for an absent regression in the example below.
 # 2026-12-02 stopwatch dogfood: a provisional `node --version` check passed at base, so verify could never prove it.
-A provisional check must fail before the change and pass after it. Name a fact about the machine (a tool installed, a version, a login) in the expect of the check that needs it, never in a check of its own.
+A provisional check must fail before the change and pass after it. The one exception is a guard for behavior that already holds, such as a Must not line: its missing test passes before and after the change, and its expect names the over-broad change it catches. Name a fact about the machine (a tool installed, a version, a login) in the expect of the check that needs it, never in a check of its own.
 For missing behavior, draft a provisional check:
 Read runner configuration and existing test names.
 Prefer a new behavior-named test file whose path doesn't exist yet (tests/test_<new_behavior>.py or <dir>/<new_behavior>.test.ts).

@@ -2426,6 +2426,16 @@ fn prompt_states_the_shared_command_refusal_before_a_draft_meets_it() {
 }
 
 #[test]
+fn prompt_states_the_must_not_statement_refusal_before_a_draft_meets_it() {
+    // Round 12 dogfood: checks stated "add a new dependency." bare and the draft was refused.
+    let prompt = step::prompt();
+    assert!(prompt.contains("A check that covers a Must not line keeps its \"Must not: \" in the statement"));
+    // The same draft called a missing guard test "a known tension with the provisional rule".
+    assert!(prompt.contains("The one exception is a guard for behavior that already holds"));
+    assert!(prompt.contains("its expect names the over-broad change it catches"));
+}
+
+#[test]
 fn prompt_recovery_does_not_turn_existing_behavior_into_a_new_goal_choice() {
     let prompt = step::prompt();
     assert!(prompt.contains("If the repo already appears to meet the confirmed goal, propose verification and repairs only for demonstrated gaps"));
