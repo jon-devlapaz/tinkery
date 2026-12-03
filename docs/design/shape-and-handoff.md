@@ -896,7 +896,8 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   Review refusals name the mismatched check or case/check counts; a reply that also splits a
   Done when line hears both faults in one refusal. A check that keeps a Done when line whole but
   changes only its letter case, or repeats the `Done when:` label, is saved in the goal's own words;
-  other wording still refuses.
+  other wording still refuses. A check that states a whole `Must:` item without its label is saved
+  as `Must: ` and the goal's item.
   A new draft's check that repeats a Must not line without its `must not` is refused, because it
   asks for what the goal forbids; the same refusal also names any missing command or manual steps.
   A missing check source explains what can establish it without inventing evidence. Enter retries explicitly,

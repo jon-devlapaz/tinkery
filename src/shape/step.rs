@@ -1087,6 +1087,23 @@ fn restore_done_when(goal: &str, checks: &mut [Value]) {
     }
 }
 
+/// Restore a goal's "Must:" label where a check states that Must item without it. Round 27
+/// dogfood: "valid tokens and every other error behave ..." read as a broken sentence and no
+/// longer said it was a Must. Only a whole item, ignoring case and a final period, is restored.
+fn restore_must_label(goal: &str, checks: &mut [Value]) {
+    let bare = |s: &str| s.trim().trim_end_matches('.').trim().to_lowercase();
+    for item in ledger::goal_items(goal, "Must:") {
+        for check in checks.iter_mut() {
+            if check["statement"]
+                .as_str()
+                .is_some_and(|s| bare(s) == bare(item))
+            {
+                check["statement"] = format!("Must: {item}").into();
+            }
+        }
+    }
+}
+
 /// At most five complete defaults, trimmed; incomplete entries are dropped, never repaired.
 fn assumptions(value: &Value) -> Vec<Assumption> {
     value
@@ -1345,6 +1362,7 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                 .to_owned());
             };
             restore_done_when(goal, &mut checks);
+            restore_must_label(goal, &mut checks);
             // Round 7 dogfood: a numbered risk pointed one check too far; a risk written on its own
             // check needs no count. Tinkery reads it here and saves the check without it.
             for check in &mut checks {
