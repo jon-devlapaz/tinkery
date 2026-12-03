@@ -1,5 +1,5 @@
 //! Filing in a project garden. Choosing a destination never changes the words.
-//! Fresh words go straight to the garden saved in last. Until new words arrive, F1 can move
+//! Fresh words and a confirmed goal go straight to the garden saved in last; review names it. Until new words arrive, F1 can move
 //! that save, change its kind or clarify it; each change replaces only the page it created.
 //! A failed wiki write can reuse the saved goal's ledger receipt during this visit.
 //! Leaving preserves the ledger and Think record. Its pending garden destination expires.
@@ -39,11 +39,26 @@ pub(super) enum Item {
     FreshThought,
     Original(usize),
     Goal,
+    /// Where the goal under review files. Choosing saves nothing.
+    GoalDestination,
     /// The last fresh save, to another garden.
     Move,
 }
 
 impl Filing {
+    /// Propose the garden saved in last for the goal about to be reviewed. Reads, never writes.
+    pub(super) fn propose_goal_garden(&mut self) {
+        self.goal_garden = self
+            .wiki
+            .as_ref()
+            .and_then(|wiki| wiki.last_garden().ok().flatten());
+    }
+
+    /// The garden the reviewed goal files in, once one is known.
+    pub(super) fn goal_garden(&self) -> Option<&str> {
+        self.goal_garden.as_deref()
+    }
+
     /// Report the destination or why filing in it failed.
     pub(super) fn goal_notice(&self) -> Option<String> {
         let garden = crate::shown_line(self.goal_garden.as_ref()?);
@@ -233,6 +248,10 @@ impl BrainDump {
                 } else {
                     self.start_goal_save();
                 }
+                return;
+            }
+            Item::GoalDestination => {
+                self.handoff.gardens.goal_garden = Some(name);
                 return;
             }
             Item::FreshThought => {

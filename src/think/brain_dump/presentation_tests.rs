@@ -377,3 +377,92 @@ fn project_filing_keeps_the_draft_and_retries_only_the_garden_after_a_goal_save(
         );
     }
 }
+
+#[test]
+fn a_confirmed_goal_files_in_the_garden_saved_in_last_and_tab_picks_another() {
+    // Fable intake review: confirming reopened the garden picker for words already filed.
+    for elsewhere in [false, true] {
+        let temporary = tempfile::Builder::new()
+            .prefix("tinkery-TEST-goal-garden-")
+            .tempdir()
+            .unwrap();
+        let root = temporary.path();
+        assert!(
+            std::process::Command::new("git")
+                .args(["init", "-q"])
+                .current_dir(root)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let repo = crate::repo::Repo::enclosing(root).unwrap();
+        let wiki = crate::project_wiki::ProjectWiki::from_repo(&repo).unwrap();
+        wiki.file_thought("TEST first", "TEST earlier thought")
+            .unwrap();
+        let mut app = app(root)
+            .with_repo(Some(repo))
+            .with_project_wiki(Some(wiki));
+        let key =
+            |app: &mut BrainDump, code| app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
+        app.paste("TEST original");
+        app.submit();
+        settle(&mut app);
+        paint(&mut app, true);
+        app.review_goal();
+        let screen = snapshot(160, 60, &mut app, true).unwrap();
+        assert!(screen.contains("The goal files in TEST first."), "{screen}");
+        assert!(screen.contains("another garden"), "{screen}");
+        // A refusal keeps the destination in view (agent review on #1194).
+        key(&mut app, KeyCode::Enter);
+        let screen = snapshot(160, 60, &mut app, true).unwrap();
+        assert!(screen.contains("Nothing saved."), "{screen}");
+        assert!(screen.contains("The goal files in TEST first."), "{screen}");
+        if elsewhere {
+            key(&mut app, KeyCode::Tab);
+            assert!(
+                snapshot(160, 60, &mut app, true)
+                    .unwrap()
+                    .contains("Save this Think to a goal garden")
+            );
+            key(&mut app, KeyCode::Char('n'));
+            app.paste("TEST second");
+            key(&mut app, KeyCode::Enter);
+            key(&mut app, KeyCode::Enter);
+            let screen = snapshot(160, 60, &mut app, true).unwrap();
+            assert!(
+                screen.contains("The goal files in TEST second."),
+                "{screen}"
+            );
+            assert!(
+                !root.join("tink-wiki/gardens/TEST second").exists(),
+                "Choosing wrote a garden"
+            );
+            assert!(
+                !root.join("TEST-sessions").exists(),
+                "Choosing saved the goal"
+            );
+        }
+        app.paste("confirm");
+        key(&mut app, KeyCode::Enter);
+        settle(&mut app);
+        let garden = if elsewhere {
+            "TEST second"
+        } else {
+            "TEST first"
+        };
+        let screen = snapshot(160, 60, &mut app, true).unwrap();
+        assert!(screen.contains(&format!("Filed in {garden}.")), "{screen}");
+        let goals = std::fs::read_dir(root.join("tink-wiki/gardens").join(garden).join("thinks"))
+            .unwrap()
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("goal-")
+            })
+            .count();
+        assert_eq!(goals, 1);
+    }
+}
