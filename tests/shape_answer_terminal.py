@@ -1206,7 +1206,9 @@ def closing_summary(width, height):
             # Round 12 dogfood: a bare Must not statement was refused, and a guard was drafted as provisional.
             for rule in ['Before drafting in this same step', 'Separate decided', 'one case that must fail',
                          'A check that covers a Must not line keeps its "Must not: " in the statement',
-                         'passes before the change, so it is never provisional']:
+                         'passes before the change, so it is never provisional',
+                         # Round 13 dogfood: contradictions flagged the goal and an operator's run.
+                         'does not contradict the goal', 'a changed goal needs a new Think']:
                 assert rule in prompt, rule
             run.type('confirm')
             run.read_until('End of Tink Contract', whole_line=True)
