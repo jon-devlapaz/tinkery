@@ -1481,6 +1481,59 @@ fn a_draft_that_picks_one_of_two_readings_asks_it_instead_and_stays_gray() {
     assert!(decode(&half.to_string(), "").is_err());
 }
 
+#[test]
+fn a_draft_with_two_readings_queues_both_and_asks_the_first() {
+    // Round 25 dogfood: only the first of two readings was asked; the next draft dropped the other.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-two-readings-")
+        .tempdir()
+        .unwrap();
+    let session = root.path().join("TEST-session");
+    fs::create_dir_all(&session).unwrap();
+    fs::write(
+        session.join("ledger.json"),
+        include_str!("../../../tests/fixtures/shape-296/ledger.json"),
+    )
+    .unwrap();
+    let saved = || -> Value {
+        serde_json::from_slice(&fs::read(session.join("ledger.json")).unwrap()).unwrap()
+    };
+    let gray_before = ledger::gray(&saved()).len();
+    let mut reply = valid_reply();
+    reply["readings"] = json!([
+        {"chosen": "TEST report the holding key", "other": "TEST report the index", "why": "TEST one entry or many"},
+        {"chosen": "TEST compare by type", "other": "TEST compare by equality", "why": "TEST true to 1 differs"}
+    ]);
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    assert!(matches!(
+        look_again(&session, root.path(), &agent),
+        Ok(Done::Asked(_))
+    ));
+    let ledger = saved();
+    let gray = ledger::gray(&ledger);
+    let asked: Vec<_> = gray[gray_before..].iter().collect();
+    assert_eq!(asked.len(), 2, "{gray:?}");
+    assert!(asked.iter().all(|n| n["status"] == "unresolved"));
+    let question = |id: &Value| {
+        ledger["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == *id)
+            .unwrap()["question"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert!(question(&asked[0]["id"]).contains("\"TEST report the holding key\""));
+    assert!(question(&asked[1]["id"]).contains("\"TEST compare by type\""));
+    assert_eq!(ledger["current_question"], asked[0]["id"]);
+    assert!(
+        !session.join("seed-checks.json").exists(),
+        "the draft is not saved"
+    );
+}
+
 /// A session at its pre-mortem, answered with `words` through the step that then drafts with
 /// `reply`; returns the session and that step's result.
 fn drafted_after(root: &Path, words: &str, reply: &Value) -> (PathBuf, Result<Done, Failure>) {

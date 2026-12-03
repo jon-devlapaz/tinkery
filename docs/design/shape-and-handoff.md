@@ -1027,9 +1027,11 @@ work, risk, cost, reversibility and behavior about the same. Tinkery adds them t
 - A draft reply must also list `readings`: each place the goal reads two ways that build different
   things, as `chosen`, `other` and `why` ([#942](https://github.com/jon-devlapaz/tinkery/issues/942)).
   `[]` says the goal settles them all; a reply without the list is refused. If the list is not
-  empty, Tinkery saves no draft and records the first reading as an open question with no
-  suggestion, so it is gray until the operator answers. Two real drafts picked confirm-first over
-  undo-after without asking, and a standing grant started a worker on it.
+  empty, Tinkery saves no draft and records each reading as an open question with no
+  suggestion, so it is gray until the operator answers. It asks them in turn, the next one without
+  a model call. Two real drafts picked confirm-first over undo-after without asking, and a standing
+  grant started a worker on it. In round 25 only the first of two readings was asked, and the next
+  draft dropped the other.
 
 ### Ending a session
 

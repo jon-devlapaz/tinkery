@@ -1742,7 +1742,10 @@ def reading_question(width, height):
         session = make(cwd / 'TEST-sessions', question=False)
         reading = {'chosen': 'Drop only the panel boxes', 'other': 'Select the plain theme.',
                    'why': 'TEST the plain theme also changes other styles'}
-        run = Run(cwd, width, height, budget=1, replies=[{**SEED, 'found': [], 'readings': [reading]}])
+        second = {'chosen': 'Report the holding key', 'other': 'Report the index',
+                  'why': 'TEST one entry or many'}
+        run = Run(cwd, width, height, budget=2,
+                  replies=[{**SEED, 'found': [], 'readings': [reading, second]}])
         try:
             run.open_shape()
             run.wait('enter look into the next question')
@@ -1752,7 +1755,11 @@ def reading_question(width, height):
             run.wait('Which reading of the goal to build')
             assert run.flat().count('"Drop only the panel boxes"') == 1, run.screen.text()
             assert not (session / 'seed-contract.md').exists(), 'The draft that picked a reading was saved'
-            print(f'Shape reading question passed at {width}x{height}: quoted readings, no seed, 1 stub call')
+            # Round 25 dogfood: the second reading was never asked. It comes next, with no model call.
+            run.type('Drop only the panel boxes.')
+            run.send(F2, '"Report the holding key" or "Report the index". Which one?')
+            assert len(run.calls()) == 1, run.calls()
+            print(f'Shape reading question passed at {width}x{height}: both readings asked, no seed, 1 stub call')
         finally:
             run.close()
 
