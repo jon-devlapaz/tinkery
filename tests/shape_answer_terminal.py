@@ -555,6 +555,13 @@ def case(name, width=100, height=30):
         if name == 'missing support':
             # Round 17 dogfood: a reply cited "inference-gha-rule" for "read-gha-rule".
             replies = [{**QUESTION, 'supported_by': ['read-local', 'inference-local']}]
+        if name == 'unknown support':
+            # Round 24 dogfood: an inference cited an unknown, and the refusal named neither.
+            gap = {'id': 'unknown-gap', 'claim': {'type': 'unknown', 'scope': 'TEST gap'},
+                   'checked': 'README.md', 'observed': 'This investigation has not established TEST.'}
+            guess = {'id': 'inference-guess', 'claim': {'type': 'inference', 'scope': 'TEST', 'limits': 'TEST'},
+                     'checked': 'unknown-gap', 'observed': 'TEST guess', 'supported_by': ['unknown-gap']}
+            replies = [{**QUESTION, 'found': [*QUESTION['found'], gap, guess]}]
         if name == 'model tries to confirm':
             replies = [{'next': 'confirm', 'revision': 'r1', 'source': 'yes'}]
         if name == 'seed secret':
@@ -783,6 +790,7 @@ def case(name, width=100, height=30):
                     'model failure': 'Your answer is saved. Looking into the next question failed: Pi exited',
                     'helper refusal': "Your answer is saved. The model's reply was refused, so nothing from it was saved: receipt appears to contain a secret",
                     'missing support': "The model's reply was refused, so nothing from it was saved: supported_by must name another node: inference-local is not another node's id",
+                    'unknown support': "not a decision or an unknown: inference-guess cites unknown-gap, which is an unknown",
                     'model tries to confirm': "Looking into the next question failed: Reply field next must be question or seed; a model reply cannot confirm a Tink.",
                     'model writes decisions': "field confirming / Problem statement, line 2: ## Decisions (from the ledger)",
                     'seed secret': "The model's reply was refused, so nothing from it was saved: receipt appears to contain a secret",
@@ -1685,6 +1693,26 @@ def option_by_number(width, height):
             run.close()
 
 
+def option_sentence(width, height):
+    """Rounds 23 and 24 dogfood: "keep the Done-when as written; The example stays…"."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-option-sentence-') as directory:
+        cwd = Path(directory).resolve()
+        make(cwd / 'TEST-sessions', question=False)
+        options = [{'choice': 'Keep records local', 'tradeoff': 'The README already says so.', 'undo': 'cheap'},
+                   {'choice': 'Sync records', 'tradeoff': 'TEST shared', 'undo': 'cheap'}]
+        run = Run(cwd, width, height, budget=1, replies=[{**QUESTION, 'options': options}])
+        try:
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, 'Keep records local or synced?')
+            shown = run.flat()
+            assert 'Option A: Keep records local. The README already says so. Undo cost: cheap.' in shown, run.screen.text()
+            assert 'Option B: Sync records; TEST shared. Undo cost: cheap.' in shown, run.screen.text()
+            print(f'Shape option sentence passed at {width}x{height}: a sentence trade-off keeps its full stop, 1 stub call')
+        finally:
+            run.close()
+
+
 def resent_finding(width, height):
     """Round 24 dogfood: a step re-sent a saved finding word for word, and the reply was refused."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-resent-finding-') as directory:
@@ -1982,6 +2010,7 @@ if __name__ == '__main__':
         every_risk_sentence(*size)
         resent_finding(*size)
         option_by_number(*size)
+        option_sentence(*size)
         reading_question(*size)
         closing_summary(*size)
         completion_reviews(*size)
@@ -2001,7 +2030,7 @@ if __name__ == '__main__':
         flagged_goal_lines(*size)
     for size in both:
         full_journey(*size)
-    for name in ['zero budget', 'stale', 'model failure', 'stop', 'helper refusal', 'missing support', 'model tries to confirm',
+    for name in ['zero budget', 'stale', 'model failure', 'stop', 'helper refusal', 'missing support', 'unknown support', 'model tries to confirm',
                  'model writes decisions', 'seed secret', 'practice confirmation', 'unfound citation', 'nothing found',
                  'end the interview', 'assumptions']:
         case(name)
