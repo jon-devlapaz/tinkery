@@ -61,6 +61,8 @@ pub(super) enum Receipt {
         decision: bool,
         /// Moved or reclassified from the save just before it.
         moved: bool,
+        /// The same words were already a page there, so nothing new was written.
+        already: bool,
     },
     QuestionSkipped,
     SkipUndone,
@@ -107,13 +109,15 @@ impl Receipt {
                 fresh,
                 decision,
                 moved,
+                already,
             } => {
                 let kind = if *decision { "Decision" } else { "Thought" };
                 let garden = crate::shown_line(garden);
+                let saved = if *already { "already in" } else { "saved in" };
                 return match (fresh, moved) {
                     (_, true) => format!("{kind} now in {garden}. F1: move, decision, clarify."),
-                    (true, false) => format!("{kind} saved in {garden}. F1: move, decision, clarify."),
-                    (false, false) => format!("{kind} saved in {garden}."),
+                    (true, false) => format!("{kind} {saved} {garden}. F1: move, decision, clarify."),
+                    (false, false) => format!("{kind} {saved} {garden}."),
                 };
             }
             Receipt::Copy {

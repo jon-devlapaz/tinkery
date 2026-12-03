@@ -820,8 +820,10 @@ fn the_list_holds_only_goals_waiting_for_a_seed_and_esc_steps_back_one_level() {
     let mut shape = Shape::new(Open::List, None, &GoalConfirmation::default(), false);
     assert!(shape.wants_sessions());
     assert!(screen(&mut shape, 100, 30, true).contains("Reading your sessions."));
+    let mut dated = session("saved", Stage::GoalSaved);
+    dated.updated = crate::calendar::now();
     let sessions = [
-        session("saved", Stage::GoalSaved),
+        dated,
         session("ready", Stage::SeedUnchecked),
         session("drafted", Stage::SeedDrafted),
         session("ended", Stage::Completed),
@@ -830,7 +832,7 @@ fn the_list_holds_only_goals_waiting_for_a_seed_and_esc_steps_back_one_level() {
     shape.offer(Ok((&sessions, 0, &[])));
     let text = screen(&mut shape, 100, 30, true);
     assert!(
-        text.contains("› saved goal") && text.contains("goal saved"),
+        text.contains("› saved goal") && text.contains("goal saved · just now"),
         "{text}"
     );
     assert!(

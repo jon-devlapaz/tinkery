@@ -844,11 +844,23 @@ impl Shape {
         let message = match &self.list {
             Some(Some(Ok(sessions))) if !sessions.is_empty() => {
                 let width = area.width as usize;
+                // Same-goal sessions need telling apart (2026-12-03 pilot: two identical rows).
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
                 let lines: Vec<Line> = sessions
                     .iter()
                     .enumerate()
                     .map(|(i, session)| {
-                        let label = session.stage.label();
+                        let label = match crate::calendar::timestamp(&session.updated) {
+                            Some(_) => format!(
+                                "{} · {}",
+                                session.stage.label(),
+                                crate::calendar::relative_time(&session.updated, now)
+                            ),
+                            None => session.stage.label().to_owned(),
+                        };
                         let mark = if i == self.selected { "› " } else { "  " };
                         let budget = width.saturating_sub(label.width() + 4);
                         let title =
@@ -861,7 +873,7 @@ impl Shape {
                         };
                         Line::from(vec![
                             Span::styled(format!("{mark}{title}{}", " ".repeat(gap)), style),
-                            Span::styled(label.to_owned(), palette.muted),
+                            Span::styled(label, palette.muted),
                         ])
                     })
                     .collect();

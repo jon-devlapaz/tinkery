@@ -72,6 +72,30 @@ pub(crate) fn parse(value: &str) -> Option<OffsetDateTime> {
     OffsetDateTime::parse(value, &Rfc3339).ok()
 }
 
+/// A session's `updated` time in Unix seconds; `None` when it is not RFC 3339 or is before 1970.
+pub(crate) fn timestamp(value: &str) -> Option<u64> {
+    u64::try_from(parse(value)?.unix_timestamp()).ok()
+}
+/// How long ago `updated` was, such as "2h ago"; "time unknown" when it does not parse.
+pub(crate) fn relative_time(updated: &str, now: u64) -> String {
+    let Some(at) = timestamp(updated) else {
+        return "time unknown".into();
+    };
+    let seconds = now.abs_diff(at);
+    let label = match seconds {
+        0..60 => return if at <= now { "just now" } else { "in a moment" }.into(),
+        60..3600 => format!("{}m", seconds / 60),
+        3600..86400 => format!("{}h", seconds / 3600),
+        86400..172800 if at <= now => return "yesterday".into(),
+        _ => format!("{}d", seconds / 86400),
+    };
+    if at <= now {
+        format!("{label} ago")
+    } else {
+        format!("in {label}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

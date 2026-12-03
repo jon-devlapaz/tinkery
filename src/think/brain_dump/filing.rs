@@ -132,6 +132,7 @@ impl BrainDump {
                 return;
             }
         };
+        let already = !created;
         let old = if replace {
             self.handoff.gardens.last.take()
         } else {
@@ -167,6 +168,7 @@ impl BrainDump {
             fresh: true,
             decision,
             moved: replace,
+            already,
         });
         if let Some((old, reason)) = kept {
             self.refuse(format!(
@@ -255,12 +257,13 @@ impl BrainDump {
             .as_ref()
             .expect("project filing enabled");
         match wiki.file_thought(&name, words) {
-            Ok(_) => {
+            Ok(created) => {
                 self.notice = Notice::Receipt(layout::Receipt::FiledThought {
                     garden: name,
                     fresh: false,
                     decision: false,
                     moved: false,
+                    already: !created,
                 });
             }
             Err(reason) => self.refuse(format!(

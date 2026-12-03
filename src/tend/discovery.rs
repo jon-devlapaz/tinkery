@@ -16,7 +16,7 @@ use std::{
     time::Instant,
 };
 
-use super::{self as tend, Session};
+use super::Session;
 pub(crate) use crate::seed_me::valid_id;
 use crate::seed_me::{self, Record};
 
@@ -117,8 +117,8 @@ pub fn scan(root: &Path) -> Outcome {
         }
     }
     found.sessions.sort_by(|a, b| {
-        tend::timestamp(&b.updated)
-            .cmp(&tend::timestamp(&a.updated))
+        crate::calendar::timestamp(&b.updated)
+            .cmp(&crate::calendar::timestamp(&a.updated))
             .then_with(|| b.updated.cmp(&a.updated))
             .then_with(|| a.path.cmp(&b.path))
     });

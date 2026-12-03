@@ -937,7 +937,7 @@ fn scan_reads_thousands_once_each_newest_first_with_exact_active_count() {
     let times: Vec<_> = found
         .sessions
         .iter()
-        .map(|s| tend::timestamp(&s.updated).unwrap())
+        .map(|s| crate::calendar::timestamp(&s.updated).unwrap())
         .collect();
     assert!(times.windows(2).all(|w| w[0] >= w[1]), "newest first");
     let mut h = Home::new(Launch::practice(DataRoots {

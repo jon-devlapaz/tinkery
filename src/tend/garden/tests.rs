@@ -1,7 +1,8 @@
 //! Garden geometry and ink contracts, using synthetic sessions and an injected time.
 
 use super::*;
-use crate::tend::{Session, Stage, timestamp};
+use crate::calendar::timestamp;
+use crate::tend::{Session, Stage};
 use ratatui::{
     Terminal,
     backend::TestBackend,
