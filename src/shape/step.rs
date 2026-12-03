@@ -139,7 +139,6 @@ pub(super) const FIELDS: &[&str] = &[
     "chosen",
     "risks",
     "risk",
-    "check",
     "out_of_scope",
     "other",
     "options",
@@ -903,7 +902,7 @@ fn look(
                     }))));
                 }
             };
-            let block = pre_mortem_block(ledger.pre_mortem(), &risks, &checks)
+            let block = pre_mortem_block(ledger.pre_mortem(), &risks)
                 .map_err(|rule| rejected(fail(Why::Rule(Rule { node: None, rule }))))?;
             append(&mut confirming, "Risks and verification", block);
             // #1014: two pilot runs had no preview, and a hand-run preview found a phone-layout bug.
@@ -978,13 +977,10 @@ command-line tool or diff-only judgment needs none. Do not invent a server for i
 
 /// The Tink's pre-mortem lines: each risk in the answer's words, with the check that must fail if
 /// it happens or the out-of-scope line confirmed with the Tink. Refuses words not in the settled
-/// `answer`, a check named by neither its number, its exact statement nor its command, and an operator's
-/// substantive answer with no
-/// risk named. A delegated answer owes no list. It cannot tell whether every risk was named (#1010).
+/// `answer` and an operator's substantive answer with no risk named. A delegated answer owes no list. It cannot tell whether every risk was named (#1010).
 fn pre_mortem_block(
     answer: Option<answering::PreMortem<'_>>,
     risks: &[Risk],
-    checks: &Value,
 ) -> Result<Option<String>, String> {
     let refuse = |why: String| Err(format!("No Tink was drafted: {why}."));
     if answer.is_some_and(|a| a.operator) && risks.is_empty() {
@@ -1011,45 +1007,7 @@ fn pre_mortem_block(
             ));
         }
         let line = match &risk.covered {
-            Cover::Numbered(number) => {
-                let Some(saved) = checks
-                    .get(number - 1)
-                    .and_then(|c| c["statement"].as_str())
-                    .map(str::trim)
-                else {
-                    return refuse(format!(
-                        "risk {} names check {number}, and the draft has no check {number}",
-                        n + 1
-                    ));
-                };
-                format!("Check: {saved}")
-            }
-            // Decode may restore a Done when line's letter case in the check only (#432).
-            // A risk may name its check by statement or quote its command; the longest quoted
-            // command wins, so `pytest` never claims a risk that quotes `pytest -k flip`.
-            Cover::Check(check) => {
-                let checks = || checks.as_array().into_iter().flatten();
-                fn statement(c: &Value) -> Option<&str> {
-                    c["statement"].as_str().map(str::trim)
-                }
-                let Some(saved) = checks()
-                    .filter_map(statement)
-                    .find(|s| s.to_lowercase() == check.to_lowercase())
-                    .or_else(|| {
-                        checks()
-                            .filter_map(|c| Some((c["cmd"].as_str()?.trim(), statement(c)?)))
-                            .filter(|(cmd, _)| !cmd.is_empty() && check.contains(cmd))
-                            .max_by_key(|(cmd, _)| cmd.len())
-                            .map(|(_, saved)| saved)
-                    })
-                else {
-                    return refuse(format!(
-                        "risk {} names check \"{check}\", which is neither one check's exact statement nor quotes its command",
-                        n + 1
-                    ));
-                };
-                format!("Check: {saved}")
-            }
+            Cover::Check(statement) => format!("Check: {statement}"),
             Cover::OutOfScope(line) => format!("Out of scope: {line}"),
         };
         block.push_str(&format!("- Risk: \"{}\". {line}\n", risk.words));
@@ -1139,9 +1097,7 @@ pub(super) struct Risk {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Cover {
-    /// The number of the check that would fail if the risk happened, 1 for the first (#1100).
-    Numbered(usize),
-    /// The exact statement of the check that would fail if the risk happened.
+    /// The statement of the check that carries the risk, so no count can point past it.
     Check(String),
     /// Why this Tink leaves the risk out; the operator confirms it with the Tink.
     OutOfScope(String),
@@ -1162,16 +1118,9 @@ fn risks(value: &Value) -> Option<Vec<Risk>> {
                         .map(str::to_owned)
                 })
             };
-            let number = r.get("check").and_then(Value::as_u64).filter(|n| *n > 0);
-            let covered = match (field("check"), field("out_of_scope")) {
-                (Some(None), None) if number.is_some() => Cover::Numbered(number? as usize),
-                (Some(Some(check)), None) => Cover::Check(check),
-                (None, Some(Some(line))) => Cover::OutOfScope(line),
-                _ => return None,
-            };
             Some(Risk {
                 words: field("risk")??,
-                covered,
+                covered: Cover::OutOfScope(field("out_of_scope")??),
             })
         })
         .collect()

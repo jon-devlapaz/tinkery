@@ -1563,16 +1563,9 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
             "is not copied from the settled pre-mortem answer",
         ),
         (
-            Some(json!([{"risk": "the order changes on reload", "check": "Reloading keeps it."}])),
-            "which is neither one check's exact statement nor quotes its command",
-        ),
-        (
-            Some(json!([{"risk": "the order changes on reload", "check": 4}])),
-            "names check 4, and the draft has no check 4",
-        ),
-        (
-            Some(json!([{"risk": "the order changes on reload", "check": 0}])),
-            "field risks must list each risk",
+            // Round 7 dogfood: a numbered risk pointed one check too far, so a number is refused.
+            Some(json!([{"risk": "the order changes on reload", "check": 2}])),
+            "a covered risk goes in risks on its own check",
         ),
     ] {
         let root = tempfile::Builder::new()
@@ -1592,46 +1585,6 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
         );
         assert!(!session.join("seed-contract.md").exists());
     }
-    let root = tempfile::Builder::new()
-        .prefix("TEST-1010-")
-        .tempdir()
-        .unwrap();
-    // 2026-12-01 Haiku dogfood: a risk quoted its check's command, not its statement.
-    let reply = with(json!([
-        {"risk": "the order changes on reload", "check": "existing output is correct."},
-        {"risk": "None of the above moves out of last place", "out_of_scope": "TEST the ranking is unchanged here"},
-        {"risk": "or the order changes", "check": "running ./TEST-new-check exits 0, so a changed order fails"},
-    ]));
-    let (session, done) = drafted_after(root.path(), words, &reply);
-    assert_eq!(done, Ok(Done::Drafted));
-    let seed = seed_text(&session);
-    let risks = seed.split_once("## Risks and verification").unwrap().1;
-    for line in [
-        "Pre-mortem risks, in the operator's words, each with its check or an out-of-scope line confirmed with this Tink:",
-        "- Risk: \"the order changes on reload\". Check: Existing output is correct.",
-        "- Risk: \"None of the above moves out of last place\". Out of scope: TEST the ranking is unchanged here",
-        "- Risk: \"or the order changes\". Check: New output is correct.",
-    ] {
-        assert!(risks.contains(line), "{line}\n{seed}");
-    }
-    // A risk names its check by number, so no words need to match (#1100 follow-up).
-    let root = tempfile::Builder::new()
-        .prefix("TEST-1010-")
-        .tempdir()
-        .unwrap();
-    let numbered = with(json!([
-        {"risk": "the order changes on reload", "check": 2},
-        {"risk": "None of the above moves out of last place", "check": 3},
-    ]));
-    let (numbered_session, done) = drafted_after(root.path(), words, &numbered);
-    assert_eq!(done, Ok(Done::Drafted));
-    let numbered_seed = seed_text(&numbered_session);
-    for line in [
-        "- Risk: \"the order changes on reload\". Check: New output is correct.",
-        "- Risk: \"None of the above moves out of last place\". Check: The result feels calm.",
-    ] {
-        assert!(numbered_seed.contains(line), "{line}\n{numbered_seed}");
-    }
     // Round 7 dogfood: a numbered risk pointed one check too far. A risk on its own check needs no
     // count. The saved check must not keep it: the seed contract refuses the extra field.
     let root = tempfile::Builder::new()
@@ -1641,12 +1594,14 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
     let mut on_check = valid_reply();
     on_check["checks"][2]["risks"] = json!(["the order changes on reload"]);
     on_check["checks"][1]["risks"] = json!(["None of the above moves out of last place"]);
+    on_check["risks"] = json!([{"risk": "or the order changes", "out_of_scope": "TEST not here"}]);
     let (on_check_session, done) = drafted_after(root.path(), words, &on_check);
     assert_eq!(done, Ok(Done::Drafted));
     let on_check_seed = seed_text(&on_check_session);
     for line in [
         "- Risk: \"None of the above moves out of last place\". Check: New output is correct.",
         "- Risk: \"the order changes on reload\". Check: The result feels calm.",
+        "- Risk: \"or the order changes\". Out of scope: TEST not here",
     ] {
         assert!(on_check_seed.contains(line), "{line}\n{on_check_seed}");
     }
@@ -1704,9 +1659,9 @@ fn a_delegated_pre_mortem_bounds_the_risks_a_draft_copies_but_owes_none() {
                 .then(|| seed_text(&session)),
         )
     };
-    let (done, seed) = draft(&with(json!([
-        {"risk": "the order changes on reload", "check": "existing output is correct."},
-    ])));
+    let mut on_check = valid_reply();
+    on_check["checks"][0]["risks"] = json!(["the order changes on reload"]);
+    let (done, seed) = draft(&on_check);
     assert_eq!(done, Ok(Done::Drafted));
     let seed = seed.unwrap();
     for line in [
