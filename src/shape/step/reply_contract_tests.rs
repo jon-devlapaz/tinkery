@@ -761,7 +761,10 @@ fn a_check_that_drops_must_from_a_goal_line_is_saved_with_it() {
         serde_json::from_slice(&fs::read(session.join("seed-checks.json")).unwrap()).unwrap();
     assert_eq!(checks[2]["statement"], "Must: valid rows stay as they are.");
     let contract = fs::read_to_string(session.join("seed-contract.md")).unwrap();
-    assert!(contract.contains("\nMust: valid rows stay as they are.\n"), "{contract}");
+    assert!(
+        contract.contains("\nMust: valid rows stay as they are.\n"),
+        "{contract}"
+    );
 }
 
 #[test]
