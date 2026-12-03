@@ -599,7 +599,10 @@ pub(super) fn help_text(app: &BrainDump) -> String {
         "Type confirm, then Enter, to save this goal.\nEsc goes back without saving."
     } else if app.running() {
         "Reading your words. Keep writing if you like.\nEsc cancels."
-    } else if app.conversation.sources().is_empty() && app.handoff.gardens.wiki.is_some() {
+    } else if app.conversation.sources().is_empty()
+        && app.handoff.gardens.wiki.is_some()
+        && !app.conversation.has_draft_suggestion()
+    {
         "Type, then Enter saves it in your last garden."
     } else if app.conversation.sources().is_empty() {
         "Type, then Enter opens a choice."
@@ -687,7 +690,7 @@ pub(super) fn how_text(app: &BrainDump) -> String {
         "After sending, F1's Save my words as a thought saves the original shown on the left, ",
         "without changing the conversation."
     );
-    let enter = if app.handoff.gardens.wiki.is_some() {
+    let enter = if app.handoff.gardens.wiki.is_some() && !app.conversation.has_draft_suggestion() {
         "Before the first send, Enter saves your words as a thought in the garden you saved in last. Then F1 can move it, make it a decision, or clarify it into a goal (a model reads your words)."
     } else {
         "Enter opens a choice before the first send: 1 clarifies into a goal (a model reads your words), 2 saves as a thought (nothing reads them). Esc returns to writing."
