@@ -1632,6 +1632,24 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
         "{error}"
     );
     assert!(!session.join("seed-contract.md").exists());
+    // Round 14 dogfood: the Tink read 'Risk: "X". Check: X', a check that asks for the failure.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-1010-")
+        .tempdir()
+        .unwrap();
+    let mut echoed = valid_reply();
+    let statement = echoed["checks"][1]["statement"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    echoed["checks"][1]["risks"] = json!([format!("{}.", statement.to_uppercase())]);
+    let (session, done) = drafted_after(root.path(), words, &echoed);
+    let error = format!("{:?}", done.unwrap_err());
+    assert!(
+        error.contains("as the statement; state what must hold, and keep the risk in risks"),
+        "{error}"
+    );
+    assert!(!session.join("seed-contract.md").exists());
     // A skipped pre-mortem names no risk, so no list is owed.
     let root = tempfile::Builder::new()
         .prefix("TEST-1010-")
