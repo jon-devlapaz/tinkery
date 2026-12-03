@@ -761,6 +761,22 @@ fn each_check_think_listed_in_done_when_drafts_as_its_own_check() {
     reply["checks"][1]["statement"] = "Items 900-1000 took 61% of the time.".into();
     let agent = provider(root.path(), &reply.to_string(), 1);
     assert_eq!(look_again(&session, root.path(), &agent), Ok(Done::Drafted));
+
+    // Round 4 dogfood: a reply that joined both lines into one check heard only the first.
+    let session = done_when_session(
+        &root.path().join("joined"),
+        block.strip_prefix("Done when: ").unwrap(),
+    );
+    reply["checks"][0]["statement"] =
+        "A glance tells me; Items 900-1000 took 61% of the time.".into();
+    reply["checks"][1]["statement"] = "Another check.".into();
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    let error = look_again(&session, root.path(), &agent).unwrap_err();
+    let reason = refused(&error.why).unwrap_or_default();
+    assert!(
+        reason.contains("each in its own check statement: (A glance tells me.) (Items 900-1000 took 61% of the time.)"),
+        "{error:?}"
+    );
 }
 
 #[test]
