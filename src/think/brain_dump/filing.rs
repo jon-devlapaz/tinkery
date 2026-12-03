@@ -137,6 +137,11 @@ impl BrainDump {
         } else {
             None
         };
+        // The same page saved again is still the page this visit made.
+        let created = created
+            || old
+                .as_ref()
+                .is_some_and(|o| o.created && o.garden == garden && o.decision == decision);
         let kept = old
             .filter(|old| old.created && (old.garden != garden || old.decision != decision))
             .and_then(|old| {

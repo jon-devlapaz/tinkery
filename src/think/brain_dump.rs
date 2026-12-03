@@ -406,7 +406,7 @@ impl BrainDump {
             return;
         }
         self.conversation.offer_draft(draft);
-        self.tell("Tinkery's guess · edit freely; Enter sends your words. Nothing saved.");
+        self.tell("Tinkery's guess · edit freely; Enter opens a choice. Nothing saved.");
     }
     /// What think asks of whoever opened it, read after each tick.
     pub fn exit(&self) -> &Exit {
@@ -955,7 +955,11 @@ impl BrainDump {
     }
 
     fn writing_action(&mut self) {
-        if self.thought_ready() && self.handoff.gardens.wiki.is_some() {
+        // A Taste draft is Tinkery's guess, not the operator's words: saving it takes the choice.
+        if self.thought_ready()
+            && self.handoff.gardens.wiki.is_some()
+            && !self.conversation.has_draft_suggestion()
+        {
             self.save_fresh();
         } else if self.thought_ready() {
             self.screen.show(Overlay::Choice);

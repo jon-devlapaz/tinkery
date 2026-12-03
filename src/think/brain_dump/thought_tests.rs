@@ -530,3 +530,48 @@ fn outside_a_project_enter_still_offers_clarify_or_thought() {
     assert!(choice.contains("1  Clarify into a goal"), "{choice}");
     assert!(!choice.contains("3  Save as a decision"), "{choice}");
 }
+
+#[test]
+fn enter_on_a_taste_draft_opens_the_choice_and_never_files_tinkerys_guess() {
+    let (_root, repo, wiki) = git_project("tinkery-TEST-draft-enter-");
+    wiki.file_thought("TEST garden", "TEST earlier page")
+        .unwrap();
+    let mut app = project_think(&repo, &wiki);
+    app.offer_draft(crate::think_record::DraftSuggestion {
+        text: "TEST guess".into(),
+        provenance: "TEST provenance".into(),
+    });
+    let screen = snapshot(100, 30, &mut app, true).unwrap();
+    assert!(screen.contains("Tinkery's guess"), "{screen}");
+    key(&mut app, KeyCode::Enter);
+    let screen = snapshot(100, 30, &mut app, true).unwrap();
+    assert!(screen.contains("1  Clarify into a goal"), "{screen}");
+    assert_eq!(
+        wiki.entries("TEST garden").unwrap().items,
+        vec![crate::project_wiki::WikiEntry::Thought(
+            "TEST earlier page".into()
+        )]
+    );
+    assert!(app.conversation().sources().is_empty());
+}
+
+#[test]
+fn a_move_into_the_same_garden_still_lets_the_decision_replace_the_new_thought() {
+    use crate::project_wiki::WikiEntry::{Decision, Thought};
+    let (_root, repo, wiki) = git_project("tinkery-TEST-same-garden-");
+    wiki.file_thought("TEST only", "TEST earlier").unwrap();
+    let mut app = project_think(&repo, &wiki);
+    app.paste("Same place.");
+    key(&mut app, KeyCode::Enter);
+    f1_row(&mut app, "Move it to another garden");
+    key(&mut app, KeyCode::Home);
+    key(&mut app, KeyCode::Enter);
+    f1_row(&mut app, "Make it a decision");
+    assert_eq!(
+        wiki.entries("TEST only").unwrap().items,
+        vec![
+            Thought("TEST earlier".into()),
+            Decision("Same place.".into())
+        ]
+    );
+}
