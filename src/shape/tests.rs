@@ -4971,3 +4971,66 @@ fn an_agent_answer_alone_leaves_the_pre_mortem_independent() {
         question.ask
     );
 }
+
+#[test]
+fn a_decision_left_open_in_think_is_asked_after_the_probes() {
+    // Round 5 dogfood: Think's open asyncio decision reached Shape only as context, and the draft
+    // picked "Yes" without asking.
+    let temp = tempfile::Builder::new()
+        .prefix("tinkery-TEST-think-open-")
+        .tempdir()
+        .unwrap();
+    let context = serde_json::json!({"decisions": [{
+        "part": "must",
+        "text": "Whether the budget must also support asyncio",
+        "question": "Must the budget work with asyncio too?",
+        "answers": ["Yes, sync and asyncio", "No, sync only"],
+    }]});
+    let session = crate::seed_me::Config::new(Some(temp.path().join("TEST-sessions")))
+        .confirm(crate::seed_me::Affirmed {
+            goal: "TEST I can budget.\nWhy: Storms.\nDone when: It caps.".into(),
+            outcome: "TEST cap".into(),
+            options: vec![],
+            originals: vec![],
+            context: context.to_string(),
+            source: "TEST fixture, not real approval".into(),
+        })
+        .unwrap()
+        .session
+        .clone();
+    let human = GoalConfirmation::terminal(Some("human")).unwrap();
+    let mut version = answering::read(&session).unwrap().version();
+    for (id, words) in [
+        (
+            answering::SAMPLE.0,
+            "TEST sample: 200 callers made 1000 calls",
+        ),
+        (answering::PROBE.0, "TEST risk: the lock slows calls"),
+    ] {
+        version = answering::probe(&session, version).unwrap().unwrap();
+        version = answering::answer(&session, version, id, words, human.actor().unwrap()).unwrap();
+    }
+    version = answering::probe(&session, version).unwrap().unwrap();
+    let Shaped::Question { question, .. } = shaping::read(&session).unwrap().stage else {
+        panic!("the decision left open in Think isn't the current question")
+    };
+    assert!(
+        question
+            .ask
+            .starts_with("Must the budget work with asyncio too?")
+            && question
+                .ask
+                .contains("Yes, sync and asyncio / No, sync only"),
+        "{}",
+        question.ask
+    );
+    let version = answering::answer(
+        &session,
+        version,
+        "think-open-1",
+        "No, sync only",
+        human.actor().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(answering::probe(&session, version), Ok(None), "asked once");
+}
