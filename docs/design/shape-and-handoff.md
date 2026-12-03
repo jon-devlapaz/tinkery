@@ -1010,7 +1010,9 @@ is recorded as unknown. It blocks nothing, and a goal that names no issue reads 
 A step may list up to five defaults it chose instead of asking, where either answer leaves the
 work, risk, cost, reversibility and behavior about the same. Tinkery adds them to the ledger's
 `assumed` list with the question (once per text) and shows them under that question only, headed
-`I'll assume these unless you object:`, each with its why. An assumption is never an answer.
+`I'll assume these unless you object (F1, then Object to an assumption):`, each with its why. An assumption is never an answer.
+The heading names the way to object, because an objection typed into an answer changes no assumption:
+round 28 dogfood typed one, and the kept default refused a draft and repeated a question twice.
 
 - F1's **Object** then the assumption's number takes it off `assumed` and records an open decision,
   `Instead of assuming`, which blocks drafting. Esc says `Nothing was changed.`; other keys do

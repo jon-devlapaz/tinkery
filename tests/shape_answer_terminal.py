@@ -679,7 +679,7 @@ def case(name, width=100, height=30):
                 assert len(run.calls()) == 1, 'Showing the suggestion called a model'
             elif name == 'assumptions':
                 run.wait("Shape hasn't asked its next question yet.")
-                run.send(F2, "I'll assume these unless you object:")
+                run.send(F2, "I'll assume these unless you object (F1, then Object to an assumption):")
                 run.wait('1. TEST notes are Markdown (why: TEST either format works)')
                 assert helper.load(session)['assumed'] == [{'text': 'TEST notes are Markdown', 'why': 'TEST either format works'}]
                 assert len(run.calls()) == 1
