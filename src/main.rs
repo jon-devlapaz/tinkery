@@ -107,6 +107,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let (launch, controls) = Launch::resolve(&options)?;
     let snapshot = options.snapshot;
+    if let Some(think) = &options.think {
+        // A refusal is one plain line on stderr, so another surface can show it as written.
+        match launch.think_step(think, &mut io::stdin()) {
+            Ok(answer) => println!("{}", serde_json::to_string_pretty(&answer)?),
+            Err(reason) => {
+                eprintln!("Tinkery refused: {reason}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
     if options.seed.is_none()
         && !snapshot
         && (!io::stdin().is_terminal() || !io::stdout().is_terminal())

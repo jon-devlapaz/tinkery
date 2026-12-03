@@ -4,7 +4,8 @@
 //! A model request runs the host with no tools, prior session, extensions or context files, so
 //! the model sees only the prompt and the words sent. When kept, Pi's session files of a visit
 //! wait in a temporary folder and reach the record root only with the confirmed goal's record;
-//! a visit that ends without confirming keeps nothing. The process boundary (caps, timeout,
+//! a visit that ends without confirming keeps nothing,
+//! and a screenless step keeps none. The process boundary (caps, timeout,
 //! cancellation) and the call budget are shared in [`crate::pi`]; this module adds Think's
 //! instructions and settings. Construction requires a [`CallBudget`]; no request starts once
 //! its limit is reached. Bundled guidance is verbatim from Seed Me
@@ -128,6 +129,21 @@ impl ModelHost {
         }
     }
 
+    /// The same model with its own allowance of `calls` responses, for one screenless step. It
+    /// keeps no session files: the step ends before any goal could carry them.
+    pub(crate) fn allowing(&self, calls: usize) -> Self {
+        Self {
+            budget: CallBudget::new(calls),
+            keep: false,
+            ..self.new_session()
+        }
+    }
+
+    /// The model this host asks, as the person chose it.
+    pub(crate) fn model(&self) -> &str {
+        &self.model
+    }
+
     /// Sets the thinking level; refuses one the harness doesn't name. The default is `low`.
     pub fn with_thinking(mut self, level: &str) -> Result<Self, String> {
         self.harness.check_thinking(level)?;
@@ -135,7 +151,7 @@ impl ModelHost {
         Ok(self)
     }
 
-    fn working_instructions() -> &'static str {
+    pub(super) fn working_instructions() -> &'static str {
         include_str!("../working-draft.txt")
             .split_once("### Shape the working draft")
             .expect("Bundled working-draft boundary")
@@ -146,7 +162,7 @@ impl ModelHost {
         &self.budget
     }
 
-    fn complete(
+    pub(super) fn complete(
         &self,
         kind: Request,
         input: Vec<u8>,

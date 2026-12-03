@@ -10,12 +10,12 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 pub use crate::pi::REQUEST_LIMIT;
 
 /// The requests one send may make, in order: the reading, then the decision review.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
     /// The shaping call that reads the person's words.

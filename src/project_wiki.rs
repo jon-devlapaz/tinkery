@@ -87,7 +87,7 @@ struct GoalHeader {
 }
 
 impl WikiEntry {
-    fn filename(&self) -> String {
+    pub(crate) fn filename(&self) -> String {
         let (kind, key) = match self {
             Self::Thought(words) => ("thought", words),
             Self::Decision(words) => ("decision", words),
