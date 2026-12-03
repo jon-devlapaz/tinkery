@@ -254,6 +254,14 @@ pub(super) fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
     }
     app.screen.goal_button = Rect::default();
     app.screen.back_button = Rect::default();
+    // An open garden picker takes the bottom strip; the panes end above it, so the newest
+    // words stay in view (agent review on #1195).
+    let strip = app
+        .handoff
+        .gardens
+        .picker
+        .as_ref()
+        .map_or(0, |(picker, _)| picker.strip_height(area.height));
     if app.conversation.sources().is_empty() {
         // Before the first send, help sits beside the draft; the draft never leaves view.
         let choice = matches!(app.screen.overlay, Overlay::Choice);
@@ -275,7 +283,8 @@ pub(super) fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
             4,
             8,
             width,
-            area.height.saturating_sub(if choice { 16 } else { 12 }),
+            area.height
+                .saturating_sub((if choice { 16 } else { 12 }).max(9 + strip)),
         );
         render_input(frame, app, palette);
         if choice {
@@ -303,12 +312,13 @@ pub(super) fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
         }
         return;
     }
-    let left = Rect::new(2, 4, area.width * 48 / 100 - 4, area.height - 6);
+    let pane = area.height.saturating_sub(6.max(5 + strip));
+    let left = Rect::new(2, 4, area.width * 48 / 100 - 4, pane);
     let right = Rect::new(
         area.width * 48 / 100 + 2,
         4,
         area.width - area.width * 48 / 100 - 4,
-        area.height - 6,
+        pane,
     );
     app.screen.agent_area = right;
     app.screen.canvas.area = left;

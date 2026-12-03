@@ -1572,10 +1572,7 @@ pub fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
         && let Some((picker, _)) = &app.handoff.gardens.picker
     {
         let area = frame.area();
-        let height = picker
-            .rows()
-            .clamp(6, (area.height / 3).max(6))
-            .min(area.height);
+        let height = picker.strip_height(area.height);
         let strip = Rect::new(0, area.bottom() - height, area.width, height);
         frame.render_widget(ratatui::widgets::Clear, strip);
         frame.render_widget(ratatui::widgets::Block::default().style(palette.ink), strip);

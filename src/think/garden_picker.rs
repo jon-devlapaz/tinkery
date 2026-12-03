@@ -98,8 +98,13 @@ impl GardenPicker {
         Pick::Stay
     }
 
+    /// The strip's height on a screen `height` rows tall: its rows, at least 6, at most a third.
+    pub(crate) fn strip_height(&self, height: u16) -> u16 {
+        self.rows().clamp(6, (height / 3).max(6)).min(height)
+    }
+
     /// The rows this picker wants, before it scrolls: title, blank, choices or name, footer.
-    pub(crate) fn rows(&self) -> u16 {
+    fn rows(&self) -> u16 {
         let body = match &self.name {
             Some(_) => 2 + usize::from(self.error.is_some()),
             None => self.gardens.len() + 1 + usize::from(self.unreadable > 0),

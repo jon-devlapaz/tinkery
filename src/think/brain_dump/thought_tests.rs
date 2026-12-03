@@ -403,6 +403,29 @@ fn f1_row(app: &mut BrainDump, label: &str) {
 }
 
 #[test]
+fn a_long_dump_keeps_its_newest_line_in_view_beside_the_garden_picker() {
+    let (_root, repo, wiki) = git_project("tinkery-TEST-picker-strip-");
+    for garden in ["TEST a", "TEST b", "TEST c", "TEST d", "TEST e"] {
+        wiki.file_thought(garden, &format!("{garden} page"))
+            .unwrap();
+    }
+    let mut app = project_think(&repo, &wiki);
+    let words = (1..=40)
+        .map(|n| format!("TEST line {n}"))
+        .chain(["TEST LAST".to_owned()])
+        .collect::<Vec<_>>()
+        .join("\n");
+    app.paste(&words);
+    app.handle_key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(
+        screen.contains("Save this Think to a goal garden"),
+        "{screen}"
+    );
+    assert!(screen.contains("TEST LAST"), "{screen}");
+}
+
+#[test]
 fn project_enter_saves_in_the_last_garden_and_only_the_first_save_asks_where() {
     let (root, repo, wiki) = git_project("tinkery-TEST-thought-garden-");
     let store = root.path().join("legacy");
