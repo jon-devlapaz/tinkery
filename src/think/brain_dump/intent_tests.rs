@@ -557,7 +557,7 @@ fn a_skipped_question_without_a_target_keeps_the_goal_open() {
     });
     for screen in screens(&mut a) {
         assert!(
-            screen.contains("Some parts remain open for the Tink."),
+            screen.contains("Open for the Tink: Which goal comes first?"),
             "{screen}"
         );
         assert!(!screen.contains("Ready for your review"));
