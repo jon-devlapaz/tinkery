@@ -2435,8 +2435,13 @@ fn prompt_states_the_must_not_statement_refusal_before_a_draft_meets_it() {
         )
     );
     // The same draft called a missing guard test "a known tension with the provisional rule".
-    assert!(prompt.contains("The one exception is a guard for behavior that already holds"));
-    assert!(prompt.contains("its expect names the over-broad change it catches"));
+    assert!(prompt.contains(
+        "A guard for behavior that already holds, such as a Must not line, passes before the change, so it is never provisional"
+    ));
+    assert!(
+        prompt
+            .contains("a judge check whose failure_case names the over-broad change it must catch")
+    );
 }
 
 #[test]

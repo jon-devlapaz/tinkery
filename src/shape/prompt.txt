@@ -87,7 +87,7 @@ Keep a known repository invocation with existing assertions for the criterion as
 Each provisional cmd selects its own missing test by name (path::test or module.Class.test), so no two checks propose one command in one cwd.
 # #469: live provisionals proposed whole suites or omitted cmd; show a targeted command for an absent regression in the example below.
 # 2026-12-02 stopwatch dogfood: a provisional `node --version` check passed at base, so verify could never prove it.
-A provisional check must fail before the change and pass after it. The one exception is a guard for behavior that already holds, such as a Must not line: its missing test passes before and after the change, and its expect names the over-broad change it catches. Name a fact about the machine (a tool installed, a version, a login) in the expect of the check that needs it, never in a check of its own.
+A provisional check must fail before the change and pass after it. A guard for behavior that already holds, such as a Must not line, passes before the change, so it is never provisional: use cmd for an existing test that covers it, otherwise a judge check whose failure_case names the over-broad change it must catch. Name a fact about the machine (a tool installed, a version, a login) in the expect of the check that needs it, never in a check of its own.
 For missing behavior, draft a provisional check:
 Read runner configuration and existing test names.
 Prefer a new behavior-named test file whose path doesn't exist yet (tests/test_<new_behavior>.py or <dir>/<new_behavior>.test.ts).

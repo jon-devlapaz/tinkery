@@ -1203,7 +1203,10 @@ def closing_summary(width, height):
             assert len(run.calls()) == 1
             argv = run.calls()[0]['argv']
             prompt = argv[argv.index('--system-prompt') + 1]
-            for rule in ['Before drafting in this same step', 'Separate decided', 'one case that must fail']:
+            # Round 12 dogfood: a bare Must not statement was refused, and a guard was drafted as provisional.
+            for rule in ['Before drafting in this same step', 'Separate decided', 'one case that must fail',
+                         'A check that covers a Must not line keeps its "Must not: " in the statement',
+                         'passes before the change, so it is never provisional']:
                 assert rule in prompt, rule
             run.type('confirm')
             run.read_until('End of Tink Contract', whole_line=True)
