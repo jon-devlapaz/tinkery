@@ -1239,8 +1239,8 @@ def closing_summary(width, height):
                          'passes before the change, so it is never provisional',
                          # Round 13 dogfood: contradictions flagged the goal and an operator's run.
                          'does not contradict the goal', 'a changed goal needs a new Think',
-                         # Round 18 dogfood: against named Option 1 and option 2 under Option A and Option B.
-                         'Tinkery shows the first option as Option A and the second as Option B',
+                         # Rounds 18 and 20 dogfood: options named by a number, then by the wrong letter.
+                         'name an option only by its choice words, never by letter or number',
                          # Rounds 16, 18 and 19 dogfood: an answer naming two risks became one risk.
                          'An answer that names several ways this could go wrong']:
                 assert rule in prompt, rule

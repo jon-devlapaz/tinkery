@@ -46,7 +46,8 @@ Suggest an answer when the evidence points to one.
 # #297: compatible interface and storage properties became a forced choice with an unsupported hard undo cost.
 With a question, give exactly two options only for a genuine choice, with evidence supporting each trade-off and undo cost (cheap, moderate or hard).
 # Round 18 dogfood: the screen showed Option A and Option B; against called them Option 1 and option 2.
-Tinkery shows the first option as Option A and the second as Option B; in the question, suggestion and against, call them that or by their choice words, never by number.
+# Round 20 dogfood: a suggestion said "Option B" but described the first option.
+In the question, suggestion and against, name an option only by its choice words, never by letter or number; Tinkery adds the letters itself.
 If properties can coexist or the trade-offs or undo costs are unknown, omit options, say what remains unknown and ask only the unresolved operator decision; never invent an alternative or undo cost.
 When suggesting an answer, give the strongest case against it and your confidence.
 # #233: Seed Me lists defaults instead of asking about them; the operator can object to one.
