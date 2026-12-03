@@ -1445,10 +1445,7 @@ fn a_draft_that_picks_one_of_two_readings_asks_it_instead_and_stays_gray() {
     let gray = ledger::gray(&ledger);
     assert_eq!(gray.len(), gray_before.len() + 1, "{gray:?}");
     let asked = gray.last().unwrap();
-    assert_eq!(
-        asked["label"],
-        "\"TEST ask before erasing\" or \"TEST erase and offer undo\""
-    );
+    assert_eq!(asked["label"], "Which reading of the goal to build");
     assert_eq!(asked["status"], "unresolved");
     let node = ledger["nodes"]
         .as_array()

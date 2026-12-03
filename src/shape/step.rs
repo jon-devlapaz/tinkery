@@ -1226,7 +1226,8 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                 // Quoted, each reading keeps its own case.
                 return Ok(Next::Question(Box::new(Ask {
                     id: "reading".into(),
-                    label: format!("\"{chosen}\" or \"{other}\""),
+                    // Round 19 dogfood: a label made of both readings showed them twice.
+                    label: "Which reading of the goal to build".into(),
                     question: format!(
                         "The goal reads two ways that build different things: \"{chosen}\" or \"{other}\". Which one?"
                     ),
