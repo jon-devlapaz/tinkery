@@ -574,7 +574,7 @@ def case(name, width=100, height=30):
             replies = [{**QUESTION, 'id': 'format', 'prerequisites': prerequisites}, SEED]
         if name in ('hard to undo', 'malformed options'):
             question = False
-            replies = [{**QUESTION, 'question': 'What does the printed label say?\nOption A: is printed on the label.',
+            replies = [{**QUESTION, 'question': 'What does the printed label say?\nAgainst my suggestion: is printed on the label.',
                         'confidence': 'high', 'against': 'TEST sync helps later', 'options': [
                 {'choice': 'Local', 'tradeoff': 'TEST simple', 'undo': 'cheap'},
                 {'choice': 'Synced', 'tradeoff': 'TEST shared', 'undo': 'hard'}]}]
@@ -650,7 +650,7 @@ def case(name, width=100, height=30):
             elif name == 'hard to undo':
                 run.wait("Shape hasn't asked its next question yet.")
                 run.send(F2, "This is hard to undo, so what's your instinct?")
-                run.wait('Option A: is printed on the label.')
+                run.wait('Against my suggestion: is printed on the label.')
                 shown = subprocess.check_output([BINARY, '--operator', 'agent', '--seed-session-root', sessions,
                                                  'seed', 'show', session], cwd=cwd, env=subprocess.environment(),
                                                 stdin=subprocess.DEVNULL, timeout=20)
@@ -1661,6 +1661,30 @@ def every_risk_sentence(width, height):
             run.close()
 
 
+def option_by_number(width, height):
+    """Round 23 dogfood: "Against my suggestion: Option 2 gives…" sat under Options A and B."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-option-number-') as directory:
+        cwd = Path(directory).resolve()
+        session = make(cwd / 'TEST-sessions', question=False)
+        options = [{'choice': 'Keep records local', 'tradeoff': 'TEST simple', 'undo': 'cheap'},
+                   {'choice': 'Sync records', 'tradeoff': 'TEST shared', 'undo': 'cheap'}]
+        reply = {**QUESTION, 'options': options, 'against': 'Option 2 gives TEST sharing.'}
+        run = Run(cwd, width, height, budget=1, replies=[reply])
+        try:
+            before = helper.load(session)
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, 'never by letter or number')
+            assert 'names "Option 2"' in run.flat(), run.screen.text()
+            assert helper.load(session) == before, 'A question naming Option 2 was saved'
+            argv = run.calls()[0]['argv']
+            prompt = argv[argv.index('--system-prompt') + 1]
+            assert 'refuses a question with options that names "Option A" or "Option 1"' in prompt, prompt
+            print(f'Shape option by number passed at {width}x{height}: refused, nothing saved, 1 stub call')
+        finally:
+            run.close()
+
+
 def reading_question(width, height):
     """Round 17 dogfood: two readings joined as "..., or Select ..." put a capital mid-sentence."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-reading-') as directory:
@@ -1934,6 +1958,7 @@ if __name__ == '__main__':
         revise_after_a_refused_redraft(*size)
         risk_as_statement(*size)
         every_risk_sentence(*size)
+        option_by_number(*size)
         reading_question(*size)
         closing_summary(*size)
         completion_reviews(*size)

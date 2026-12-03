@@ -1206,6 +1206,32 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                 .filter(|words| !words.trim().is_empty())
                 .ok_or("Question reply field question must contain non-empty words.")?
                 .to_owned();
+            // Round 23 dogfood: "Against my suggestion: Option 2 gives…" sat under Options A and B.
+            let fields = [
+                question.as_str(),
+                value["suggestion"].as_str().unwrap_or_default(),
+                value["against"].as_str().unwrap_or_default(),
+            ];
+            let offered = value["options"]
+                .as_array()
+                .is_some_and(|rows| !rows.is_empty());
+            let named = fields.into_iter().find_map(|words| {
+                let lower = words.to_ascii_lowercase();
+                lower.match_indices("option ").find_map(|(at, _)| {
+                    // Capital letters only: "the option a reviewer prefers" names no option.
+                    let mut tail = words[at + "option ".len()..].chars();
+                    (matches!(tail.next(), Some('A' | 'B' | '1' | '2'))
+                        && !tail.next().is_some_and(char::is_alphanumeric)
+                        && !lower[..at].ends_with(char::is_alphanumeric))
+                    .then(|| words[at..at + "option x".len()].to_owned())
+                })
+            });
+            if offered && let Some(name) = named {
+                return Err(format!(
+                    "The question, suggestion or against names \"{name}\"; name each option only by its \
+                     choice words, never by letter or number."
+                ));
+            }
             Ok(Next::Question(Box::new(Ask {
                 id: text("id").unwrap_or_else(|| "question".into()),
                 label: text("label").unwrap_or_else(|| question.clone()),
