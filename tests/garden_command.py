@@ -72,9 +72,17 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-garden-') as directory:
         (('save', str(project), '.hidden'), b'words', 'Use a garden name'),
         (('save', str(root / 'home'), 'TEST ideas'), b'words', 'not inside a Git project'),
         (('save', str(project)), b'words', 'usage: tinkery garden'),
+        (('save', str(project), 'TEST ideas'), b'x' * (128 * 1024 + 1), 'Write a thought of 1 to 131072 bytes'),
     ]:
         code, answer, error = garden(*args, words=words)
-        assert code != 0 and reason in error, (args, code, error)
+        assert code == 1 and reason in error, (args, code, error)
+        # One plain line another surface can show as written: no debug quoting.
+        assert error.startswith('Tinkery refused: ') and error.count('\n') == 1, error
+    # Garden takes no options: not a value option, not a flag.
+    for before in (['--no-color'], ['--record-root', str(root / 'records')]):
+        done = subprocess.run([str(BINARY), *before, 'garden', 'list', str(project)], env=env,
+                              capture_output=True, text=True)
+        assert done.returncode != 0 and 'garden takes no options before it' in done.stderr, done
     assert len(pages()) == 1, pages()
     assert not (root / 'home/.local').exists()
 

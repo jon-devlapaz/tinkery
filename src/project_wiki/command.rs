@@ -60,7 +60,9 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         }
         ["save", directory, garden] => {
             let mut bytes = Vec::new();
+            // One byte past the thought limit is enough to refuse an oversized thought.
             words
+                .take(128 * 1024 + 1)
                 .read_to_end(&mut bytes)
                 .map_err(|e| format!("Cannot read the words: {e}. Nothing was saved."))?;
             let words = String::from_utf8(bytes)

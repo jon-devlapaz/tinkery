@@ -93,9 +93,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             wait_seconds,
         } => return seed_read(args, records, checkout, wait_seconds),
         launch::Args::Garden(args) => {
-            let answer = tinkery::project_wiki::command::run(&args, &mut io::stdin())
-                .map_err(|reason| format!("Tinkery refused: {reason}"))?;
-            println!("{}", serde_json::to_string_pretty(&answer)?);
+            // A refusal is one plain line on stderr, so another surface can show it as written.
+            match tinkery::project_wiki::command::run(&args, &mut io::stdin()) {
+                Ok(answer) => println!("{}", serde_json::to_string_pretty(&answer)?),
+                Err(reason) => {
+                    eprintln!("Tinkery refused: {reason}");
+                    std::process::exit(1);
+                }
+            }
             return Ok(());
         }
         launch::Args::Run(options) => options,

@@ -270,13 +270,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         no_color: std::env::var_os("NO_COLOR").is_some(),
         ..Options::default()
     };
-    let mut args = args.into_iter();
+    let mut args = args.into_iter().peekable();
+    if args.peek().is_some_and(|arg| arg == "garden") {
+        return Ok(Args::Garden(args.skip(1).collect()));
+    }
     while let Some(arg) = args.next() {
         if arg == "garden" {
-            if !options.values.is_empty() {
-                return Err("garden takes no options before it".into());
-            }
-            return Ok(Args::Garden(args.collect()));
+            return Err("garden takes no options before it".into());
         }
         if arg == "seed" {
             let rest = args.by_ref().collect::<Vec<_>>();
