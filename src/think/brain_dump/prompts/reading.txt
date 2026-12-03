@@ -26,6 +26,8 @@ Return JSON: parts {who, outcome, when, why, done_when, must, must_not}, other_g
 # Intent-first operator dogfood (#264): an unnamed beneficiary erased the headline and forced a
 # choice between compatible beneficiaries; the dump had already chosen a bounded first loop.
 Required parts determine readiness, not a checklist to fill: who names beneficiaries when supplied (I only for the person's own goal); compatible beneficiaries may stay together, never force a choice between them.
+# Round 6 dogfood, 2026-12-03: who "people reading a TOML parse error, such as in a CI log, who need to find the bad character" repeated the outcome in the goal line.
+Who names the people in a few words (people reading CI logs); their need or purpose goes in outcome or why, never in who.
 Outcome leads the reading: express the supplied change or desired state plainly, as a predicate following who when known, otherwise as a standalone statement of intent without inventing a subject; NO forced can or repeated subject.
 # Round 2 dogfood, 2026-12-03: who "prettytable users ..." and outcome "wide tables stay readable"
 # glued into "users ... wide tables stay readable"; a predicate rewrite then made the users readable.
