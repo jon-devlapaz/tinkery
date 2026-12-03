@@ -23,6 +23,8 @@ Fable's intake review applies to the web app as rules:
 - The reading says what it did not carry.
 - Clarify upgrades a saved thought and does not leave a twin page.
 
+The plan and its order live in [Web app](../design/web-app.md).
+
 ## Why
 
 The operator decides from a phone ([Yohaku article 2](../yohaku.md#2-action-stays-within-explicit-authority)
