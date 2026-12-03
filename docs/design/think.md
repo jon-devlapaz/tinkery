@@ -357,7 +357,7 @@ unsupplied. Rejected-reply summaries label raw `parts.done_when` as unaccepted
 success criteria; the original diagnostic evidence stays unchanged.
 
 A reply that leaves a part's key out of `parts` keeps the previous reading's words for that
-part, unless it lists the part in `open`; an explicit `null` or `""` still clears it. The
+part, unless it lists the part in `open` or asks or decides about it; an explicit `null` or `""` still clears it. The
 kept part is named in the reply's notes (round 3 dogfood: a refinement dropped Why).
 
 Overflow keeps muted `PgUp/PgDn scroll reading` below the reading. The active

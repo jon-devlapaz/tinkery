@@ -504,10 +504,19 @@ fn reviewed(
         obj.get("parts").and_then(serde_json::Value::as_object),
     ) {
         for part in Part::ALL {
-            let reopened = obj
-                .get("open")
-                .and_then(serde_json::Value::as_array)
-                .is_some_and(|open| open.iter().any(|p| p.as_str() == Some(part.name())));
+            // A part the reply leaves open, or asks or decides about, is not kept.
+            let names = |key: &str, field: Option<&str>| {
+                obj.get(key)
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|items| {
+                        items.iter().any(|item| {
+                            field.map_or(item, |f| &item[f]).as_str() == Some(part.name())
+                        })
+                    })
+            };
+            let reopened = names("open", None)
+                || names("decisions", Some("part"))
+                || names("questions", Some("target"));
             if reopened || given.contains_key(part.name()) || previous.parts.get(part).is_none() {
                 continue;
             }
