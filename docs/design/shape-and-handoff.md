@@ -931,6 +931,8 @@ A previous answer saved in the same step stays saved.
 
 Shape stores the literal question apart from the choices, their costs and the optional case against.
 The screen and `seed show` read the same record. The command keeps its existing option display strings.
+An option line joins the choice and its trade-off with a semicolon. If the trade-off starts a
+sentence, such as "The README says so.", it keeps its capital after a full stop.
 Changing a display label cannot change a new question’s undo cost. Confidence stays out of the record.
 The Tink Contract excludes the options and case against.
 

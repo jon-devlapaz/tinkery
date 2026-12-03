@@ -79,3 +79,53 @@ fn changing_how_a_settled_question_reads_requires_review_of_its_dependents() {
             .contains("decision with a question")
     );
 }
+
+#[test]
+fn a_trade_off_that_starts_a_sentence_stays_one_in_the_option_line() {
+    // Rounds 23 and 24 dogfood: "keep the Done-when as written; The example stays…".
+    let option = |choice: &str, tradeoff: &str| json!({"choice": choice, "tradeoff": tradeoff, "undo": "cheap"});
+    let shown = |first: serde_json::Value| {
+        let node = json!({"question": ASK, "choices": {
+            "options": [first, option("Synced", "TEST shared")], "against": null}});
+        read_question(&node).unwrap().options[0].0.clone()
+    };
+    for (choice, tradeoff, line) in [
+        (
+            "keep it as written",
+            "The example stays.",
+            "Option A: keep it as written. The example stays. Undo cost: cheap.",
+        ),
+        (
+            "Is it local?",
+            "Keeps the range.",
+            "Option A: Is it local? Keeps the range. Undo cost: cheap.",
+        ),
+        (
+            "Local",
+            "TEST simple",
+            "Option A: Local; TEST simple. Undo cost: cheap.",
+        ),
+        (
+            "Local",
+            "offline only",
+            "Option A: Local; offline only. Undo cost: cheap.",
+        ),
+        (
+            "Local",
+            "CI stays green",
+            "Option A: Local; CI stays green. Undo cost: cheap.",
+        ),
+        (
+            "Local",
+            "I keep backups",
+            "Option A: Local; I keep backups. Undo cost: cheap.",
+        ),
+        (
+            "Local",
+            "McDonald's rule holds",
+            "Option A: Local; McDonald's rule holds. Undo cost: cheap.",
+        ),
+    ] {
+        assert_eq!(shown(option(choice, tradeoff)), line);
+    }
+}
