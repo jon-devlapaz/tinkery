@@ -1143,6 +1143,19 @@ fn attached_cases_refuse_missing_malformed_or_mixed_coverage_without_writes() {
         methods,
         "check 2: Missing command; check 3: Missing manual steps, so it could never be confirmed",
     ));
+    let mut fields = attached_reply();
+    fields["checks"][1]
+        .as_object_mut()
+        .unwrap()
+        .remove("expect");
+    fields["checks"][2]
+        .as_object_mut()
+        .unwrap()
+        .remove("source");
+    replies.push((
+        fields,
+        "check 2 missing fields: expect. Supply the missing check details before drafting. check 3 missing fields: source.",
+    ));
     for legacy in [Value::Null, json!([]), json!(["TEST extra case"])] {
         let mut mixed = attached_reply();
         mixed["review"]["failure_cases"] = legacy;

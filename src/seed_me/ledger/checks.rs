@@ -10,80 +10,89 @@ use std::path::Path;
 use crate::seed_me::files::{CHECKS as FILE, Section};
 
 /// Refuse unknown fields, blank values and non-relative working directories without coercion.
+/// One refusal names the first fault of every faulty check, so a repair can fix them all.
 pub fn validate_checks(records: &Value) -> Result<()> {
     require(
         records.array().is_some() && records.truth(),
         "checks must be a non-empty JSON array",
     )?;
-    for (index, record) in records.items().iter().enumerate() {
-        let prefix = format!("check {}", index + 1);
+    let faults: Vec<String> = records
+        .items()
+        .iter()
+        .enumerate()
+        .filter_map(|(index, record)| validate_check(index, record).err())
+        .collect();
+    require(faults.is_empty(), faults.join(" "))
+}
+
+fn validate_check(index: usize, record: &Value) -> Result<()> {
+    let prefix = format!("check {}", index + 1);
+    require(
+        record.object().is_some(),
+        format!("{prefix} must be an object"),
+    )?;
+    let (required, optional): (&[&str], &[&str]) = match record["kind"].string() {
+        Some("cmd") => (
+            &["statement", "kind", "source", "cmd", "expect", "cwd"],
+            &["failure_case"],
+        ),
+        Some("provisional") => (
+            &["statement", "kind", "source", "expect", "cwd", "missing"],
+            &["cmd", "failure_case"],
+        ),
+        Some("judge") => (
+            &["statement", "kind", "source"],
+            &["how_to_judge", "failure_case"],
+        ),
+        _ => return Err(format!("{prefix} has unknown kind")),
+    };
+    let mut missing: Vec<_> = required
+        .iter()
+        .filter(|k| !record.has(k))
+        .copied()
+        .collect();
+    missing.sort();
+    require(
+        missing.is_empty(),
+        format!(
+            "{prefix} missing fields: {}.{}",
+            missing.join(", "),
+            if missing.contains(&"source") {
+                " Source must name the confirmed goal, a settled answer or examined repository paths and lines; never invent evidence."
+            } else {
+                " Supply the missing check details before drafting."
+            }
+        ),
+    )?;
+    let mut extra: Vec<_> = record
+        .fields()
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .filter(|k| !required.contains(k) && !optional.contains(k))
+        .collect();
+    extra.sort();
+    require(
+        extra.is_empty(),
+        format!("{prefix} has unknown fields: {}", extra.join(", ")),
+    )?;
+    for (field, value) in record.fields() {
         require(
-            record.object().is_some(),
-            format!("{prefix} must be an object"),
+            text(value) && !value.string().unwrap_or("").contains('\0'),
+            format!("{prefix}.{field} must be a non-empty string without NUL"),
         )?;
-        let (required, optional): (&[&str], &[&str]) = match record["kind"].string() {
-            Some("cmd") => (
-                &["statement", "kind", "source", "cmd", "expect", "cwd"],
-                &["failure_case"],
-            ),
-            Some("provisional") => (
-                &["statement", "kind", "source", "expect", "cwd", "missing"],
-                &["cmd", "failure_case"],
-            ),
-            Some("judge") => (
-                &["statement", "kind", "source"],
-                &["how_to_judge", "failure_case"],
-            ),
-            _ => return Err(format!("{prefix} has unknown kind")),
-        };
-        let mut missing: Vec<_> = required
-            .iter()
-            .filter(|k| !record.has(k))
-            .copied()
-            .collect();
-        missing.sort();
+    }
+    if let Some(cwd) = record.get("cwd").and_then(Value::string) {
+        let drive = cwd.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+            && cwd.as_bytes().get(1) == Some(&b':');
         require(
-            missing.is_empty(),
+            !cwd.starts_with('/')
+                && !cwd.split('/').any(|s| s == "..")
+                && !cwd.contains(['\\', '\n', '\r'])
+                && !drive,
             format!(
-                "{prefix} missing fields: {}.{}",
-                missing.join(", "),
-                if missing.contains(&"source") {
-                    " Source must name the confirmed goal, a settled answer or examined repository paths and lines; never invent evidence."
-                } else {
-                    " Supply the missing check details before drafting."
-                }
+                "{prefix}.cwd must be repo-relative, without '..', absolute paths or backslashes"
             ),
         )?;
-        let mut extra: Vec<_> = record
-            .fields()
-            .iter()
-            .map(|(k, _)| k.as_str())
-            .filter(|k| !required.contains(k) && !optional.contains(k))
-            .collect();
-        extra.sort();
-        require(
-            extra.is_empty(),
-            format!("{prefix} has unknown fields: {}", extra.join(", ")),
-        )?;
-        for (field, value) in record.fields() {
-            require(
-                text(value) && !value.string().unwrap_or("").contains('\0'),
-                format!("{prefix}.{field} must be a non-empty string without NUL"),
-            )?;
-        }
-        if let Some(cwd) = record.get("cwd").and_then(Value::string) {
-            let drive = cwd.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
-                && cwd.as_bytes().get(1) == Some(&b':');
-            require(
-                !cwd.starts_with('/')
-                    && !cwd.split('/').any(|s| s == "..")
-                    && !cwd.contains(['\\', '\n', '\r'])
-                    && !drive,
-                format!(
-                    "{prefix}.cwd must be repo-relative, without '..', absolute paths or backslashes"
-                ),
-            )?;
-        }
     }
     Ok(())
 }
