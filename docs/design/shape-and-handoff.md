@@ -893,6 +893,8 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   Done when line hears both faults in one refusal. A check that keeps a Done when line whole but
   changes only its letter case, or repeats the `Done when:` label, is saved in the goal's own words;
   other wording still refuses.
+  A new draft's check that repeats a Must not line without its `must not` is refused, because it
+  asks for what the goal forbids; the same refusal also names any missing command or manual steps.
   A missing check source explains what can establish it without inventing evidence. Enter retries explicitly,
   retaining saved answers; nothing retries automatically. During the same opened visit,
   the next explicit Enter retry receives the last reply-decoding, review or acceptance-check
