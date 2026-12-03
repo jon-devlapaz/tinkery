@@ -1,43 +1,37 @@
 # 0005: Tinkery becomes a mobile-first web app, and the terminal UI goes
 
-Status: accepted. Date: 2026-12-03.
+Status: proposed. It waits for the operator's acceptance of this record. Date: 2026-12-03.
 
 ## Decision
 
-The operator said on 2026-12-03: "I think I want to drop the terminal ui", then "Yes",
-"Maybe making it themed after socraTink" and "Mobile first web app".
+On 2026-12-03 the operator wrote, in order:
 
-Tinkery's screens become a web app that is designed for a phone first. The Mac serves the app.
-It follows Socratink's [conversation design](https://github.com/jon-devlapaz/socratink/blob/main/DESIGN.md):
-paper and ink, one column, and one question at a time. Model help is marked in the margin.
-The terminal UI (ratatui and crossterm screens, the menu and the key bars) is removed
-after each place has a web replacement. Do not start new terminal-UI work.
+1. "I think I want to drop the terminal ui".
+2. "Yes". It answered a recommendation that the operator's words reach the garden through any
+   agent or chat, with Tinkery as the engine. The same message asked the operator to confirm the drop.
+3. "Maybe making it themed after socraTink". It answered whether Think's model reading goes too.
+4. "Mobile first web app".
+
+Proposed reading of those words: Tinkery's screens become a web app that is designed for a phone
+first, and the Mac serves it. The terminal UI goes after each place has a web replacement.
+The Socratink theme and the removal order are proposals until the operator accepts this record.
+The plan lives in [Web app](../design/web-app.md).
 
 These stay: the ledger as the only writer, verbatim originals, Think's reading engine,
 Shape's gates, the `seed` commands and one controller behind every surface.
-
-Fable's intake review applies to the web app as rules:
-- The words being filed stay in view while you choose a garden.
-- You choose the garden once.
-- Each label names who wrote the text, never an internal id.
-- The reading says what it did not carry.
-- Clarify upgrades a saved thought and does not leave a twin page.
-
-The plan and its order live in [Web app](../design/web-app.md).
+[0002](0002-operator-mac-first.md) and [0003](0003-no-feature-flags.md) still hold.
 
 ## Why
 
-The operator decides from a phone ([Yohaku article 2](../yohaku.md#2-action-stays-within-explicit-authority)
-keys must work there). The terminal tied each verdict to the Mac. Fable's review found
-16 intake frictions, and most of them were screen mechanics, not engine faults.
+The operator's fourth message asks for a mobile-first web app. Earlier, the operator said that
+verdicts must not need the Mac. The terminal tied each verdict to it.
 
-## Constraints
+## For the operator
 
-- The app serves only to the operator. A device must prove it is the operator's before any
-  write. Reading a page never saves, sends or calls a model.
-- Article 4 says "screen". This record reads it as any surface the operator sees. Only the
-  operator can amend the wording.
-- [0002](0002-operator-mac-first.md) still holds: the server runs on the operator's Mac.
+- [Article 4](../yohaku.md#4-make-room-for-informed-judgment) says "screen". This record reads it as
+  any surface the operator sees. Only the operator can amend the wording.
+- [Article 2](../yohaku.md#2-action-stays-within-explicit-authority) keeps work private by
+  default. The app therefore must prove the device is the operator's before it serves any page.
 
 ## Revisit if
 
