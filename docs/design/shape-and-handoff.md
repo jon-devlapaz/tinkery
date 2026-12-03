@@ -837,7 +837,7 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   If no such form is known or available, omit `cmd` and explain why in `missing`.
   Keep suite runs as separate `cmd` checks. A new draft whose provisional
   proposes a command another check also uses in the same `cwd` is refused with both check numbers (#469);
-  the prompt asks for a separate test even when two goal lines guard one rule (round 33 dogfood);
+  the prompt asks for a separate check and command even when two goal lines guard one rule (round 33 dogfood);
   stored seeds are read unchanged. For objective browser checks, `expect` gives the
   starting state, exact input and actions with observable pass results. The agent
   resolves routine setup before confirmation when possible. After separate run
