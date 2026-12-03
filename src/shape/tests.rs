@@ -2426,6 +2426,26 @@ fn prompt_states_the_shared_command_refusal_before_a_draft_meets_it() {
 }
 
 #[test]
+fn prompt_states_the_must_not_statement_refusal_before_a_draft_meets_it() {
+    // Round 12 dogfood: checks stated "add a new dependency." bare and the draft was refused.
+    let prompt = step::prompt();
+    assert!(
+        prompt.contains(
+            "A check that covers a Must not line keeps its \"Must not: \" in the statement"
+        )
+    );
+    // The same draft called a missing guard test "a known tension with the provisional rule".
+    assert!(prompt.contains(
+        "A guard for behavior that already holds, such as a Must not line, passes before the change, so it is never provisional"
+    ));
+    // Review on #1150: an observable must-not keeps its checkout cmd before any judge fallback.
+    assert!(prompt.contains("or a cmd that reads the checkout when a command can observe it"));
+    assert!(prompt.contains(
+        "only when neither fits, a judge check whose failure_case names the over-broad change it must catch"
+    ));
+}
+
+#[test]
 fn prompt_recovery_does_not_turn_existing_behavior_into_a_new_goal_choice() {
     let prompt = step::prompt();
     assert!(prompt.contains("If the repo already appears to meet the confirmed goal, propose verification and repairs only for demonstrated gaps"));
