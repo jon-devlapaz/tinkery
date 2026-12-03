@@ -30,6 +30,7 @@ claims readiness; other ended sessions are named as ended.
 Open Think in a Git checkout, directly or from Home.
 Enter saves fresh words as a thought in the garden that holds the most recently saved page.
 Only the first save in a project, a confirmed goal, Ctrl-S and F1's move ask for a garden.
+The picker opens as a strip under the words it files, so they stay in view.
 To ask, select a garden and press Enter. To start one, select **New garden**, type its name, and press Enter.
 Esc returns to the previous step. Browsing creates no files.
 If the project has no `tink-wiki/`, Tend's garden list says so and `w` makes the empty wiki.

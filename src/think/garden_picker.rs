@@ -1,4 +1,5 @@
 //! Where to file one finished Think. Browsing and editing a garden name make no writes.
+//! The picker is a strip under the words it files, so they stay in view while it asks.
 
 use crate::{Palette, project_wiki, shown_line};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -95,6 +96,15 @@ impl GardenPicker {
             _ => {}
         }
         Pick::Stay
+    }
+
+    /// The rows this picker wants, before it scrolls: title, blank, choices or name, footer.
+    pub(crate) fn rows(&self) -> u16 {
+        let body = match &self.name {
+            Some(_) => 2 + usize::from(self.error.is_some()),
+            None => self.gardens.len() + 1 + usize::from(self.unreadable > 0),
+        };
+        u16::try_from(body + 3).unwrap_or(u16::MAX)
     }
 
     /// Show the destination and next action, keeping the current row visible in long lists.

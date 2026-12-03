@@ -1564,15 +1564,28 @@ impl BrainDump {
 pub fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
     app.screen.reading_visible = false;
     app.screen.area = frame.area();
-    if !app.below_minimum()
-        && let Some((picker, _)) = &app.handoff.gardens.picker
-    {
-        picker.draw(frame, frame.area(), palette);
-        return;
-    }
     layout::render(frame, app, palette);
     let start = layout::render_header(frame, app, palette);
     goal_view::render_declaration(frame, app, start, palette);
+    // Fable intake review: a full-screen picker hid the words it was filing.
+    if !app.below_minimum()
+        && let Some((picker, _)) = &app.handoff.gardens.picker
+    {
+        let area = frame.area();
+        let height = picker
+            .rows()
+            .clamp(6, (area.height / 3).max(6))
+            .min(area.height);
+        let strip = Rect::new(0, area.bottom() - height, area.width, height);
+        frame.render_widget(ratatui::widgets::Clear, strip);
+        frame.render_widget(ratatui::widgets::Block::default().style(palette.ink), strip);
+        picker.draw(
+            frame,
+            Rect::new(2, strip.y + 1, area.width.saturating_sub(4), height - 1),
+            palette,
+        );
+        return;
+    }
     layout::render_key_bar(frame, app, palette);
     voice_input::render_notice(frame, app, palette);
     help_view::render(frame, app, palette);

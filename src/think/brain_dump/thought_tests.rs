@@ -418,8 +418,15 @@ fn project_enter_saves_in_the_last_garden_and_only_the_first_save_asks_where() {
     let screen = snapshot(80, 24, &mut app, true).unwrap();
     assert!(screen.contains("New garden"), "{screen}");
     assert!(!screen.contains("Clarify into a goal"), "{screen}");
+    // Fable intake review: the words being filed stay in view while the picker asks.
+    assert!(screen.contains("Two exact lines."), "{screen}");
     key(&mut app, KeyCode::Enter);
     app.paste("TEST notes");
+    let screen = snapshot(80, 24, &mut app, true).unwrap();
+    assert!(
+        screen.contains("Two exact lines.") && screen.contains("TEST notes"),
+        "{screen}"
+    );
     assert!(wiki.gardens().unwrap().items.is_empty());
     key(&mut app, KeyCode::Enter);
     let screen = snapshot(80, 24, &mut app, true).unwrap();
