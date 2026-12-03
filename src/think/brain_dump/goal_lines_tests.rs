@@ -169,6 +169,25 @@ fn subject_prefix_without_a_boundary_is_not_removed() {
     }
 }
 #[test]
+fn an_outcome_led_by_code_is_its_own_sentence() {
+    // Round 8 dogfood: the headline read "...goes to CI logs or pipes init() keeps ANSI colors".
+    for outcome in [
+        "init() keeps ANSI colors",
+        "`strip` wins",
+        "just_fix_windows_console stays",
+    ] {
+        let p = GoalParts {
+            who: Some("colorama users".into()),
+            outcome: Some(outcome.into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            p.goal_line().unwrap(),
+            format!("{outcome}, for colorama users")
+        );
+    }
+}
+#[test]
 fn standalone_outcomes_keep_spelling_through_display_copy_and_confirmation() {
     for (who, outcome, when, headline) in [
         (
