@@ -188,6 +188,36 @@ fn an_outcome_led_by_code_is_its_own_sentence() {
     }
 }
 #[test]
+fn an_outcome_led_by_an_article_is_its_own_sentence() {
+    // Round 12 dogfood: "...into tables a str cell that parses as a float keeps its text".
+    for (outcome, line) in [
+        (
+            "a str cell in exponent form keeps its original text",
+            "A str cell in exponent form keeps its original text, for people pasting part numbers",
+        ),
+        (
+            "the printed id matches the input",
+            "The printed id matches the input, for people pasting part numbers",
+        ),
+    ] {
+        let p = GoalParts {
+            who: Some("people pasting part numbers".into()),
+            outcome: Some(outcome.into()),
+            ..Default::default()
+        };
+        assert_eq!(p.goal_line().unwrap(), line);
+    }
+    let p = GoalParts {
+        who: Some("people pasting part numbers".into()),
+        outcome: Some("can see the id they gave".into()),
+        ..Default::default()
+    };
+    assert_eq!(
+        p.goal_line().unwrap(),
+        "People pasting part numbers can see the id they gave"
+    );
+}
+#[test]
 fn standalone_outcomes_keep_spelling_through_display_copy_and_confirmation() {
     for (who, outcome, when, headline) in [
         (

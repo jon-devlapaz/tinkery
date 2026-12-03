@@ -360,6 +360,15 @@ impl GoalParts {
             .split_whitespace()
             .next()
             .is_some_and(|word| word.contains(['(', '`', '_']));
+        // Round 12 dogfood: "...into tables a str cell that parses ... keeps its text".
+        // An article never starts a predicate, so the outcome names its own subject.
+        let article_subject = outcome
+            .split_whitespace()
+            .next()
+            .is_some_and(|word| ["a", "an", "the"].contains(&word));
+        if article_subject && !repeated_subject && !raw_who.is_empty() {
+            outcome = capitalise(&outcome);
+        }
         let mut goal = if !repeated_subject
             && !raw_who.is_empty()
             && (outcome.starts_with(char::is_uppercase) || code_subject)
