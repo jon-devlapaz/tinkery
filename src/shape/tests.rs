@@ -2483,6 +2483,15 @@ fn prompt_keeps_the_confirmed_goal_and_the_operators_runs_out_of_contradictions(
 }
 
 #[test]
+fn prompt_names_the_option_letters_the_screen_shows() {
+    // Round 18 dogfood: the screen showed Option A and Option B; against said Option 1 and option 2.
+    assert!(
+        step::prompt()
+            .contains("Tinkery shows the first option as Option A and the second as Option B")
+    );
+}
+
+#[test]
 fn prompt_recovery_does_not_turn_existing_behavior_into_a_new_goal_choice() {
     let prompt = step::prompt();
     assert!(prompt.contains("If the repo already appears to meet the confirmed goal, propose verification and repairs only for demonstrated gaps"));
