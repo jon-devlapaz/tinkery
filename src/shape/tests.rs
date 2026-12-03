@@ -2418,6 +2418,14 @@ fn prompt_keeps_machine_facts_out_of_provisional_checks() {
 }
 
 #[test]
+fn prompt_states_the_shared_command_refusal_before_a_draft_meets_it() {
+    // Round 8 dogfood: the decoder refused three provisionals sharing one module; no rule said so.
+    let prompt = step::prompt();
+    assert!(prompt.contains("Each provisional cmd selects its own missing test by name"));
+    assert!(prompt.contains("so no two checks propose one command in one cwd"));
+}
+
+#[test]
 fn prompt_recovery_does_not_turn_existing_behavior_into_a_new_goal_choice() {
     let prompt = step::prompt();
     assert!(prompt.contains("If the repo already appears to meet the confirmed goal, propose verification and repairs only for demonstrated gaps"));

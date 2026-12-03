@@ -139,7 +139,6 @@ pub(super) const FIELDS: &[&str] = &[
     "chosen",
     "risks",
     "risk",
-    "check",
     "out_of_scope",
     "other",
     "options",
@@ -903,7 +902,7 @@ fn look(
                     }))));
                 }
             };
-            let block = pre_mortem_block(ledger.pre_mortem(), &risks, &checks)
+            let block = pre_mortem_block(ledger.pre_mortem(), &risks)
                 .map_err(|rule| rejected(fail(Why::Rule(Rule { node: None, rule }))))?;
             append(&mut confirming, "Risks and verification", block);
             // #1014: two pilot runs had no preview, and a hand-run preview found a phone-layout bug.
@@ -978,19 +977,16 @@ command-line tool or diff-only judgment needs none. Do not invent a server for i
 
 /// The Tink's pre-mortem lines: each risk in the answer's words, with the check that must fail if
 /// it happens or the out-of-scope line confirmed with the Tink. Refuses words not in the settled
-/// `answer`, a check named by neither its number, its exact statement nor its command, and an operator's
-/// substantive answer with no
-/// risk named. A delegated answer owes no list. It cannot tell whether every risk was named (#1010).
+/// `answer` and an operator's substantive answer with no risk named. A delegated answer owes no list. It cannot tell whether every risk was named (#1010).
 fn pre_mortem_block(
     answer: Option<answering::PreMortem<'_>>,
     risks: &[Risk],
-    checks: &Value,
 ) -> Result<Option<String>, String> {
     let refuse = |why: String| Err(format!("No Tink was drafted: {why}."));
     if answer.is_some_and(|a| a.operator) && risks.is_empty() {
         return refuse(
-            "the operator's pre-mortem answer names a risk, but field risks is empty; list each risk \
-             in their words with the check that would fail if it happened, or an out_of_scope line"
+            "the operator's pre-mortem answer names a risk, but field risks is empty; put each risk \
+             in their words in risks on the check that would fail if it happened, or give an out_of_scope line"
                 .into(),
         );
     }
@@ -1011,48 +1007,16 @@ fn pre_mortem_block(
             ));
         }
         let line = match &risk.covered {
-            Cover::Numbered(number) => {
-                let Some(saved) = checks
-                    .get(number - 1)
-                    .and_then(|c| c["statement"].as_str())
-                    .map(str::trim)
-                else {
-                    return refuse(format!(
-                        "risk {} names check {number}, and the draft has no check {number}",
-                        n + 1
-                    ));
-                };
-                format!("Check: {saved}")
-            }
-            // Decode may restore a Done when line's letter case in the check only (#432).
-            // A risk may name its check by statement or quote its command; the longest quoted
-            // command wins, so `pytest` never claims a risk that quotes `pytest -k flip`.
-            Cover::Check(check) => {
-                let checks = || checks.as_array().into_iter().flatten();
-                fn statement(c: &Value) -> Option<&str> {
-                    c["statement"].as_str().map(str::trim)
-                }
-                let Some(saved) = checks()
-                    .filter_map(statement)
-                    .find(|s| s.to_lowercase() == check.to_lowercase())
-                    .or_else(|| {
-                        checks()
-                            .filter_map(|c| Some((c["cmd"].as_str()?.trim(), statement(c)?)))
-                            .filter(|(cmd, _)| !cmd.is_empty() && check.contains(cmd))
-                            .max_by_key(|(cmd, _)| cmd.len())
-                            .map(|(_, saved)| saved)
-                    })
-                else {
-                    return refuse(format!(
-                        "risk {} names check \"{check}\", which is neither one check's exact statement nor quotes its command",
-                        n + 1
-                    ));
-                };
-                format!("Check: {saved}")
-            }
+            Cover::Check(statement) => format!("Check: {statement}"),
             Cover::OutOfScope(line) => format!("Out of scope: {line}"),
         };
-        block.push_str(&format!("- Risk: \"{}\". {line}\n", risk.words));
+        // Round 8 dogfood: words that end a sentence read `too.". Check:` with a second period.
+        let stop = if risk.words.ends_with(['.', '!', '?']) {
+            ""
+        } else {
+            "."
+        };
+        block.push_str(&format!("- Risk: \"{}\"{stop} {line}\n", risk.words));
     }
     Ok((!risks.is_empty()).then_some(block))
 }
@@ -1139,16 +1103,14 @@ pub(super) struct Risk {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Cover {
-    /// The number of the check that would fail if the risk happened, 1 for the first (#1100).
-    Numbered(usize),
-    /// The exact statement of the check that would fail if the risk happened.
+    /// The statement of the check that carries the risk, so no count can point past it.
     Check(String),
     /// Why this Tink leaves the risk out; the operator confirms it with the Tink.
     OutOfScope(String),
 }
 
-/// Complete one-line risk entries, each with exactly one of check or out_of_scope; anything else
-/// gives none, never a repaired list.
+/// Complete one-line out-of-scope risk entries; a risk that names a check, or anything else,
+/// gives none, never a repaired list. A covered risk sits on its own check.
 fn risks(value: &Value) -> Option<Vec<Risk>> {
     value
         .as_array()?
@@ -1162,16 +1124,12 @@ fn risks(value: &Value) -> Option<Vec<Risk>> {
                         .map(str::to_owned)
                 })
             };
-            let number = r.get("check").and_then(Value::as_u64).filter(|n| *n > 0);
-            let covered = match (field("check"), field("out_of_scope")) {
-                (Some(None), None) if number.is_some() => Cover::Numbered(number? as usize),
-                (Some(Some(check)), None) => Cover::Check(check),
-                (None, Some(Some(line))) => Cover::OutOfScope(line),
-                _ => return None,
-            };
+            if r.get("check").is_some() {
+                return None;
+            }
             Some(Risk {
                 words: field("risk")??,
-                covered,
+                covered: Cover::OutOfScope(field("out_of_scope")??),
             })
         })
         .collect()
@@ -1301,14 +1259,43 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                 .to_owned());
             }
             // #1010: the pilot's pre-mortem named two risks; no check covered either.
-            let Some(risks) = value.get("risks").map_or(Some(Vec::new()), risks) else {
+            let Some(mut risks) = value.get("risks").map_or(Some(Vec::new()), risks) else {
                 return Err(concat!(
-                    "Tink draft reply field risks must list each risk the operator's pre-mortem names, each with ",
-                    "risk (their words, one line), and either check (the number of one check in checks, 1 for the first) or out_of_scope."
+                    "Tink draft reply field risks must list each risk this Tink leaves out, each with risk ",
+                    "(the operator's words, one line) and out_of_scope; a covered risk goes in risks on its own check."
                 )
                 .to_owned());
             };
             restore_done_when(goal, &mut checks);
+            // Round 7 dogfood: a numbered risk pointed one check too far; a risk written on its own
+            // check needs no count. Tinkery reads it here and saves the check without it.
+            for check in &mut checks {
+                let Some(words) = check.as_object_mut().and_then(|c| c.remove("risks")) else {
+                    continue;
+                };
+                let statement = check["statement"]
+                    .as_str()
+                    .map(str::trim)
+                    .unwrap_or_default();
+                let words = words
+                    .as_array()
+                    .map(|w| {
+                        w.iter()
+                            .map(|w| w.as_str().map(str::trim))
+                            .collect::<Option<Vec<_>>>()
+                    })
+                    .unwrap_or_default()
+                    .filter(|w| w.iter().all(|w| !w.is_empty() && !w.contains(['\n', '\r'])));
+                let Some(words) = words else {
+                    return Err(format!(
+                        "Tink draft reply check \"{statement}\" field risks must be a list of one-line risks in the operator's words."
+                    ));
+                };
+                risks.extend(words.into_iter().map(|w| Risk {
+                    words: w.to_owned(),
+                    covered: Cover::Check(statement.to_owned()),
+                }));
+            }
             let review = review_reply::decode(value["review"].clone(), &mut checks);
             let checks = Value::Array(checks);
             let mut confirming = value.get("confirming").cloned().ok_or_else(||
