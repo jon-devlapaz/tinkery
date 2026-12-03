@@ -734,3 +734,18 @@ fn the_open_count_matches_what_review_lists() {
     }
     review_lists_and_saves(&mut a, &["Who owns it?"]);
 }
+#[test]
+fn an_open_decision_is_named_once_in_the_status_line() {
+    let mut parts = head();
+    parts["why"] = serde_json::json!("signal drops");
+    parts["must"] = serde_json::json!(["must work offline"]);
+    let a = app(serde_json::json!({
+        "parts": parts,
+        "decisions": [{"part": "must", "text": "Which error message", "answers": ["same", "separate"]}],
+    }));
+    let named = layout::open_intent(&a).unwrap();
+    assert_eq!(
+        named, "Open for the Tink: Which error message (same / separate).",
+        "{named}"
+    );
+}
