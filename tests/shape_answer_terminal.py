@@ -325,8 +325,11 @@ def full_journey(width, height):
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-shape-answer-') as directory:
         cwd = Path(directory).resolve()
         # #1010: the operator's own pre-mortem names a risk, so the draft must cover it.
+        # Round 10 dogfood: the risk sat on its check and was also listed out of scope; the check wins.
         risk = {'risk': 'It showed private text', 'out_of_scope': 'TEST covered by the refusal check'}
-        run = Run(cwd, width, height, budget=6, replies=[QUESTION, {**SEED, 'risks': [risk]}])
+        checks = [dict(c) for c in SEED['checks']]
+        checks[0]['risks'] = ['It showed private text']
+        run = Run(cwd, width, height, budget=6, replies=[QUESTION, {**SEED, 'checks': checks, 'risks': [risk]}])
         try:
             run.wait('1  think')
             run.send(b'1', "What's on your mind?")
@@ -433,7 +436,10 @@ def full_journey(width, height):
             assert helper.decisions_block(ledger) in seed, seed
             assert seed.index('## Decisions (from the ledger)') < seed.index('## Knowledge map')
             assert 'MODEL-INVENTED' not in seed, seed
-            assert '- Risk: "It showed private text". Out of scope: TEST covered by the refusal check' in seed, seed
+            first = SEED['checks'][0]['statement']
+            assert f'- Risk: "It showed private text". Check: {first}' in seed, seed
+            assert seed.count('- Risk: "It showed private text"') == 1, seed
+            assert 'TEST covered by the refusal check' not in seed, seed
             assert len(run.calls()) == 2
             # The second step built on the saved finding, in the folder the operator picked.
             second = run.calls()[1]
