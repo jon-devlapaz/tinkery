@@ -897,8 +897,11 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   retaining saved answers; nothing retries automatically. During the same opened visit,
   the next explicit Enter retry receives the last reply-decoding, review or acceptance-check
   rejection, or ledger rule the reply's proposal broke (such as a reused node id), as
-  `previous_refusal`, separate from the goal, answers and findings. Only the
-  first diagnostic line is kept, at most 2,048 UTF-8 bytes, with truncation disclosed.
+  `previous_refusal`, separate from the goal, answers and findings. Its `earlier` list keeps
+  the distinct refusals before it in the same context, so a retry does not repeat a fault it
+  was told about (round 2 dogfood: five refusals in a row, one repeated). Only the
+  first diagnostic line of each is kept, at most 2,048 UTF-8 bytes for the latest and for
+  `earlier` together, with the latest's truncation disclosed.
   The diagnostic is not saved. It must match the session, ledger version and working
   folder; a changed context, successful step, stop or transport/storage failure clears it.
   Storage failures never become model feedback.

@@ -822,6 +822,52 @@ fn a_reply_breaking_done_when_and_case_count_hears_both_in_one_refusal() {
 }
 
 #[test]
+fn a_retry_still_hears_the_earlier_refusals_of_the_same_context() {
+    // Round 2 dogfood: five drafts were refused in a row; each retry heard only the latest
+    // refusal, so the model repeated the failure_case gap it had been told about two tries back.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-retry-memory-")
+        .tempdir()
+        .unwrap();
+    let session = done_when_session(root.path(), "A wrong answer prints ✗.");
+    let look = |reply: &str, feedback: Option<RetryFeedback>| {
+        let agent = provider(root.path(), reply, 1);
+        let work = Work::Look {
+            feedback,
+            expected: answering::read(&session).unwrap().version(),
+            reads: std::path::PathBuf::from(root.path()).into(),
+        };
+        let failure = run(
+            &work,
+            &session,
+            &agent,
+            &AtomicBool::new(false),
+            &AtomicBool::new(false),
+        )
+        .unwrap_err();
+        *failure.feedback.expect("an explicit retry hears this refusal")
+    };
+    let mut short = valid_reply();
+    short["review"]["failure_cases"] = json!(["TEST only one case"]);
+    let first = look(&short.to_string(), None);
+    let first_reason = first.input()["reason"].as_str().unwrap().to_owned();
+    assert!(first.input().get("earlier").is_none(), "{:?}", first.input());
+
+    let second = look(&format!("{} trailing", valid_reply()), Some(first.clone()));
+    let input = second.input();
+    assert_ne!(input["reason"].as_str().unwrap(), first_reason);
+    assert_eq!(input["earlier"], json!([first_reason]), "{input}");
+
+    // The same fault again is named once, as the latest, never twice.
+    let third = look(&short.to_string(), Some(second));
+    let input = third.input();
+    assert_eq!(input["reason"].as_str().unwrap(), first_reason);
+    assert_eq!(input["earlier"].as_array().unwrap().len(), 1, "{input}");
+    assert!(!input["earlier"][0].as_str().unwrap().contains("only one case"), "{input}");
+    assert!(!session.join("seed-checks.json").exists());
+}
+
+#[test]
 fn a_ledger_rule_the_reply_broke_becomes_retry_feedback_and_storage_never_does() {
     // #432, recorded contradict2 call 13: a finding reused the probe's node id; call 14 ran blind.
     let root = tempfile::Builder::new()
