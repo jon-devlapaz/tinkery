@@ -2488,7 +2488,9 @@ fn prompt_names_options_by_their_choice_words() {
     // Round 20 dogfood: a suggestion said Option B but described Option A.
     let prompt = step::prompt();
     assert!(prompt.contains("name an option only by its choice words, never by letter or number"));
-    assert!(prompt.contains("refuses a question that names \"Option A\" or \"Option 1\""));
+    assert!(
+        prompt.contains("refuses a question with options that names \"Option A\" or \"Option 1\"")
+    );
     assert!(!prompt.contains("call them that or by their choice words"));
 }
 
@@ -3848,6 +3850,12 @@ fn a_question_naming_an_option_by_letter_or_number_is_refused() {
         assert!(error.contains(&format!("names \"{named}\"")), "{error}");
         assert!(error.contains("never by letter or number"), "{error}");
     }
+    let plain = serde_json::json!({"next": "question", "question": "Is Option A: printed?",
+        "found": [], "suggestion": "Option 1."});
+    assert!(
+        step::decode(&plain.to_string(), "").is_ok(),
+        "no options, no letters to clash"
+    );
     for words in [
         "Option Alpha keeps it local.",
         "Keep the local option 3 times.",

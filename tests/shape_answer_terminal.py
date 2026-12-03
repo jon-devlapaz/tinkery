@@ -574,7 +574,7 @@ def case(name, width=100, height=30):
             replies = [{**QUESTION, 'id': 'format', 'prerequisites': prerequisites}, SEED]
         if name in ('hard to undo', 'malformed options'):
             question = False
-            replies = [{**QUESTION, 'question': 'What does the printed label say?\nOption A: is printed on the label.',
+            replies = [{**QUESTION, 'question': 'What does the printed label say?\nAgainst my suggestion: is printed on the label.',
                         'confidence': 'high', 'against': 'TEST sync helps later', 'options': [
                 {'choice': 'Local', 'tradeoff': 'TEST simple', 'undo': 'cheap'},
                 {'choice': 'Synced', 'tradeoff': 'TEST shared', 'undo': 'hard'}]}]
@@ -650,7 +650,7 @@ def case(name, width=100, height=30):
             elif name == 'hard to undo':
                 run.wait("Shape hasn't asked its next question yet.")
                 run.send(F2, "This is hard to undo, so what's your instinct?")
-                run.wait('Option A: is printed on the label.')
+                run.wait('Against my suggestion: is printed on the label.')
                 shown = subprocess.check_output([BINARY, '--operator', 'agent', '--seed-session-root', sessions,
                                                  'seed', 'show', session], cwd=cwd, env=subprocess.environment(),
                                                 stdin=subprocess.DEVNULL, timeout=20)
@@ -1679,7 +1679,7 @@ def option_by_number(width, height):
             assert helper.load(session) == before, 'A question naming Option 2 was saved'
             argv = run.calls()[0]['argv']
             prompt = argv[argv.index('--system-prompt') + 1]
-            assert 'refuses a question that names "Option A" or "Option 1"' in prompt, prompt
+            assert 'refuses a question with options that names "Option A" or "Option 1"' in prompt, prompt
             print(f'Shape option by number passed at {width}x{height}: refused, nothing saved, 1 stub call')
         finally:
             run.close()

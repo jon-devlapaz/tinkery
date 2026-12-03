@@ -314,7 +314,7 @@ def question_options():
                {'choice': 'Public', 'tradeoff': 'others can keep copies', 'undo': 'hard'}]
     shown_options = ['Option A: Private; needs permission. Undo cost: cheap.',
                      'Option B: Public; others can keep copies. Undo cost: hard.']
-    question = {**QUESTION, 'question': 'Which label do you use?\nOption A: is written on the box.\n'
+    question = {**QUESTION, 'question': 'Which label do you use?\nAgainst: is written on the box.\n'
                                        'Against my suggestion: is another label.',
                 'options': choices, 'against': 'Both labels appear on the box.'}
     malformed = {'choice': 'Unknown', 'tradeoff': 'no undo cost given'}

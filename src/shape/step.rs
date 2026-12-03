@@ -1212,7 +1212,10 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                 value["suggestion"].as_str().unwrap_or_default(),
                 value["against"].as_str().unwrap_or_default(),
             ];
-            if let Some(name) = fields.into_iter().find_map(|words| {
+            let offered = value["options"]
+                .as_array()
+                .is_some_and(|rows| !rows.is_empty());
+            if let Some(name) = fields.into_iter().filter(|_| offered).find_map(|words| {
                 let lower = words.to_ascii_lowercase();
                 lower.match_indices("option ").find_map(|(at, _)| {
                     let mut tail = lower[at + "option ".len()..].chars();
