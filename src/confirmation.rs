@@ -133,11 +133,15 @@ impl<'a> Actor<'a> {
         match self.0 {
             Who::Operator => format!("The operator {action}"),
             // Round 25 dogfood: "in Tinkery Shape.; caller-declared declared: agent" read twice.
-            Who::Agent(context) => format!(
-                "The agent {}; {}",
-                action.strip_suffix('.').unwrap_or(action),
-                context.attribution()
-            ),
+            // Only Tinkery's own one-line words lose their period; quoted words after a newline
+            // stay exactly as written.
+            Who::Agent(context) => {
+                let action = match action.strip_suffix('.') {
+                    Some(own) if !action.contains('\n') => own,
+                    _ => action,
+                };
+                format!("The agent {action}; {}", context.attribution())
+            }
         }
     }
 
@@ -384,6 +388,22 @@ impl GoalConfirmation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_reason_reads_once_and_keeps_quoted_words() {
+        let terminal = GoalConfirmation::terminal(Some("agent")).unwrap();
+        let actor = terminal.actor().unwrap();
+        assert_eq!(
+            actor.reason("answered with these words in Tinkery Shape."),
+            "The agent answered with these words in Tinkery Shape; declared: agent; \
+             typed confirm at this terminal; declaration is not verified identity"
+        );
+        assert!(
+            actor
+                .reason("kept this answer with reason:\nIt still holds.")
+                .starts_with("The agent kept this answer with reason:\nIt still holds.; ")
+        );
+    }
 
     #[test]
     fn tend_save_keeps_the_declaration_and_stays_valid_and_never_claims_a_human() {
