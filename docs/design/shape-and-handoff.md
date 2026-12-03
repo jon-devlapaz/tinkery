@@ -1137,8 +1137,11 @@ Delegation (#239), deferral (#240) and typed findings (#241) are shipped through
   `checked` (round 30 dogfood read `[evidence] No matches.`). Nothing enforces it.
   Unknowns retain [the ledger's meaning and resolution rules](shape-ledger.md#2-what-shape-writes).
   A question cites its facts through `supported_by`; a fact may name a settled node it
-  `contradicts`. The ledger alone validates these rules and receipts; a refused reply
-  saves no findings or question and shows its reason. An answer saved before the step stays saved.
+  `contradicts`. The ledger alone validates these rules and receipts. A finding the ledger
+  refuses by name, and any finding that leans on it, is saved as an `unknown` that keeps its words
+  and the rule, and the rest of the reply stands (rounds 17 and 24 dogfood lost whole drafts to one
+  bad citation). Any other refused reply saves no findings or question and shows its reason. An
+  answer saved before the step stays saved.
 - Question findings display `What I found: PATH:LINE: what was seen`; So far holds all.
   Seed-step findings also become facts, including blast radius, and later steps receive
   them with IDs and claims in `found_so_far`. A finding re-sent under a saved fact's ID, with

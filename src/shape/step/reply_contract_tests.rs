@@ -992,16 +992,14 @@ fn a_ledger_rule_the_reply_broke_becomes_retry_feedback_and_storage_never_does()
     fs::create_dir(&session).unwrap();
     let before = include_str!("../../../tests/fixtures/shape-296/ledger.json");
     fs::write(session.join("ledger.json"), before).unwrap();
-    let taken = serde_json::from_str::<Value>(before).unwrap()["nodes"][0]["id"].clone();
+    // A finding under a used id is now saved as an unknown, so a resolution of no open unknown
+    // stands in as the ledger rule the reply broke.
     let mut reply = valid_reply();
-    reply["found"] = json!([{"id": taken, "claim": {"type": "observation", "scope": "TEST line"},
-        "checked": "README.md:1", "observed": "TEST observed"}]);
+    reply["resolves"] = json!([{"unknown": "TEST-no-such-unknown", "resolved_by": "TEST-answer"}]);
     let agent = provider(root.path(), &reply.to_string(), 1);
     let error = look_again(&session, root.path(), &agent).unwrap_err();
     assert!(
-        refused(&error.why).is_some_and(
-            |reason| reason.contains(&format!("duplicate node id {}", taken.as_str().unwrap()))
-        ),
+        refused(&error.why).is_some_and(|reason| reason.contains("unknown resolution")),
         "{error:?}"
     );
     assert!(
@@ -1027,6 +1025,42 @@ fn a_ledger_rule_the_reply_broke_becomes_retry_feedback_and_storage_never_does()
         "{error:?}"
     );
     assert!(error.feedback.is_none());
+}
+
+#[test]
+fn a_finding_the_ledger_refuses_is_kept_as_an_unknown_and_the_draft_stands() {
+    // Rounds 17 and 24 dogfood: one inference that cited a missing id refused a whole draft.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-left-out-")
+        .tempdir()
+        .unwrap();
+    let session = root.path().join("TEST-session");
+    fs::create_dir(&session).unwrap();
+    fs::write(
+        session.join("ledger.json"),
+        include_str!("../../../tests/fixtures/shape-296/ledger.json"),
+    )
+    .unwrap();
+    let mut reply = valid_reply();
+    reply["found"] = json!([
+        {"id": "TEST-read", "claim": {"type": "observation", "scope": "TEST line"},
+         "checked": "README.md:1", "observed": "TEST observed"},
+        {"id": "TEST-guess", "claim": {"type": "inference", "scope": "TEST scope", "limits": "TEST limits"},
+         "checked": "README.md:1", "observed": "TEST guessed words", "supported_by": ["TEST-missing"]}
+    ]);
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    assert_eq!(look_again(&session, root.path(), &agent), Ok(Done::Drafted));
+    let seed = fs::read_to_string(session.join("seed-contract.md")).unwrap();
+    assert!(
+        seed.contains("TEST observed"),
+        "the valid finding is missing:\n{seed}"
+    );
+    assert!(
+        seed.contains("This investigation has not established TEST-guess")
+            && seed.contains("TEST-missing is not another node's id")
+            && seed.contains("TEST guessed words"),
+        "the refused finding is not shown as an unknown:\n{seed}"
+    );
 }
 
 #[test]
