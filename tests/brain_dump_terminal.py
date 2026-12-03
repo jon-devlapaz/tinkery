@@ -51,8 +51,11 @@ def journey(width,height):
    send(b'h','How it works')
    os.write(master,b'\x1b[6~'*100);await_text(text)
    os.write(master,b'\x1bOP');absent('Last result')
-   if 'keep review evidence' not in screen.text():os.write(master,b'\x1b[6~')
-   await_text('keep review evidence')
+   # At 80x24 the headline can sit above or below the visible reading; scroll to find it.
+   for keys in [b'\x1b[6~',b'\x1b[5~'*5,b'\x1b[6~']:
+    try:return await_text('Keep review evidence',1)
+    except AssertionError:os.write(master,keys)
+   await_text('Keep review evidence')
   def choose(label,text):send(b'\x1bOP',label);send(screen.pick(label),text)
   def requests():return [json.loads(line) for line in (cwd/'requests.jsonl').read_text().splitlines()] if (cwd/'requests.jsonl').exists() else []
   try:
@@ -61,25 +64,25 @@ def journey(width,height):
    start=time.monotonic();send(text.encode(),'call.');burst=time.monotonic()-start;assert burst<1.0,(width,burst)
    assert not requests();send(b'\x1b[13;9u','1  Clarify into a goal');send(b'1','Which evidence gets confused?');assert len(requests())==1
    assert requests()[0]['sources'][0]['text']==text
-   assert not requests()[0]['fragments'];await_text('Typed evidence');await_text('keep review evidence');assert 'Ctrl-O originals' not in screen.text()
+   assert not requests()[0]['fragments'];await_text('Typed evidence');await_text('Keep review evidence');assert 'Ctrl-O originals' not in screen.text()
    choose('Why: attempts','Success criteria');assert len(requests())==1
-   send(b'\x1b','keep review evidence');assert len(requests())==1
+   send(b'\x1b','Keep review evidence');assert len(requests())==1
    # Input and F2 submit; the result must not replace text entered during the request.
    answer='A real model capture is different from a stub or a human review.'
    start=time.monotonic();send(answer.encode(),'review.');answer_burst=time.monotonic()-start;assert answer_burst<1.0
    send(b'\x1b\x13','What would make a handover');assert 'Reading updated.' not in screen.text();assert len(requests())==2;assert requests()[1]['sources'][1]['in_reply_to']=='meaning'
-   choose('Why: attempts','Success criteria');send(b'\x1b','keep review evidence');assert len(requests())==2
+   choose('Why: attempts','Success criteria');send(b'\x1b','Keep review evidence');assert len(requests())==2
    # A deliberate source selection extracts one card; neither action calls the provider.
    await_text('Typed evidence');os.write(master,b'\x1b[<0;3;5M\x1b[<0;3;5m');time.sleep(.1);notice(b'\x1b[1;2C'*5+b'\x05','Extracted by you');assert len(requests())==2
    choose('Show the extracted cards','Typed');send(b'\r','Typed evidence');assert len(requests())==2
    send(b'\x1bOP','Copy the reading');notice(screen.pick('Copy the reading'),'Copy sent');assert screen.clipboards[-1].startswith('# Tinkery / provisional board');assert text in screen.clipboards[-1] and answer in screen.clipboards[-1]
-   choose('Show your originals','Original 1');choose('Why: attempts','Success criteria');send(b'\x1b','keep review evidence');choose('Show your originals','Original 1');send(b'\x1b','keep review evidence')
+   choose('Show your originals','Original 1');choose('Why: attempts','Success criteria');send(b'\x1b','Keep review evidence');choose('Show your originals','Original 1');send(b'\x1b','Keep review evidence')
    # Character-by-character injection, with 1ms pacing (not a paste event).
    slow=' Streamed letters stay responsive.';start=time.monotonic()
    for c in slow:os.write(master,c.encode());time.sleep(0.001)
    await_text('responsive.');stream=time.monotonic()-start;assert stream<1.0,(width,stream)
-   send(b'\x15FAIL','FAIL');send(b'\x1bOQ',"Reading couldn't be updated.");notice(b'', 'Reshape failed');assert requests()[2]['fragments'][0]['text']=='Typed';assert requests()[2]['fragments'][0]['start']==0 and requests()[2]['fragments'][0]['end']==5;assert 'keep review evidence' in screen.text();choose('Show your originals','Original 3');send(b'\x1b','keep review evidence')
-   choose('Add a dump to this conversation','add more');send(b'WAIT','WAIT');send(b'\x1bOQ','Should these added words');send(b'include','include');send(b'\x1bOQ','Thinking…');notice(b'\x1b','Cancelled; original');assert 'keep review evidence' in screen.text()
+   send(b'\x15FAIL','FAIL');send(b'\x1bOQ',"Reading couldn't be updated.");notice(b'', 'Reshape failed');assert requests()[2]['fragments'][0]['text']=='Typed';assert requests()[2]['fragments'][0]['start']==0 and requests()[2]['fragments'][0]['end']==5;assert 'Keep review evidence' in screen.text();choose('Show your originals','Original 3');send(b'\x1b','Keep review evidence')
+   choose('Add a dump to this conversation','add more');send(b'WAIT','WAIT');send(b'\x1bOQ','Should these added words');send(b'include','include');send(b'\x1bOQ','Thinking…');notice(b'\x1b','Cancelled; original');assert 'Keep review evidence' in screen.text()
    send(b'\x1b','Back to menu and lose this draft? y / n');assert process.poll() is None
    send(b'n',"Reading couldn't be updated.");absent('lose this draft?')
    send(b'\x03',"Reading couldn't be updated.");absent('lose this draft');send(b'\x1b','Back to menu and lose this draft? y / n');os.write(master,b'y');process.wait(timeout=5);assert process.returncode==0

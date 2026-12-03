@@ -190,14 +190,9 @@ fn recorded_stacker_done_when_items_survive_reading_review_and_save() {
         .unwrap();
     let original = fixture["turns"][4]["answer"].as_str().unwrap();
     let done = "Done when: matches the tink-arcade style and theme.\nDone when: has working sounds.\nDone when: just works with the right mechanics as the game has.";
+    // The recorded goal joined who and outcome; the block now shows who on its own line.
     let expected = format!(
-        "{}\n{done}",
-        fixture["goal"]
-            .as_str()
-            .unwrap()
-            .split("\nDone when:")
-            .next()
-            .unwrap()
+        "Have created a software version of stacker (https://en.wikipedia.org/wiki/Stacker_(arcade_game)).\nFor: me.\nWhy: i like the game and played it at dave and busters today and it was fun.\n{done}"
     );
     for (width, height, mono) in [(80, 24), (100, 30), (160, 40), (320, 40)]
         .into_iter()
@@ -249,7 +244,7 @@ fn newline_prose_items_use_clause_separators_without_splitting_quotes() {
     };
     assert_eq!(
         parts.compose().unwrap(),
-        "I check sound; check mechanics, at home; at the arcade.\nWhy: The game matters; IT stays fun.\nDone when: matches theme.\nDone when: has sound.\nDone when: shows \"one two\".\nMust: keep one constraint."
+        "Check sound; check mechanics, at home; at the arcade.\nFor: me.\nWhy: The game matters; IT stays fun.\nDone when: matches theme.\nDone when: has sound.\nDone when: shows \"one two\".\nMust: keep one constraint."
     );
 }
 

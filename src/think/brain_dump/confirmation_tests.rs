@@ -101,7 +101,8 @@ fn stacker_terminal_confirmation_keeps_declared_human_agent_and_unknown_distinct
     .unwrap();
     assert_eq!(fixture["goal_confirmation"]["by"], "unrecorded");
     let expected_goal = concat!(
-        "I have created a software version of stacker (https://en.wikipedia.org/wiki/Stacker_(arcade_game)).\n",
+        "Have created a software version of stacker (https://en.wikipedia.org/wiki/Stacker_(arcade_game)).\n",
+        "For: me.\n",
         "Why: i like the game and played it at dave and busters today and it was fun.\n",
         "Done when: matches the tink-arcade style and theme.\n",
         "Done when: has working sounds.\n",

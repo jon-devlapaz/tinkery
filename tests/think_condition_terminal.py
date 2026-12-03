@@ -45,6 +45,6 @@ def journey(outcome, goal):
 
 if __name__ == '__main__':
     # #717: "thermostat works" contains the letters of "at work" but does not state it.
-    journey('see if my thermostat works', 'I see if my thermostat works, at work')
+    journey('see if my thermostat works', 'See if my thermostat works, at work. For: me.')
     # A condition the outcome already states as whole words is not repeated.
-    journey('check the thermostat at work', 'I check the thermostat at work')
+    journey('check the thermostat at work', 'Check the thermostat at work. For: me.')

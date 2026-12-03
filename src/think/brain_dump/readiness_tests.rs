@@ -320,7 +320,7 @@ fn rejected_summary_labels_raw_success_criteria_without_changing_evidence() {
 fn beneficiary_and_labelled_lines_preserve_criteria_and_constraints() {
     assert_eq!(
         parts().compose().unwrap(),
-        "I tell whether yesterday went well, each morning.\nWhy: the report is hard to act on.\nDone when: useful changes per hour are better than my usual week.\nMust not: no targets; no dashboard; cost only when it's way off."
+        "Tell whether yesterday went well, each morning.\nFor: me.\nWhy: the report is hard to act on.\nDone when: useful changes per hour are better than my usual week.\nMust not: no targets; no dashboard; cost only when it's way off."
     );
     let p = GoalParts {
         who: Some("learners".into()),
@@ -330,7 +330,7 @@ fn beneficiary_and_labelled_lines_preserve_criteria_and_constraints() {
     };
     assert_eq!(
         p.compose().unwrap(),
-        "Learners understand why they got a question wrong.\nMust: No gamification; It must work on phones."
+        "Understand why they got a question wrong.\nFor: learners.\nMust: No gamification; It must work on phones."
     );
     assert_eq!(
         GoalParts {
@@ -352,7 +352,7 @@ fn constraint_items_are_one_line_and_quotes_decimals_unicode_survive() {
     };
     assert_eq!(
         p.compose().unwrap(),
-        "Café learners 👩‍💻 read 2.5 hours.\nMust not: No dashboard. No targets; Showing \"same. Words\" differently."
+        "Read 2.5 hours.\nFor: café learners 👩‍💻.\nMust not: No dashboard. No targets; Showing \"same. Words\" differently."
     );
 }
 #[test]
@@ -363,7 +363,10 @@ fn supplied_can_is_not_duplicated_in_the_goal_line() {
             outcome: Some(outcome.into()),
             ..Default::default()
         };
-        assert_eq!(p.compose().as_deref(), Some("I can coordinate a handover."));
+        assert_eq!(
+            p.compose().as_deref(),
+            Some("Can coordinate a handover.\nFor: me.")
+        );
     }
 }
 #[test]
@@ -390,10 +393,7 @@ fn every_combination_omits_missing_lines_without_inventing_a_beneficiary() {
                 && !text.contains("can .")
                 && !text.starts_with([',', ';'])
         );
-        assert_eq!(
-            text.contains("I tell"),
-            partial.get(Part::Who).is_some() && partial.get(Part::Outcome).is_some()
-        );
+        assert_eq!(text.contains("For: me."), partial.get(Part::Who).is_some());
         assert_eq!(
             partial.goal_line().is_some(),
             partial.get(Part::Outcome).is_some()

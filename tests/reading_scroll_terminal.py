@@ -12,7 +12,8 @@ EXCLUSIONS = [
     for i in range(1, 7)
 ]
 GOAL = '\n'.join([
-    'I inspect the newsletter plan.',
+    'Inspect the newsletter plan.',
+    'For: me.',
     'Why: my boundaries matter.',
     'Done when: I see every exclusion.',
     *(f'Must not: {line}.' for line in EXCLUSIONS),
