@@ -325,7 +325,7 @@ pub(super) fn render(frame: &mut Frame, app: &mut BrainDump, palette: Palette) {
     }
     if matches!(app.screen.overlay, Overlay::Originals | Overlay::Why) {
         let text = if matches!(app.screen.overlay, Overlay::Originals) {
-            app.originals()
+            app.originals_on_screen()
         } else {
             format!(
                 "Why\nh How it works\n\n{}\n\n{}\n\n{}",

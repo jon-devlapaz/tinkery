@@ -24,6 +24,7 @@ A failed or uncertain save keeps the words.
 After the first send, Enter sends directly. F1’s “Save my words as a thought” saves
 the exact submitted original shown on the left, without a model call. Ctrl-PgUp/PgDn
 switches originals when more than one was sent. A duplicate keeps one thought record.
+F1's “Show your originals” labels each one by its author: “your words”, or “your answer to” and the question it answered.
 Saving leaves the conversation, reading and unsent words unchanged. Goal review and
 plain-Enter confirmation stay separate. Model work, voice and goal review hide this action.
 Ctrl+J, Shift+Enter or Alt+Enter add a line, and pasted line breaks never send.

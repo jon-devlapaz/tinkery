@@ -327,6 +327,17 @@ fn failure_retry_skip_no_implicit_confirmation_or_new_note_edit_trap() {
     settle(&mut a);
     assert_eq!(a.conversation.sources().len(), 2);
     assert_eq!(a.conversation.focused_question().unwrap().id, "rss-control");
+    // Fable intake review: an answer's label named the question id, which read as the model's.
+    let originals = a.originals();
+    assert!(
+        originals.contains("## Original 1 · your words"),
+        "{originals}"
+    );
+    assert!(
+        originals.contains("## Original 2 · your answer to \"What is Hamster?\""),
+        "{originals}"
+    );
+    assert!(!originals.contains("/ reader"), "{originals}");
     assert!(
         host.requests
             .lock()

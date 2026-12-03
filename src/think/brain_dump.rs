@@ -465,18 +465,34 @@ impl BrainDump {
     pub fn card_positions(&self) -> Vec<(String, f64, f64)> {
         self.screen.canvas.positions()
     }
-    /// Every original dump and answer, verbatim and labelled, as Markdown.
+    /// Every original dump and answer, verbatim, as Markdown. Each label names the operator as
+    /// its author and quotes the question an answer replied to; never an internal question id.
     pub fn originals(&self) -> String {
+        self.originals_marked("## ")
+    }
+    /// The same originals for the terminal, without Markdown heading marks.
+    pub(super) fn originals_on_screen(&self) -> String {
+        self.originals_marked("")
+    }
+    fn originals_marked(&self, mark: &str) -> String {
         self.conversation
             .sources()
             .iter()
             .map(|s| {
-                format!(
-                    "## Original {} / {}\n\n{}",
-                    s.id,
-                    s.in_reply_to.as_deref().unwrap_or("dump"),
-                    s.text
-                )
+                // Fable intake review: "Original 2 / model-1355…" read as the model's words.
+                let author = match &s.in_reply_to {
+                    None => "your words".to_owned(),
+                    Some(id) => self
+                        .conversation
+                        .settled()
+                        .iter()
+                        .find(|settled| settled.source == s.id || settled.question.id == *id)
+                        .map_or_else(
+                            || "your answer".to_owned(),
+                            |settled| format!("your answer to \"{}\"", settled.question.text),
+                        ),
+                };
+                format!("{mark}Original {} · {author}\n\n{}", s.id, s.text)
             })
             .collect::<Vec<_>>()
             .join("\n\n")

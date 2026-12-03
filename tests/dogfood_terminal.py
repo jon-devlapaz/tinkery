@@ -48,7 +48,7 @@ def journey(w,h):
    choose('Bring back the skipped','Skip undone')
    choose('Copy the reading','Copy sent');assert b'\x1b]52;' in raw
    choose('Why: attempts','Why');send(b'\x1b','What would you want')
-   choose('Show your originals','Original 1 / dump');send(b'\x1b','What would you want')
+   choose('Show your originals','Original 1 · your words');send(b'\x1b','What would you want')
    assert 'esc menu' in screen.text().splitlines()[-1]
    send(b'\x1bOP','Right now');os.write(master,b'b');os.write(master,b'\x1b')
    # The reading is visible behind help; wait for Escape to close help before another key.
