@@ -16,6 +16,7 @@ to the smallest relevant reference.
 | Think interactions, records or model evaluation | [Think](design/think.md), [Think evaluation](design/think-evaluation.md) |
 | Goal composition and rendering | [Goal block](design/goal-block.md) |
 | Saving, history, Tend, Shape or continuation | The relevant section of [Tend and handoff](design/shape-and-handoff.md); [Shape ledger](design/shape-ledger.md) records its accepted design decisions |
+| Shape reply refusals, measured offline | [Shape evaluation](design/shape-evaluation.md) |
 | Approvals, external work, result review or measurement | [Approve](design/approve.md), [Watch](design/watch.md), [Taste](design/taste.md), [Menu and Measure](design/menu.md) |
 | Local dictation | [Voice](design/voice.md) |
 | Undoing a merged change or an install | [Rollback](rollback.md) |
