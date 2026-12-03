@@ -749,7 +749,7 @@ fn confirmation_note(
 ) -> Result<String> {
     let date = timestamp.get(..10).ok_or("Invalid confirmation date.")?;
     let attribution = actor.context().map_or(String::new(), |context| {
-        format!("; caller-declared {}", one_line(&context.details()))
+        format!("; {}", one_line(&context.attribution()))
     });
     Ok(format!(
         "Confirmed by: \"{}{attribution}\" (revision {label}, {date}). Not approved for implementation.",

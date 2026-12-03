@@ -132,9 +132,12 @@ impl<'a> Actor<'a> {
     pub(crate) fn reason(self, action: &str) -> String {
         match self.0 {
             Who::Operator => format!("The operator {action}"),
-            Who::Agent(context) => {
-                format!("The agent {action}; caller-declared {}", context.details())
-            }
+            // Round 25 dogfood: "in Tinkery Shape.; caller-declared declared: agent" read twice.
+            Who::Agent(context) => format!(
+                "The agent {}; {}",
+                action.strip_suffix('.').unwrap_or(action),
+                context.attribution()
+            ),
         }
     }
 
@@ -308,6 +311,15 @@ impl GoalConfirmation {
                 Ok(Actor(Who::Agent(self)))
             }
             _ => Ok(Actor::OPERATOR),
+        }
+    }
+
+    /// [`details`](Self::details) marked as caller-declared, once: a terminal declaration
+    /// already says "declared".
+    pub(crate) fn attribution(&self) -> String {
+        match self {
+            Self::Terminal { .. } => self.details(),
+            _ => format!("caller-declared {}", self.details()),
         }
     }
 

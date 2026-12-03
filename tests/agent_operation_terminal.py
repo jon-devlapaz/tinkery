@@ -142,6 +142,9 @@ def journey(width, height):
                     assert node['authority_source'].startswith('The agent '), node
                     assert 'declared: agent' in node['authority_source'], node
                     assert "operator's own answer" not in node['authority_source']
+                    # Round 25 dogfood: the source read "Shape.; caller-declared declared: agent".
+                    assert '.;' not in node['authority_source'], node
+                    assert 'declared declared' not in node['authority_source'], node
             receipt = json.loads((session / 'seed-confirmation.json').read_text())
             assert receipt['schema_version'] == 3 and receipt['operator'] == 'agent'
             assert receipt['actor'] == ACTOR

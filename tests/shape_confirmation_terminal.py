@@ -45,7 +45,7 @@ def journey(width, height, changed):
             assert receipt['source'] == words
             note = next(line for line in path.read_text().split('\n') if line.startswith('Confirmed by:'))
             assert receipt['schema_version'] == 3 and receipt['operator'] == 'agent'
-            assert note.startswith(f'Confirmed by: "{words}; caller-declared declared: agent;'), repr(note)
+            assert note.startswith(f'Confirmed by: "{words}; declared: agent;'), repr(note)
             assert run.calls() == [], 'Confirmation or a refusal called a model'
             print(f'Shape displayed confirmation passed at {width}x{height}: '
                   f'{changed or "unchanged"}, confirm recorded, zero calls')
