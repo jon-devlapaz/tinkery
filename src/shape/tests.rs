@@ -2503,6 +2503,14 @@ fn prompt_asks_each_finding_to_name_its_subject() {
 }
 
 #[test]
+fn prompt_credits_shape_with_the_ledger_decisions_it_settled() {
+    // Rounds 30 and 31 dogfood: Tinks said "The reading chosen in Think" for a reading Shape settled.
+    assert!(step::prompt().contains(
+        "Ledger decisions after the goal were settled in Shape; credit Think only with the goal and the questions answered in Think."
+    ));
+}
+
+#[test]
 fn prompt_splits_a_pre_mortem_answer_into_its_risks() {
     // Rounds 16, 18 and 19 dogfood: an answer naming two risks became one risk on one check.
     assert!(step::prompt().contains(

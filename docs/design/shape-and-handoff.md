@@ -745,6 +745,8 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   Drafting instructions retain names supplied
   in the confirmed goal or Think answers, including in the summary and knowledge
   map; a supplied tool name does not settle its executable path or invocation.
+  They credit Shape with the ledger decisions after the goal: rounds 30 and 31 dogfood read
+  "The reading chosen in Think" for a reading Shape asked. Nothing enforces it.
   Missing, blank, non-string or foreign fields
   refuse; prose cannot inject headings, fences, metadata or confirmation lines.
   Refusals name the rule and field, plus the offending line for structural text.
