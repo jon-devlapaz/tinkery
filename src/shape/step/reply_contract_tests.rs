@@ -1051,7 +1051,10 @@ fn a_finding_the_ledger_refuses_is_kept_as_an_unknown_and_the_draft_stands() {
     let agent = provider(root.path(), &reply.to_string(), 1);
     assert_eq!(look_again(&session, root.path(), &agent), Ok(Done::Drafted));
     let seed = fs::read_to_string(session.join("seed-contract.md")).unwrap();
-    assert!(seed.contains("TEST observed"), "the valid finding is missing:\n{seed}");
+    assert!(
+        seed.contains("TEST observed"),
+        "the valid finding is missing:\n{seed}"
+    );
     assert!(
         seed.contains("This investigation has not established TEST-guess")
             && seed.contains("TEST-missing is not another node's id")

@@ -128,13 +128,24 @@ fn a_saved_finding_sent_again_unchanged_is_cited_not_refused() {
         let left = kept
             .iter()
             .rev()
-            .find(|n| n["id"].as_str().unwrap().starts_with(&format!("{id}-left-out")))
+            .find(|n| {
+                n["id"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with(&format!("{id}-left-out"))
+            })
             .expect("the clashing finding was dropped unseen");
         assert_eq!(left["claim"]["type"], "unknown");
         let answer = left["answer"].as_str().unwrap();
-        assert!(answer.contains(&format!("duplicate node id {id}")), "{answer}");
+        assert!(
+            answer.contains(&format!("duplicate node id {id}")),
+            "{answer}"
+        );
         assert!(answer.contains(&observed), "{answer}");
-        assert!(kept.iter().any(|n| n["id"] == format!("clash-{i}")), "the question was not saved");
+        assert!(
+            kept.iter().any(|n| n["id"] == format!("clash-{i}")),
+            "the question was not saved"
+        );
     }
 }
 
@@ -144,7 +155,7 @@ fn ask_step(session: &Path, question: &Ask, folder: &Path) {
 }
 
 #[test]
-fn ledger_refuses_bad_facts_and_support_without_saving_any_part_of_a_reply() {
+fn a_refused_finding_becomes_an_unknown_and_other_ledger_rules_refuse_the_reply() {
     let root = tempfile::Builder::new()
         .prefix("TEST-fact-refusal-")
         .tempdir()
@@ -202,10 +213,19 @@ fn ledger_refuses_bad_facts_and_support_without_saving_any_part_of_a_reply() {
             .find(|n| n["id"] == format!("{left}-left-out"))
             .expect("the refused finding was dropped unseen");
         assert_eq!(unknown["claim"]["type"], "unknown");
-        assert!(unknown["answer"].as_str().unwrap().contains(rule), "{unknown}");
-        assert!(!saved.iter().any(|n| n["id"] == left), "the refused finding was saved as evidence");
+        assert!(
+            unknown["answer"].as_str().unwrap().contains(rule),
+            "{unknown}"
+        );
+        assert!(
+            !saved.iter().any(|n| n["id"] == left),
+            "the refused finding was saved as evidence"
+        );
         for id in siblings {
-            assert!(saved.iter().any(|n| n["id"] == id.as_str()), "{id} was not saved");
+            assert!(
+                saved.iter().any(|n| n["id"] == id.as_str()),
+                "{id} was not saved"
+            );
         }
     }
     // A rule that names no new finding still refuses the whole reply.
