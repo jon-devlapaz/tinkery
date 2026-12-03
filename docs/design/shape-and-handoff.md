@@ -980,11 +980,12 @@ is recorded as unknown. It blocks nothing, and a goal that names no issue reads 
   context's `decisions`) becomes `think-open-N`, labelled `Left open in Think`, and is asked in turn with
   Think's question and offered answers, without a model call. Drafting then refuses while one is open,
   so a draft never picks its answer (round 5 dogfood: a draft chose asyncio support unasked).
-- A seed reply's `risks` lists each risk the operator's own pre-mortem answer names: its words, copied
-  on one line, with either one check (its number in `checks`, which the prompt asks for; its exact
-  statement; or text quoting its command) or an
-  `out_of_scope` line. Tinkery refuses the draft when the answer is substantive and the list is empty,
-  when the words are not in the answer, or when the check names no saved check. Skipped, "not sure" and delegated answers owe no list,
+- A seed reply accounts for each risk the operator's own pre-mortem answer names, in its words copied
+  on one line. The prompt asks for the words in `risks` on the check that would fail; Tinkery saves the
+  check without that field. A risk this Tink leaves out goes in the top-level `risks` with an
+  `out_of_scope` line. A top-level risk that names a check is refused (round 7 dogfood: a numbered
+  risk named the check after the right one). Tinkery refuses the draft when the answer is substantive and the list is empty,
+  or when the words are not in the answer. Skipped, "not sure" and delegated answers owe no list,
   but a draft may copy risks from a delegated agent's answer; Tinkery labels them as that agent's words.
   Tinkery adds each risk under Risks and verification, so the operator confirms each out-of-scope line
   with the Tink ([#1010](https://github.com/jon-devlapaz/tinkery/issues/1010): a pilot pre-mortem named
