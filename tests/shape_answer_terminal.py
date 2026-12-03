@@ -1685,6 +1685,26 @@ def option_by_number(width, height):
             run.close()
 
 
+def option_sentence(width, height):
+    """Rounds 23 and 24 dogfood: "keep the Done-when as written; The example stays…"."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-option-sentence-') as directory:
+        cwd = Path(directory).resolve()
+        make(cwd / 'TEST-sessions', question=False)
+        options = [{'choice': 'Keep records local', 'tradeoff': 'The README already says so.', 'undo': 'cheap'},
+                   {'choice': 'Sync records', 'tradeoff': 'TEST shared', 'undo': 'cheap'}]
+        run = Run(cwd, width, height, budget=1, replies=[{**QUESTION, 'options': options}])
+        try:
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, 'Keep records local or synced?')
+            shown = run.flat()
+            assert 'Option A: Keep records local. The README already says so. Undo cost: cheap.' in shown, run.screen.text()
+            assert 'Option B: Sync records; TEST shared. Undo cost: cheap.' in shown, run.screen.text()
+            print(f'Shape option sentence passed at {width}x{height}: a sentence trade-off keeps its full stop, 1 stub call')
+        finally:
+            run.close()
+
+
 def reading_question(width, height):
     """Round 17 dogfood: two readings joined as "..., or Select ..." put a capital mid-sentence."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-reading-') as directory:
@@ -1959,6 +1979,7 @@ if __name__ == '__main__':
         risk_as_statement(*size)
         every_risk_sentence(*size)
         option_by_number(*size)
+        option_sentence(*size)
         reading_question(*size)
         closing_summary(*size)
         completion_reviews(*size)

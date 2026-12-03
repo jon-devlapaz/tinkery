@@ -111,10 +111,25 @@ impl Choices {
         }
         std::array::from_fn(|i| {
             let option = &self.options[i];
+            // Rounds 23 and 24 dogfood: "as written; The example stays…". A trade-off that starts
+            // a sentence ("The", not "TEST") stays one; any other keeps the semicolon.
+            let first = option
+                .tradeoff
+                .split_whitespace()
+                .next()
+                .unwrap_or_default();
+            let sentence = first.starts_with(char::is_uppercase)
+                && first.chars().skip(1).any(char::is_lowercase)
+                && !first.chars().skip(1).any(char::is_uppercase);
+            let choice = bare(&option.choice);
+            let mark = match (sentence, choice.ends_with(['?', '!'])) {
+                (false, _) => ";",
+                (true, false) => ".",
+                (true, true) => "",
+            };
             format!(
-                "Option {}: {}; {}. Undo cost: {}.",
+                "Option {}: {choice}{mark} {}. Undo cost: {}.",
                 ["A", "B"][i],
-                bare(&option.choice),
                 bare(&option.tradeoff),
                 option.undo.word()
             )
