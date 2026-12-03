@@ -43,7 +43,9 @@ Each page states when it was first saved. Saving the same words again keeps the 
 A garden lists its pages oldest first, so a reader can tell which words came later.
 After a fresh save, F1 can move it to another garden, make it a decision, or clarify it into a goal.
 A decision page keeps the exact words under `# Decision`, so readers can tell a settled call from a thought.
-Pages are only added. A move or kind change removes only the page that save created, and only until new words arrive.
+A page keeps its words and first-saved stamp forever. Here, a move or kind change removes only the page that save created,
+and only until new words arrive. `tinkery garden move` and `retype` can move or turn any thought or decision later
+([decision 0006](../decisions/0006-garden-pages-move-and-turn.md)).
 Clarify keeps the saved thought.
 
 Reopen Tinkery in the project and choose Tend. Select a garden to see its filed Thinks.

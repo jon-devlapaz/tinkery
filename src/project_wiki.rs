@@ -408,8 +408,12 @@ impl ProjectWiki {
                 if decision { "decision" } else { "thought" }
             ));
         }
-        storage::withdraw(&directory, page).map_err(|e| format!("Cannot change the page: {e}"))?;
-        Ok(name)
+        match storage::withdraw(&directory, page) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("Cannot change the page: {e}"))
+            }
+            _ => Ok(name),
+        }
     }
 
     /// A garden that already exists. Opening it creates nothing.

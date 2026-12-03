@@ -173,5 +173,9 @@ pub(super) fn relink(from: &File, to: &File, name: &str) -> io::Result<()> {
         ));
     }
     to.sync_all()?;
-    withdraw(from, name)
+    // Think undoing its own fresh save can remove the source first; the page is moved either way.
+    match withdraw(from, name) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
