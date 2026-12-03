@@ -976,6 +976,10 @@ is recorded as unknown. It blocks nothing, and a goal that names no issue reads 
   question, without a model call or budget. The operator answers it with Enter like any question,
   in their own words, or types `skip`, as the screen says. Asked after findings were already recorded, it carries
   `NOT independent: asked after findings were shown.`
+- After the probes, each decision the confirmed goal left open in Think (its saved answer/question
+  context's `decisions`) becomes `think-open-N`, labelled `Left open in Think`, and is asked in turn with
+  Think's question and offered answers, without a model call. Drafting then refuses while one is open,
+  so a draft never picks its answer (round 5 dogfood: a draft chose asyncio support unasked).
 - A seed reply's `risks` lists each risk the operator's own pre-mortem answer names: its words, copied
   on one line, with either one check (its number in `checks`, which the prompt asks for; its exact
   statement; or text quoting its command) or an
