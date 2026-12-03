@@ -57,7 +57,10 @@ resolve a review flag.
 
 - **Typed findings.** A step's findings become fact nodes: `observation` with its receipt,
   `inference` citing the observations it rests on, or `unknown` ("this investigation has not
-  established X"). A question cites its facts through `supported_by`. "Not found" is never
+  established X"). An inference that cites another inference is saved citing the observations
+  under it, each once, since support is transitive (round 8 dogfood: one such citation refused
+  a draft). Support with no inference in it is saved as written.
+  A question cites its facts through `supported_by`. "Not found" is never
   written as "does not exist". The seed's evidence section renders from these facts.
   This absorbs [#241](https://github.com/jon-devlapaz/tinkery/issues/241).
 - **Resolved unknowns (#310 live recheck).** The next step may link an open unknown fact

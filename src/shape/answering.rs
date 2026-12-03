@@ -17,6 +17,7 @@ use crate::confirmation::Actor;
 use crate::seed_me::ledger;
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -422,9 +423,55 @@ fn checked_in(found: &Found, folder: &Path) -> String {
 /// Separates how a finding was checked from why its citation wasn't found in the folder.
 pub const UNFOUND: &str = "; citation not found: ";
 
-/// Append proposed facts without guessing types, repairing references or duplicating ledger rules.
+/// Append proposed facts without guessing types or duplicating ledger rules. The one repair: an
+/// inference that cites another inference cites the observations under it instead, each once,
+/// since support is transitive (round 8 dogfood: one such citation refused a whole draft).
+/// Support with no inference in it is saved as written; anything the ledger refuses is left for it.
 fn facts(state: &mut Value, found: &[Found], folder: &Path) {
     let at = crate::calendar::now();
+    let ids = |support: Option<&Value>| -> Vec<String> {
+        support
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s.as_str().map(str::to_owned))
+            .collect()
+    };
+    let mut cited: BTreeMap<String, (bool, Vec<String>)> = BTreeMap::new();
+    for node in state["nodes"].as_array().into_iter().flatten() {
+        let id = node["id"].as_str().unwrap_or_default().to_owned();
+        let inference = node["claim"]["type"] == "inference";
+        cited.insert(id, (inference, ids(node.get("supported_by"))));
+    }
+    for f in found {
+        let inference = f.claim["type"] == "inference";
+        cited.insert(f.id.clone(), (inference, ids(f.supported_by.as_ref())));
+    }
+    /// Pushes the observations under `id` onto `out`, once each. An inference on the current
+    /// `path` (a cycle or a self-cite) is pushed as written, for the ledger to refuse.
+    fn under(
+        id: &str,
+        cited: &BTreeMap<String, (bool, Vec<String>)>,
+        out: &mut Vec<String>,
+        path: &mut Vec<String>,
+        done: &mut Vec<String>,
+    ) {
+        match cited.get(id) {
+            Some((true, support)) if !path.iter().any(|p| p == id) => {
+                if done.iter().any(|d| d == id) {
+                    return;
+                }
+                path.push(id.to_owned());
+                for s in support {
+                    under(s, cited, out, path, done);
+                }
+                path.pop();
+                done.push(id.to_owned());
+            }
+            _ if !out.iter().any(|o| o == id) => out.push(id.to_owned()),
+            _ => {}
+        }
+    }
     for f in found {
         let mut node = json!({
             "id": f.id, "kind": "fact", "status": "settled", "prerequisites": [],
@@ -433,7 +480,21 @@ fn facts(state: &mut Value, found: &[Found], folder: &Path) {
             "evidence": [receipt(f, &at, folder)],
         });
         if let Some(support) = &f.supported_by {
-            node["supported_by"] = support.clone();
+            let listed = ids(Some(support));
+            let chained = f.claim["type"] == "inference"
+                && listed.len() == support.as_array().map_or(0, Vec::len)
+                && listed
+                    .iter()
+                    .any(|id| cited.get(id).is_some_and(|(inf, _)| *inf));
+            node["supported_by"] = if chained {
+                let (mut out, mut path, mut done) = (vec![], vec![f.id.clone()], vec![]);
+                for id in &listed {
+                    under(id, &cited, &mut out, &mut path, &mut done);
+                }
+                json!(out)
+            } else {
+                support.clone()
+            };
         }
         if let Some(target) = &f.contradicts {
             node["contradicts"] = target.clone();

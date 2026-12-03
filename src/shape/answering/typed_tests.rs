@@ -308,3 +308,38 @@ fn a_contradicted_session_cannot_confirm_until_the_operator_keeps_it_with_a_reas
     .unwrap();
     end(&session, Ending::Completed, Actor::OPERATOR).unwrap();
 }
+
+#[test]
+fn an_inference_citing_an_inference_rests_on_the_observations_under_it() {
+    // Round 8 dogfood: inference-ci-env cited inference-env-location and the whole draft was refused.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-chained-inference-")
+        .tempdir()
+        .unwrap();
+    let session = publication_tests::session(root.path());
+    fs::write(root.path().join("README.md"), "TEST local\n").unwrap();
+    let bounded = |id: &str, support: Value| {
+        let mut inference = fact(id, "inference");
+        inference.claim["limits"] = "TEST bounded".into();
+        inference.supported_by = Some(support);
+        inference
+    };
+    let ask = question(
+        vec![
+            fact("read-a", "observation"),
+            fact("read-b", "observation"),
+            bounded("first", json!(["read-a"])),
+            bounded("second", json!(["read-b", "first", "read-a"])),
+            // A diamond: third reaches first directly and through second.
+            bounded("third", json!(["second", "first"])),
+        ],
+        Some(json!(["third"])),
+    );
+    ask_step(&session, &ask, root.path());
+    let state = read(&session).unwrap().state;
+    let support = |id: &str| {
+        nodes(&state).into_iter().find(|n| n["id"] == id).unwrap()["supported_by"].clone()
+    };
+    assert_eq!(support("second"), json!(["read-b", "read-a"]));
+    assert_eq!(support("third"), json!(["read-b", "read-a"]));
+}
