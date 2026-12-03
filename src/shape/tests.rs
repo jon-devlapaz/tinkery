@@ -4924,3 +4924,50 @@ fn an_agent_launch_names_the_relayed_answer_door() {
     let operator = Shape::new(Open::List, None, &GoalConfirmation::default(), false);
     assert!(!operator.help_text().contains("--relayed"));
 }
+
+#[test]
+fn an_agent_answer_alone_leaves_the_pre_mortem_independent() {
+    // Round 3 dogfood: the attribution receipt on an agent's sample answer counted as a finding,
+    // so the pre-mortem said "NOT independent" before any finding was shown.
+    let temp = tempfile::Builder::new()
+        .prefix("tinkery-TEST-premortem-")
+        .tempdir()
+        .unwrap();
+    let session = crate::seed_me::Config::new(Some(temp.path().join("TEST-sessions")))
+        .confirm(crate::seed_me::Affirmed {
+            goal: "TEST I can probe.\nWhy: Blind spots.\nDone when: It asks.".into(),
+            outcome: "TEST probe".into(),
+            options: vec![],
+            originals: vec![],
+            context: "{}".into(),
+            source: "TEST fixture, not real approval".into(),
+        })
+        .unwrap()
+        .session
+        .clone();
+    let agent = GoalConfirmation::terminal(Some("agent")).unwrap();
+    let version = answering::read(&session).unwrap().version();
+    let version = answering::probe(&session, version).unwrap().unwrap();
+    let version = answering::answer(
+        &session,
+        version,
+        answering::SAMPLE.0,
+        "TEST sample: one pasted line",
+        agent.actor().unwrap(),
+    )
+    .unwrap();
+    answering::probe(&session, version).unwrap().unwrap();
+    let Shaped::Question { question, .. } = shaping::read(&session).unwrap().stage else {
+        panic!("the pre-mortem isn't the current question")
+    };
+    assert!(
+        question.ask.starts_with(answering::PROBE.1),
+        "{}",
+        question.ask
+    );
+    assert!(
+        !question.ask.contains("NOT independent"),
+        "{}",
+        question.ask
+    );
+}
