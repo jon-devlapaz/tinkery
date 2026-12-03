@@ -857,29 +857,45 @@ fn reviewed(
     }
     Ok(guess)
 }
+/// The one JSON object in a reply. A code fence or prose around it is dropped and noted, as Shape
+/// does; a second object after it is refused. Round 25 dogfood: a fenced board followed by a
+/// summary was lost as unreadable.
 pub(super) fn read(raw: &str, changes: &mut Vec<String>) -> Result<serde_json::Value, String> {
-    let text = raw.trim();
-    let text = if text.starts_with("```") && text.ends_with("```") {
-        changes.push("Removed surrounding JSON code fence".into());
-        text.split_once('\n')
-            .map(|(_, s)| s[..s.len() - 3].trim())
-            .unwrap_or(text)
-    } else {
-        text
+    let first = |text: &str| {
+        let mut stream = serde_json::Deserializer::from_str(text).into_iter::<serde_json::Value>();
+        match stream.next() {
+            Some(value) => value.map(|value| (value, stream.byte_offset())),
+            None => serde_json::from_str("").map(|value| (value, 0)),
+        }
     };
-    serde_json::from_str(text)
-        .or_else(|original| {
-            let normalized = without_trailing_commas(text);
-            if normalized == text {
-                return Err(original);
+    let text = raw.trim();
+    let start = text.find('{').unwrap_or(0);
+    let body = &text[start..];
+    let (value, rest) = match first(body) {
+        Ok((value, end)) => (value, body[end..].trim().to_owned()),
+        Err(original) => {
+            let normalized = without_trailing_commas(body);
+            if normalized == body {
+                return Err(format!("Unreadable board response: {original}"));
             }
-            let value = serde_json::from_str(&normalized)?;
+            let (value, end) =
+                first(&normalized).map_err(|e| format!("Unreadable board response: {e}"))?;
             changes.push(
                 "Removed trailing JSON collection comma outside strings; raw retained".into(),
             );
-            Ok(value)
-        })
-        .map_err(|e| format!("Unreadable board response: {e}"))
+            (value, normalized[end..].trim().to_owned())
+        }
+    };
+    if rest.contains('{') {
+        return Err("Unreadable board response: a second JSON object follows the first".into());
+    }
+    let before = text[..start].trim();
+    if before.starts_with("```") && !before.contains('\n') && rest == "```" {
+        changes.push("Removed surrounding JSON code fence".into());
+    } else if !before.is_empty() || !rest.is_empty() {
+        changes.push("Removed text around the JSON object; raw retained".into());
+    }
+    Ok(value)
 }
 /// `text` without commas that close a JSON array or object; commas inside strings stay.
 fn without_trailing_commas(text: &str) -> String {
