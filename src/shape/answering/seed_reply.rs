@@ -101,20 +101,30 @@ pub(super) fn instructions(reference: &str) -> Result<String, Refusal> {
         .and_then(|(_, rest)| rest.split_once("\nBoth confirmation"))
         .map(|(schema, _)| format!("All fields are non-empty strings{schema}"))
         .ok_or_else(missing)?;
-    let example: serde_json::Map<String, Value> = fields().map(|name| {
-        (name.into(), Value::String(if name == "You are confirming" {
-            concat!("Exactly five lines: goal; what gets built; what does not; proposed first slice; unknowns. ",
-                "Do not invent acceptance counts or reversed decisions: Tinkery computes those from the ledger.").into()
-        } else {
-            "Prose only for this section; no heading, fence, HTML comment, metadata or confirmation line.".into()
-        }))
-    }).collect();
+    // Rounds 12 and 13 dogfood: a serde_json map sorts its keys, which put "You are confirming"
+    // last, and replies dropped or misnamed it. The example keeps the contract's order.
+    let example = fields()
+        .map(|name| {
+            let text = if name == "You are confirming" {
+                concat!("Exactly five lines: goal; what gets built; what does not; proposed first slice; unknowns. ",
+                    "Do not invent acceptance counts or reversed decisions: Tinkery computes those from the ledger.")
+            } else {
+                "Prose only for this section; no heading, fence, HTML comment, metadata or confirmation line."
+            };
+            format!("{}:{}", Value::from(name), Value::from(text))
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let names: Vec<String> = fields().map(|name| format!("\"{name}\"")).collect();
     Ok(format!(
-        "Seed reply fields: confirming must be an object with exactly these named string fields, in any order: {}. \
+        "Seed reply fields: confirming must be an object with exactly these {} named string fields, \
+         starting with \"You are confirming\": {}. Each field's content: {{{}}}. \
          Tinkery writes every heading and inserts Acceptance criteria, Decisions (from the ledger), \
          Assumed (not confirmed by you), and Evidence and uncertainty itself. Never send those blocks or headings.\n\
          Section content guidance from Seed Me's artifact contract:\n{guidance}\nCheck records schema:\n{schema}",
-        Value::Object(example)
+        names.len(),
+        names.join(", "),
+        example
     ))
 }
 
@@ -476,6 +486,22 @@ mod tests {
             assert!(!instructions.contains(contradiction), "{contradiction}");
         }
         assert!(instructions.contains("Exactly five lines"));
+        // Rounds 12 and 13 dogfood: replies dropped the field the alphabetical example put last.
+        let list = format!(
+            "exactly these {} named string fields, starting with \"You are confirming\": {}.",
+            fields().count(),
+            fields()
+                .map(|name| format!("\"{name}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        assert!(instructions.contains(&list), "{instructions}");
+        assert!(list.contains("\"You are confirming\", \"Problem statement\""));
+        let example = instructions.split("Each field's content: ").nth(1).unwrap();
+        assert!(
+            example.find("\"You are confirming\":") < example.find("\"Problem statement\":"),
+            "{example}"
+        );
         assert!(instructions.contains("Check records schema"));
         assert!(instructions.contains("four parts:"));
         assert!(instructions.contains("tinkery seed status --json <session>"));
