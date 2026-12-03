@@ -96,7 +96,9 @@ judgment, not proof that choices mean the same thing.
 Originals are plain ink. Exact cited spans validate invisibly; uncited words are
 not implicitly rejected. Decimal-string source IDs are decoded as numeric IDs and
 noted in Why; the source must still exist and the quote and occurrence must match
-an exact, grapheme-safe span. No other source-ID coercion or citation inference runs;
+an exact, grapheme-safe span. A goal support that fails this is dropped and noted in Why,
+and the reading stands, because supports only highlight the person's words (operator decision
+on [#1182](https://github.com/jon-devlapaz/tinkery/issues/1182)). No other source-ID coercion or citation inference runs;
 recorded raw replies and operator originals stay unchanged.
 
 ### Suggested answers

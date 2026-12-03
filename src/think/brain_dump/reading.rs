@@ -635,6 +635,16 @@ fn reviewed(
     }
     let mut supports = anchors(obj.get("supports"), "goal supports", changes)?;
     supports.extend(framings.into_iter().flat_map(|f| f.supports));
+    // A support only highlights the person's words. One that misquotes them is dropped, never
+    // shown, and the reading stands. Round 29 dogfood: a reply quoted a typed ";" as "," and the
+    // whole reading was refused.
+    supports.retain(|support| match support.range(&request.sources) {
+        Ok(_) => true,
+        Err(why) => {
+            changes.push(format!("Dropped a support: {why}: {:?}", support.quote));
+            false
+        }
+    });
     let framings = vec![Framing {
         text: parts.compose().unwrap_or_default(),
         supports,

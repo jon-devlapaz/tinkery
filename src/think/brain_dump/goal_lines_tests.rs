@@ -357,13 +357,17 @@ fn repeated_subjects_and_uncited_supports_are_not_fabricated_citations() {
         settled: vec![],
         layout: vec![],
     };
+    let mut changes = vec![];
+    let guess = Guess::decode(
+        r#"{"supports":[{"source":99,"quote":"invented"}]}"#,
+        &r,
+        &mut changes,
+    )
+    .unwrap();
+    assert!(guess.framings.iter().all(|f| f.supports.is_empty()));
     assert!(
-        Guess::decode(
-            r#"{"supports":[{"source":99,"quote":"invented"}]}"#,
-            &r,
-            &mut vec![]
-        )
-        .is_err()
+        changes.iter().any(|c| c.starts_with("Dropped a support:")),
+        "{changes:?}"
     );
 }
 #[test]
