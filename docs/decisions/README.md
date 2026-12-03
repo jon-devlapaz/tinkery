@@ -12,7 +12,7 @@ Each record says when to revisit it.
 | [0002](0002-operator-mac-first.md) | Tinkery runs on the operator's Mac. Cloud-only friction is out of scope. |
 | [0003](0003-no-feature-flags.md) | No feature flags. Risky actions wait for an operator key. |
 | [0004](0004-cron-agents-wait-for-budget.md) | No scheduled cleanup agents until a standing budget exists. |
-| [0005](0005-mobile-first-web-app.md) | Tinkery becomes a mobile-first web app in Socratink's style. The terminal UI goes. |
+| [0005](0005-mobile-first-web-app.md) | (proposed) Tinkery becomes a mobile-first web app, and the terminal UI goes. |
 
 ## Decisions with another home
 

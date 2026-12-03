@@ -1,4 +1,4 @@
-# 0005: Tinkery becomes a mobile-first web app, and the terminal UI goes
+# 0005: Proposed: Tinkery becomes a mobile-first web app, and the terminal UI goes
 
 Status: proposed. It waits for the operator's acceptance of this record. Date: 2026-12-03.
 
@@ -23,8 +23,7 @@ Shape's gates, the `seed` commands and one controller behind every surface.
 
 ## Why
 
-The operator's fourth message asks for a mobile-first web app. Earlier, the operator said that
-verdicts must not need the Mac. The terminal tied each verdict to it.
+The operator's fourth message asks for a mobile-first web app. The terminal ties each verdict to the Mac.
 
 ## For the operator
 

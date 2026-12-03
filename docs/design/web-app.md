@@ -21,7 +21,7 @@ confirmation rule.
    words with the most room. The proposed theme follows Socratink's
    [conversation design](https://github.com/jon-devlapaz/socratink/blob/main/DESIGN.md)
    (paper and ink, Newsreader and Inter) inside [Yohaku's colour jobs](../yohaku.md#colour-has-one-job-each):
-   guesses are italic, the question and the next action are jade, consequence is rust, and a saved
+   guesses are italic, the question and the current place are jade, consequence is rust, and a saved
    thought is violet.
 4. **Remove the terminal.** When a place has its page, delete its screen code. Remove ratatui
    and crossterm when the last screen goes.
@@ -30,7 +30,7 @@ Proposed order: Think and garden filing, then Shape, Approve, Taste and Watch, t
 
 ## Proposed intake requirements
 
-Fable's intake review on 2026-12-03 logged 16 frictions in the terminal intake
+Fable's intake review on 2026-12-03 logged frictions in the terminal intake
 ([#1193](https://github.com/jon-devlapaz/tinkery/issues/1193)). Proposed for the web pages:
 
 - The words being filed stay in view while you choose a garden.
