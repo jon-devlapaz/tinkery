@@ -2483,12 +2483,12 @@ fn prompt_keeps_the_confirmed_goal_and_the_operators_runs_out_of_contradictions(
 }
 
 #[test]
-fn prompt_names_the_option_letters_the_screen_shows() {
-    // Round 18 dogfood: the screen showed Option A and Option B; against said Option 1 and option 2.
-    assert!(
-        step::prompt()
-            .contains("Tinkery shows the first option as Option A and the second as Option B")
-    );
+fn prompt_names_options_by_their_choice_words() {
+    // Round 18 dogfood: against said Option 1 and option 2 under Option A and Option B.
+    // Round 20 dogfood: a suggestion said Option B but described Option A.
+    let prompt = step::prompt();
+    assert!(prompt.contains("name an option only by its choice words, never by letter or number"));
+    assert!(!prompt.contains("call them that or by their choice words"));
 }
 
 #[test]
