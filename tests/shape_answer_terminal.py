@@ -1685,6 +1685,28 @@ def option_by_number(width, height):
             run.close()
 
 
+def resent_finding(width, height):
+    """Round 24 dogfood: a step re-sent a saved finding word for word, and the reply was refused."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-resent-finding-') as directory:
+        cwd = Path(directory).resolve()
+        session = make(cwd / 'TEST-sessions', question=False)
+        (cwd / 'README.md').write_text('TEST local\nTEST\nsays local only\n')
+        second = {**QUESTION, 'id': 'Format', 'label': 'Record format', 'question': 'Keep records as JSON or text?'}
+        run = Run(cwd, width, height, budget=2, replies=[QUESTION, second])
+        try:
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, 'Keep records local or synced?')
+            run.type('Local.')
+            run.send(F2, 'Keep records as JSON or text?')
+            assert 'refused' not in run.flat(), run.screen.text()
+            ids = [node['id'] for node in helper.load(session)['nodes']]
+            assert ids.count('read-local') == 1 and 'format' in ids, ids
+            print(f'Shape resent finding passed at {width}x{height}: cited, saved once, 2 stub calls')
+        finally:
+            run.close()
+
+
 def reading_question(width, height):
     """Round 17 dogfood: two readings joined as "..., or Select ..." put a capital mid-sentence."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-reading-') as directory:
@@ -1958,6 +1980,7 @@ if __name__ == '__main__':
         revise_after_a_refused_redraft(*size)
         risk_as_statement(*size)
         every_risk_sentence(*size)
+        resent_finding(*size)
         option_by_number(*size)
         reading_question(*size)
         closing_summary(*size)

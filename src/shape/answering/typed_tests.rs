@@ -70,6 +70,46 @@ fn typed_facts_ground_questions_and_inferences_without_settling_a_decision() {
     }
 }
 
+#[test]
+fn a_saved_finding_sent_again_unchanged_is_cited_not_refused() {
+    // Round 24 dogfood: a step re-sent read-parse-6 word for word and the reply was refused.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-resent-finding-")
+        .tempdir()
+        .unwrap();
+    let session = publication_tests::session(root.path());
+    fs::write(root.path().join("README.md"), "TEST local\n").unwrap();
+    ask_step(
+        &session,
+        &question(vec![fact("read", "observation")], Some(json!(["read"]))),
+        root.path(),
+    );
+    let mut again = question(vec![fact("read", "observation")], Some(json!(["read"])));
+    again.id = "next".into();
+    ask_step(&session, &again, root.path());
+    let state = read(&session).unwrap().state;
+    let reads: Vec<_> = nodes(&state)
+        .into_iter()
+        .filter(|n| n["id"] == "read")
+        .collect();
+    assert_eq!(reads.len(), 1, "the re-sent finding was saved twice");
+    let mut changed = fact("read", "observation");
+    changed.observed = "TEST a different reading".into();
+    let mut clash = question(vec![changed], Some(json!(["read"])));
+    clash.id = "third".into();
+    let before = fs::read(session.join("ledger.json")).unwrap();
+    let error = ask(
+        &session,
+        read(&session).unwrap().version(),
+        &clash,
+        root.path(),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("duplicate node id read"), "{error}");
+    assert_eq!(fs::read(session.join("ledger.json")).unwrap(), before);
+}
+
 fn ask_step(session: &Path, question: &Ask, folder: &Path) {
     let version = read(session).unwrap().version();
     ask(session, version, question, folder).unwrap();

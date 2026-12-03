@@ -427,6 +427,7 @@ pub const UNFOUND: &str = "; citation not found: ";
 /// inference that cites another inference cites the observations under it instead, each once,
 /// since support is transitive (round 8 dogfood: one such citation refused a whole draft).
 /// Support with no inference in it is saved as written; anything the ledger refuses is left for it.
+/// A finding re-sent unchanged under a saved fact's id cites that fact and is not appended again.
 fn facts(state: &mut Value, found: &[Found], folder: &Path) {
     let at = crate::calendar::now();
     let ids = |support: Option<&Value>| -> Vec<String> {
@@ -473,6 +474,22 @@ fn facts(state: &mut Value, found: &[Found], folder: &Path) {
         }
     }
     for f in found {
+        // Round 24 dogfood: a step re-sent two saved findings word for word under their ids. The
+        // same check and answer under a saved fact's id cites that fact; it is not saved twice.
+        let saved = state["nodes"].as_array().into_iter().flatten().any(|n| {
+            n["id"] == f.id.as_str()
+                && n["kind"] == "fact"
+                && n["claim"]["type"] == f.claim["type"]
+                && n["answer"] == f.observed.as_str()
+                && n["evidence"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|e| e["checked"] == f.checked.as_str())
+        });
+        if saved {
+            continue;
+        }
         let mut node = json!({
             "id": f.id, "kind": "fact", "status": "settled", "prerequisites": [],
             "claim": f.claim, "answer": f.observed, "authority": "evidence",
