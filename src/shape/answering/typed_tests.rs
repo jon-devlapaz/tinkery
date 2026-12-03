@@ -99,7 +99,8 @@ fn a_saved_finding_sent_again_unchanged_is_cited_not_refused() {
     let mut again = question(vec![restated], Some(json!(["read"])));
     again.id = "fourth".into();
     ask_step(&session, &again, root.path());
-    // Review of #1172: anything else new under a used id is refused, never dropped.
+    // Review of #1172: anything else new under a used id is never dropped. It is saved as an
+    // unknown that keeps its words and the rule, and the rest of the reply stands.
     let mut changed = fact("read", "observation");
     changed.observed = "TEST a different reading".into();
     let mut limited = fact("read", "observation");
@@ -118,23 +119,22 @@ fn a_saved_finding_sent_again_unchanged_is_cited_not_refused() {
         .into_iter()
         .enumerate()
     {
-        let id = finding.id.clone();
+        let (id, observed) = (finding.id.clone(), finding.observed.clone());
         let mut clash = question(vec![finding], Some(json!(["read"])));
         clash.id = format!("clash-{i}");
-        let before = fs::read(session.join("ledger.json")).unwrap();
-        let error = ask(
-            &session,
-            read(&session).unwrap().version(),
-            &clash,
-            root.path(),
-        )
-        .unwrap_err()
-        .to_string();
-        assert!(
-            error.contains(&format!("duplicate node id {id}")),
-            "{error}"
-        );
-        assert_eq!(fs::read(session.join("ledger.json")).unwrap(), before);
+        ask_step(&session, &clash, root.path());
+        let state = read(&session).unwrap().state;
+        let kept = nodes(&state);
+        let left = kept
+            .iter()
+            .rev()
+            .find(|n| n["id"].as_str().unwrap().starts_with(&format!("{id}-left-out")))
+            .expect("the clashing finding was dropped unseen");
+        assert_eq!(left["claim"]["type"], "unknown");
+        let answer = left["answer"].as_str().unwrap();
+        assert!(answer.contains(&format!("duplicate node id {id}")), "{answer}");
+        assert!(answer.contains(&observed), "{answer}");
+        assert!(kept.iter().any(|n| n["id"] == format!("clash-{i}")), "the question was not saved");
     }
 }
 
@@ -163,21 +163,53 @@ fn ledger_refuses_bad_facts_and_support_without_saving_any_part_of_a_reply() {
     let mut unknown_support = fact("inferred", "inference");
     unknown_support.claim["limits"] = "TEST bounded".into();
     unknown_support.supported_by = Some(json!(["gap"]));
-    for (question, reason) in [
-        (question(vec![null_support], None), "invalid supported_by"),
+    // A finding the ledger refuses by name is saved as an unknown with its words and the rule;
+    // its valid siblings and the question stand.
+    for (found, left, rule) in [
+        (vec![null_support], "read", "invalid supported_by"),
         (
-            question(vec![fact("gap", "unknown"), unknown_support], None),
+            vec![fact("gap", "unknown"), unknown_support],
+            "inferred",
             // Round 24 dogfood: the refusal names the citing node and what it cites.
             "not a decision or an unknown: inferred cites gap, which is an unknown",
         ),
         (
-            question(vec![fact("read", "observation"), unsupported], None),
-            "node inferred: an inference must cite the observations",
+            vec![fact("read", "observation"), unsupported],
+            "inferred",
+            "an inference must cite the observations",
         ),
         (
-            question(vec![fact("read", "observation"), no_limits], None),
-            "node inferred: an inference must state its limits",
+            vec![fact("read", "observation"), no_limits],
+            "inferred",
+            "an inference must state its limits",
         ),
+    ] {
+        let root = tempfile::Builder::new()
+            .prefix("TEST-fact-left-out-")
+            .tempdir()
+            .unwrap();
+        let session = publication_tests::session(root.path());
+        let siblings: Vec<String> = found
+            .iter()
+            .filter(|f| f.id != left)
+            .map(|f| f.id.clone())
+            .collect();
+        ask(&session, 1, &question(found, None), root.path()).unwrap();
+        let state = read(&session).unwrap().state;
+        let saved = nodes(&state);
+        let unknown = saved
+            .iter()
+            .find(|n| n["id"] == format!("{left}-left-out"))
+            .expect("the refused finding was dropped unseen");
+        assert_eq!(unknown["claim"]["type"], "unknown");
+        assert!(unknown["answer"].as_str().unwrap().contains(rule), "{unknown}");
+        assert!(!saved.iter().any(|n| n["id"] == left), "the refused finding was saved as evidence");
+        for id in siblings {
+            assert!(saved.iter().any(|n| n["id"] == id.as_str()), "{id} was not saved");
+        }
+    }
+    // A rule that names no new finding still refuses the whole reply.
+    for (question, reason) in [
         (
             question(vec![fact("gap", "unknown")], Some(json!(["gap"]))),
             "cites gap, which is an unknown",

@@ -423,14 +423,60 @@ fn checked_in(found: &Found, folder: &Path) -> String {
 /// Separates how a finding was checked from why its citation wasn't found in the folder.
 pub const UNFOUND: &str = "; citation not found: ";
 
-/// Append proposed facts without guessing types or duplicating ledger rules. The one repair: an
-/// inference that cites another inference cites the observations under it instead, each once,
-/// since support is transitive (round 8 dogfood: one such citation refused a whole draft).
-/// Support with no inference in it is saved as written; anything the ledger refuses is left for it.
+/// Append proposed facts without guessing types or duplicating ledger rules. A finding the ledger
+/// refuses by name, and any finding that leans on one, is saved instead as an unknown that keeps its
+/// words and the rule, so the rest of the reply stands and nothing is dropped unseen. A rule that
+/// names no new finding is left for the ledger to refuse the whole reply.
+fn facts(state: &mut Value, found: &[Found], folder: &Path) {
+    let mut kept = found.to_vec();
+    let mut left_out = vec![];
+    loop {
+        let mut trial = state.clone();
+        append_facts(&mut trial, &kept, folder);
+        let Err(why) = ledger::validate(&ledger::Value::from(trial.clone())) else {
+            *state = trial;
+            break;
+        };
+        let named = why
+            .strip_prefix("node ")
+            .or_else(|| why.strip_prefix("duplicate node id "))
+            .and_then(|rest| rest.split_once(':'))
+            .map(|(id, _)| id);
+        let Some(at) = named.and_then(|id| kept.iter().rposition(|f| f.id == id)) else {
+            *state = trial;
+            break;
+        };
+        left_out.push((kept.remove(at), why));
+    }
+    let at = crate::calendar::now();
+    for (f, why) in left_out {
+        let taken: Vec<String> = nodes(state)
+            .iter()
+            .filter_map(|n| n["id"].as_str().map(str::to_owned))
+            .collect();
+        let scope = f.claim["scope"].as_str().unwrap_or(&f.checked);
+        state["nodes"].as_array_mut().unwrap().push(json!({
+            "id": unique_id(&format!("{}-left-out", f.id), &taken), "kind": "fact",
+            "status": "settled", "prerequisites": [],
+            "claim": {"type": "unknown", "scope": scope},
+            "answer": format!(
+                "This investigation has not established {}: the ledger refused it ({why}). Its words: {}",
+                f.id, f.observed
+            ),
+            "authority": "evidence",
+            "authority_source": "read-only investigation in Tinkery Shape",
+            "evidence": [receipt(&f, &at, folder)],
+        }));
+    }
+}
+
+/// The one repair: an inference that cites another inference cites the observations under it
+/// instead, each once, since support is transitive (round 8 dogfood: one such citation refused a
+/// whole draft). Support with no inference in it is saved as written.
 /// A finding re-sent under a saved fact's id, with the same check, answer, support and contradiction
 /// (and the same claim, though an observation may restate its scope), cites that fact and is not
 /// appended again; it never feeds the support repair.
-fn facts(state: &mut Value, found: &[Found], folder: &Path) {
+fn append_facts(state: &mut Value, found: &[Found], folder: &Path) {
     let at = crate::calendar::now();
     let ids = |support: Option<&Value>| -> Vec<String> {
         support
