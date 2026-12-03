@@ -688,13 +688,18 @@ pub(super) fn how_text(app: &BrainDump) -> String {
     } else {
         ""
     };
-    let saving = concat!(
-        "Only typing confirm saves a goal and its conversation record. It starts no work. ",
-        "Before sending, 2 in the choice or Ctrl-S saves exact words as a thought instead. ",
-        "After sending, F1's Save my words as a thought saves the original shown on the left, ",
-        "without changing the conversation."
+    let gardened = app.handoff.gardens.wiki.is_some() && !app.conversation.has_draft_suggestion();
+    let before = if gardened {
+        "Before sending, Enter or Ctrl-S saves exact words as a thought instead. "
+    } else {
+        "Before sending, 2 in the choice or Ctrl-S saves exact words as a thought instead. "
+    };
+    let saving = format!(
+        "Only typing confirm saves a goal and its conversation record. It starts no work. {before}\
+         After sending, F1's Save my words as a thought saves the original shown on the left, \
+         without changing the conversation."
     );
-    let enter = if app.handoff.gardens.wiki.is_some() && !app.conversation.has_draft_suggestion() {
+    let enter = if gardened {
         "Before the first send, Enter saves your words as a thought in the garden you saved in last. Then F1 can move it, make it a decision, or clarify it into a goal (a model reads your words)."
     } else {
         "Enter opens a choice before the first send: 1 clarifies into a goal (a model reads your words), 2 saves as a thought (nothing reads them). Esc returns to writing."
