@@ -158,7 +158,7 @@ def node(identifier, **fields):
             'owner': 'TEST operator', 'gate': 'TEST choice', **fields}
 
 
-def make(root, question=True, operator='human', goal=GOAL):
+def make(root, question=True, operator='human', goal=GOAL, pre_mortem='skip'):
     """A session with a confirmed goal and, optionally, one current question."""
     session = helper.create(root, operator)
     old = helper.load(session)
@@ -174,7 +174,7 @@ def make(root, question=True, operator='human', goal=GOAL):
                       authority_source='TEST fixture, not real approval', label='Probe: real sample',
                       question='Paste one real example of what this will work on, or say where one lives. '
                                'If there is none, type no sample and say why.'))
-    nodes.append(node('probe-pre-mortem', status='settled', answer='skip', authority=authority,
+    nodes.append(node('probe-pre-mortem', status='settled', answer=pre_mortem, authority=authority,
                       authority_source='TEST fixture, not real approval', label='Probe: pre-mortem',
                       question='Imagine this shipped and turned out wrong. What is the most likely reason?'))
     state.update(goal=goal, origin='goal', nodes=nodes, current_question='storage' if question else None)
@@ -1639,6 +1639,28 @@ def risk_as_statement(width, height):
             run.close()
 
 
+def every_risk_sentence(width, height):
+    """Round 22 dogfood: a pre-mortem's second sentence was a second risk, and no check carried it."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-every-risk-') as directory:
+        cwd = Path(directory).resolve()
+        session = make(cwd / 'TEST-sessions', question=False,
+                       pre_mortem='TEST it showed private text. Or TEST the log kept the token.')
+        checks = json.loads(json.dumps(SEED['checks']))
+        checks[0]['risks'] = ['TEST it showed private text']
+        run = Run(cwd, width, height, budget=1, replies=[{**SEED, 'found': [], 'checks': checks}])
+        try:
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, '"Or TEST the log kept the token" carries no risk')
+            assert not (session / 'seed-contract.md').exists(), 'A Tink that dropped a named risk was saved'
+            argv = run.calls()[0]['argv']
+            prompt = argv[argv.index('--system-prompt') + 1]
+            assert 'Tinkery refuses a draft in which a sentence of the answer carries no risk' in prompt, prompt
+            print(f'Shape every risk sentence passed at {width}x{height}: refused, no seed, 1 stub call')
+        finally:
+            run.close()
+
+
 def reading_question(width, height):
     """Round 17 dogfood: two readings joined as "..., or Select ..." put a capital mid-sentence."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-reading-') as directory:
@@ -1911,6 +1933,7 @@ if __name__ == '__main__':
         revise_the_draft(*size)
         revise_after_a_refused_redraft(*size)
         risk_as_statement(*size)
+        every_risk_sentence(*size)
         reading_question(*size)
         closing_summary(*size)
         completion_reviews(*size)

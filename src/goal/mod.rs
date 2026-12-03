@@ -245,6 +245,14 @@ fn finish(s: String) -> String {
         s + "."
     }
 }
+/// The clauses composition splits `text` into, without their marks: quoted text, decimals and
+/// common abbreviations never split one.
+pub fn clause_texts(text: &str) -> Vec<String> {
+    clauses(text)
+        .into_iter()
+        .map(|(clause, _)| clause)
+        .collect()
+}
 /// Whether two texts hold the same clauses in the same order, as composition splits them.
 /// Only the marks between clauses and the first letter's case of a later clause may differ,
 /// so a line saved as "A; b" still matches "A. B" (#381, round 21 dogfood); `ignore_case`

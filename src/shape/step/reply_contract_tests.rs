@@ -1647,6 +1647,29 @@ fn each_pre_mortem_risk_needs_a_check_or_an_out_of_scope_line_before_a_draft() {
         "{error}"
     );
     assert!(!session.join("seed-contract.md").exists());
+    // Round 22 dogfood: a second sentence named a second risk, and no check carried it.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-1010-")
+        .tempdir()
+        .unwrap();
+    let two = "None of the above moves out of last place. Or the order changes on reload.";
+    let mut one_risk = valid_reply();
+    one_risk["checks"][1]["risks"] = json!(["None of the above moves out of last place"]);
+    let (session, done) = drafted_after(root.path(), two, &one_risk);
+    let error = format!("{:?}", done.unwrap_err());
+    assert!(
+        error.contains("part \\\"Or the order changes on reload\\\" carries no risk"),
+        "{error}"
+    );
+    assert!(!session.join("seed-contract.md").exists());
+    let root = tempfile::Builder::new()
+        .prefix("TEST-1010-")
+        .tempdir()
+        .unwrap();
+    one_risk["checks"][2]["risks"] = json!(["the order changes on reload"]);
+    let (session, done) = drafted_after(root.path(), two, &one_risk);
+    assert_eq!(done, Ok(Done::Drafted));
+    assert!(seed_text(&session).contains("- Risk: \"the order changes on reload\". Check:"));
     // A skipped pre-mortem names no risk, so no list is owed.
     let root = tempfile::Builder::new()
         .prefix("TEST-1010-")
