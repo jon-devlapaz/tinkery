@@ -1447,7 +1447,7 @@ fn a_draft_that_picks_one_of_two_readings_asks_it_instead_and_stays_gray() {
     let asked = gray.last().unwrap();
     assert_eq!(
         asked["label"],
-        "TEST ask before erasing, or TEST erase and offer undo"
+        "\"TEST ask before erasing\" or \"TEST erase and offer undo\""
     );
     assert_eq!(asked["status"], "unresolved");
     let node = ledger["nodes"]
@@ -1461,7 +1461,7 @@ fn a_draft_that_picks_one_of_two_readings_asks_it_instead_and_stays_gray() {
         node["question"]
             .as_str()
             .unwrap()
-            .contains("TEST ask before erasing, or TEST erase and offer undo"),
+            .contains("\"TEST ask before erasing\" or \"TEST erase and offer undo\""),
         "{node}"
     );
     assert!(

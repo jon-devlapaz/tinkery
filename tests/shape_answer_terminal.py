@@ -1631,6 +1631,25 @@ def risk_as_statement(width, height):
             run.close()
 
 
+def reading_question(width, height):
+    """Round 17 dogfood: two readings joined as "..., or Select ..." put a capital mid-sentence."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-reading-') as directory:
+        cwd = Path(directory).resolve()
+        session = make(cwd / 'TEST-sessions', question=False)
+        reading = {'chosen': 'Drop only the panel boxes', 'other': 'Select the plain theme.',
+                   'why': 'TEST the plain theme also changes other styles'}
+        run = Run(cwd, width, height, budget=1, replies=[{**SEED, 'found': [], 'readings': [reading]}])
+        try:
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, '"Drop only the panel boxes" or "Select the plain theme". Which one?')
+            assert ', or Select' not in run.flat(), run.screen.text()
+            assert not (session / 'seed-contract.md').exists(), 'The draft that picked a reading was saved'
+            print(f'Shape reading question passed at {width}x{height}: quoted readings, no seed, 1 stub call')
+        finally:
+            run.close()
+
+
 def revise_after_a_refused_redraft(width, height):
     """Round 2 dogfood: a refused redraft stranded the saved change behind the old draft.
     The change outdates r1, so Enter redrafts it, also after leaving and reopening."""
@@ -1881,6 +1900,7 @@ if __name__ == '__main__':
         revise_the_draft(*size)
         revise_after_a_refused_redraft(*size)
         risk_as_statement(*size)
+        reading_question(*size)
         closing_summary(*size)
         completion_reviews(*size)
         captured_reply_recovery(*size)

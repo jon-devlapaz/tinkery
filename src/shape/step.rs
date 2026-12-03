@@ -1222,11 +1222,13 @@ pub(super) fn decode(reply: &str, goal: &str) -> Result<Next, String> {
                     words.trim_end_matches(['.', '?', '!', ';', ',']).to_owned()
                 };
                 let (chosen, other) = (part("chosen"), part("other"));
+                // Round 17 dogfood: "..., or Select the plain theme" put a capital mid-sentence.
+                // Quoted, each reading keeps its own case.
                 return Ok(Next::Question(Box::new(Ask {
                     id: "reading".into(),
-                    label: format!("{chosen}, or {other}"),
+                    label: format!("\"{chosen}\" or \"{other}\""),
                     question: format!(
-                        "The goal reads two ways that build different things: {chosen}, or {other}. Which one?"
+                        "The goal reads two ways that build different things: \"{chosen}\" or \"{other}\". Which one?"
                     ),
                     gate: part("why"),
                     found,
