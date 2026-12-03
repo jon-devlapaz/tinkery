@@ -39,7 +39,7 @@ proposals visibly distinguishable from operator words at a glance?
 Tinkery starts no agent, harness or command, and writes no durable record, without an explicit action in its
 interface by the operator or an agent acting within the operator’s explicit authorization.
 
-Copying is not running. Readiness is not consent. Goal confirmation, seed confirmation and implementation
+Copying is not running. Readiness is not consent. Goal confirmation, Tink confirmation and implementation
 permission are separate.
 
 For two-way, small work, the operator can give all three ahead of time, in their own words. Then a Tink
