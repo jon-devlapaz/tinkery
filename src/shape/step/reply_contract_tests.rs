@@ -845,13 +845,19 @@ fn a_retry_still_hears_the_earlier_refusals_of_the_same_context() {
             &AtomicBool::new(false),
         )
         .unwrap_err();
-        *failure.feedback.expect("an explicit retry hears this refusal")
+        *failure
+            .feedback
+            .expect("an explicit retry hears this refusal")
     };
     let mut short = valid_reply();
     short["review"]["failure_cases"] = json!(["TEST only one case"]);
     let first = look(&short.to_string(), None);
     let first_reason = first.input()["reason"].as_str().unwrap().to_owned();
-    assert!(first.input().get("earlier").is_none(), "{:?}", first.input());
+    assert!(
+        first.input().get("earlier").is_none(),
+        "{:?}",
+        first.input()
+    );
 
     let second = look(&format!("{} trailing", valid_reply()), Some(first.clone()));
     let input = second.input();
@@ -863,7 +869,13 @@ fn a_retry_still_hears_the_earlier_refusals_of_the_same_context() {
     let input = third.input();
     assert_eq!(input["reason"].as_str().unwrap(), first_reason);
     assert_eq!(input["earlier"].as_array().unwrap().len(), 1, "{input}");
-    assert!(!input["earlier"][0].as_str().unwrap().contains("only one case"), "{input}");
+    assert!(
+        !input["earlier"][0]
+            .as_str()
+            .unwrap()
+            .contains("only one case"),
+        "{input}"
+    );
     assert!(!session.join("seed-checks.json").exists());
 }
 
