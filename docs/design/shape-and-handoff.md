@@ -654,6 +654,8 @@ line, F1 numbers the rest. The session list keeps Enter to open a session.
   with the operator's authority, never a confirmation, then takes one drafting step behind Enter's
   budget gate; the redraft lists the change under Decisions. Empty words or words that leave the
   change open are refused, saving nothing. Esc keeps the confirmation words untouched.
+  The saved change outdates draft rN: until a redraft succeeds, Shape waits with Enter's look,
+  never offers rN for confirmation, so a refused redraft is retried, not stranded (round 2 dogfood).
 - **Defer:** F1's **Defer** opens the reason; Enter advances to the revisit condition; Tab switches
   between them. The form shows the question's gate: the operator alone decides it can wait.
   Enter on the condition saves both fields verbatim as `deferred`, never confirmed or settled.

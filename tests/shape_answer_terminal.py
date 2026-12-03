@@ -1572,6 +1572,37 @@ def revise_the_draft(width, height):
             run.close()
 
 
+
+def revise_after_a_refused_redraft(width, height):
+    """Round 2 dogfood: a refused redraft stranded the saved change behind the old draft.
+    The change outdates r1, so Enter redrafts it, also after leaving and reopening."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-revise-refused-') as directory:
+        cwd = Path(directory).resolve()
+        session = make(cwd / 'TEST-sessions', question=False)
+        run = Run(cwd, width, height, budget=3,
+                  replies=[{**SEED, 'found': []}, 'TEST not a reply', {**SEED, 'found': []}])
+        try:
+            run.open_shape()
+            run.wait('enter look into the next question')
+            run.send(F2, 'Tink Contract r1')
+            run.read_until('End of Tink Contract', whole_line=True)
+            change = 'TEST keep the cache local, not shared'
+            run.choose('Revise the draft', 'your change')
+            run.type(change)
+            run.send(F2, 'Your change is saved.')
+            run.wait('Next: Enter looks into the next question.')
+            assert len(run.calls()) == 2 and not (session / 'seed-confirmation.json').exists()
+            run.send(b'\x1b', 's shape')
+            run.send(b's', 'enter look into the next question')
+            assert 'type confirm' not in run.flat(), 'The outdated r1 still asks to be confirmed'
+            run.send(F2, 'Tink Contract r2')
+            assert len(run.calls()) == 3
+            assert change in json.dumps(run.calls()[2]['input']), 'The redraft never saw the change'
+            assert not (session / 'seed-confirmation.json').exists()
+            print(f'Shape revise after a refused redraft passed at {width}x{height}: 3 stub calls, r2 after reopening')
+        finally:
+            run.close()
+
 def teach_back_retry(width, height):
     """A malformed comparison spends one call, keeps words, and retries only on another key."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-teach-back-retry-') as directory:
@@ -1790,6 +1821,7 @@ if __name__ == '__main__':
         completion_review_display(*size, replay_299=True)
         teach_back_retry(*size)
         revise_the_draft(*size)
+        revise_after_a_refused_redraft(*size)
         closing_summary(*size)
         completion_reviews(*size)
         captured_reply_recovery(*size)
