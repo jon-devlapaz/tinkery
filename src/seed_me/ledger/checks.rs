@@ -250,6 +250,26 @@ pub(crate) fn goal_criteria(goal: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The confirmed goal's Must not items, without their label.
+fn goal_must_not(goal: &str) -> Vec<&str> {
+    let mut in_list = false;
+    goal.lines()
+        .filter_map(|line| {
+            if let Some(value) = line.strip_prefix("Must not:") {
+                in_list = true;
+                Some(value.trim())
+            } else if in_list {
+                let value = line.strip_prefix("- ").map(str::trim);
+                in_list = value.is_some();
+                value
+            } else {
+                None
+            }
+        })
+        .filter(|value| !value.is_empty())
+        .collect()
+}
+
 /// Whether `statement` keeps `criterion` whole: the same words, or the clause form the goal block
 /// joined. `ignore_case` widens only letter case, never words or order.
 pub(crate) fn keeps_criterion(statement: &str, criterion: &str, ignore_case: bool) -> bool {
@@ -323,13 +343,34 @@ pub(crate) fn validate_new_draft_checks(goal: &str, records: &Value) -> Result<(
             Some(format!("check {}: {}", check.index + 1, gap.missing()))
         })
         .collect();
-    if !gaps.is_empty() {
-        return Err(format!(
-            "No Tink was drafted: {}, so it could never be confirmed. \
-             A judge check needs how_to_judge and every other check needs cmd; \
-             with no command known to fail, make it a judge check.",
-            gaps.join("; ")
-        ));
+    // Round 2 dogfood: "Must not: include the provenance footer" became the check "include the
+    // provenance footer", which asks for what the goal forbids.
+    let forbidden = goal_must_not(goal);
+    let reversed: Vec<_> = draft_checks(records)
+        .filter_map(|check| {
+            let statement = check.record["statement"].string()?;
+            let bare = |s: &str| s.trim().trim_end_matches('.').trim().to_lowercase();
+            let item = forbidden.iter().find(|item| bare(item) == bare(statement))?;
+            Some(format!(
+                "check {} states the Must not line \"{item}\" without its \"must not\", so it asks for what the goal forbids; write it as \"Must not: {item}\"",
+                check.index + 1
+            ))
+        })
+        .collect();
+    if !gaps.is_empty() || !reversed.is_empty() {
+        let mut problems = Vec::new();
+        if !gaps.is_empty() {
+            problems.push(format!(
+                "{}, so it could never be confirmed. \
+                 A judge check needs how_to_judge and every other check needs cmd; \
+                 with no command known to fail, make it a judge check.",
+                gaps.join("; ")
+            ));
+        }
+        if !reversed.is_empty() {
+            problems.push(format!("{}.", reversed.join("; ")));
+        }
+        return Err(format!("No Tink was drafted: {}", problems.join(" Also: ")));
     }
     // #1012: pilot reversion probes edited source text with a regex, then read
     // `git show origin/main`, which failed on CI's shallow clone. Commands are matched by their

@@ -713,6 +713,36 @@ fn done_when_session(root: &Path, criterion: &str) -> PathBuf {
 }
 
 #[test]
+fn a_check_that_drops_must_not_from_a_goal_line_is_refused() {
+    // Round 2 dogfood: "Must not: include the provenance footer in this change." became the check
+    // "include the provenance footer in this change", which asks for what the goal forbids.
+    let root = tempfile::Builder::new()
+        .prefix("TEST-must-not-")
+        .tempdir()
+        .unwrap();
+    let goal_tail = "Existing output is correct.\nMust not: print totals.";
+    let session = done_when_session(root.path(), goal_tail);
+    let mut reply = valid_reply();
+    reply["checks"][2]["statement"] = "print totals".into();
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    let error = look_again(&session, root.path(), &agent).unwrap_err();
+    let reason = refused(&error.why).unwrap_or_default();
+    assert!(
+        reason.contains(
+            "check 3 states the Must not line \"print totals.\" without its \"must not\""
+        ),
+        "{error:?}"
+    );
+    assert!(!session.join("seed-checks.json").exists());
+
+    // Kept with its label, the same line drafts.
+    let session = done_when_session(&root.path().join("kept"), goal_tail);
+    reply["checks"][2]["statement"] = "Must not: print totals.".into();
+    let agent = provider(root.path(), &reply.to_string(), 1);
+    assert_eq!(look_again(&session, root.path(), &agent), Ok(Done::Drafted));
+}
+
+#[test]
 fn a_done_when_line_repeating_its_label_is_saved_in_the_operator_words() {
     // 2026-12-01 Haiku dogfood: the check read "Done when: subtract(5, 3) returns 2." and was refused.
     let root = tempfile::Builder::new()
