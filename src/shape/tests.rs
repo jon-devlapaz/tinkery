@@ -2511,6 +2511,14 @@ fn prompt_credits_shape_with_the_ledger_decisions_it_settled() {
 }
 
 #[test]
+fn prompt_asks_two_lines_with_one_proof_for_separate_tests() {
+    // Round 33 dogfood: a Must and a Must not that guarded one rule proposed one test.
+    assert!(step::prompt().contains(
+        "When two goal lines guard one rule, such as a Must and a Must not, give each line its own check and its own command; the guard that already holds still follows the rule above."
+    ));
+}
+
+#[test]
 fn prompt_asks_each_assumption_why_to_read_alone() {
     // Round 32 dogfood: a Tink's Assumed list read "Either answer to the question above ...".
     let prompt = step::prompt();

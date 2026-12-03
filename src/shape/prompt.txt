@@ -97,6 +97,8 @@ Each provisional cmd selects its own missing test by name (path::test or module.
 # #469: live provisionals proposed whole suites or omitted cmd; show a targeted command for an absent regression in the example below.
 # 2026-12-02 stopwatch dogfood: a provisional `node --version` check passed at base, so verify could never prove it.
 A provisional check must fail before the change and pass after it. A guard for behavior that already holds, such as a Must not line, passes before the change, so it is never provisional: use cmd for an existing test that covers it, or a cmd that reads the checkout when a command can observe it (see the must-not rule below); only when neither fits, a judge check whose failure_case names the over-broad change it must catch. Name a fact about the machine (a tool installed, a version, a login) in the expect of the check that needs it, never in a check of its own.
+# Round 33 dogfood: a Must and a Must not that guarded one rule proposed one test, and the draft was refused.
+When two goal lines guard one rule, such as a Must and a Must not, give each line its own check and its own command; the guard that already holds still follows the rule above.
 For missing behavior, draft a provisional check:
 Read runner configuration and existing test names.
 Prefer a new behavior-named test file whose path doesn't exist yet (tests/test_<new_behavior>.py or <dir>/<new_behavior>.test.ts).
