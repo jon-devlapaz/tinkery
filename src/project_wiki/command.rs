@@ -45,7 +45,7 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
                 .into_iter()
                 .map(|(saved, entry)| {
                     let saved = saved.map(|at| {
-                        format!("{}Z", crate::calendar::utc(std::time::SystemTime::from(at), 'T').0)
+                        format!("{}Z", crate::calendar::utc(std::time::SystemTime::from(at), ':').0)
                     });
                     match entry {
                         WikiEntry::Thought(words) => json!({"kind": "thought", "saved": saved, "words": words}),

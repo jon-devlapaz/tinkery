@@ -1,6 +1,7 @@
 """`tinkery garden`: list, read and save thoughts as JSON, for a surface other than the terminal.
 Uses the real binary in a temporary TEST project. No provider and no model calls."""
 import json
+import re
 from pathlib import Path
 import tempfile
 
@@ -53,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-garden-') as directory:
     assert code == 0 and len(answer['pages']) == 1, answer
     assert answer['pages'][0]['kind'] == 'thought'
     assert answer['pages'][0]['words'].encode() == WORDS
-    assert answer['pages'][0]['saved'].endswith('Z')
+    assert re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', answer['pages'][0]['saved']), answer
     code, answer, _ = garden('list', str(project))
     assert answer == {'gardens': ['TEST ideas'], 'unreadable': 0, 'last': 'TEST ideas'}, answer
 
