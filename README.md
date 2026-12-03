@@ -49,6 +49,8 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
 - **Gardens as JSON:** `tinkery garden list DIR`, `garden read DIR GARDEN` and `garden save DIR GARDEN`
   serve the project's gardens to another surface, such as the web app. `save` files the exact
   words from standard input as a thought. A repeated save keeps the first page. Reads write nothing.
+  `garden move DIR FROM PAGE TO` moves a thought or decision to another existing garden, and
+  `garden retype DIR GARDEN PAGE decision|thought` turns it. Words and first-saved time never change.
 - **Tend:** open Tend, pick a goal garden, then open a saved thought, decision or goal.
   Each page states when it was first saved, and a garden lists pages oldest first.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).

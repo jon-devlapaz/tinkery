@@ -12,6 +12,7 @@ Each record says when to revisit it.
 | [0002](0002-operator-mac-first.md) | Tinkery runs on the operator's Mac. Cloud-only friction is out of scope. |
 | [0003](0003-no-feature-flags.md) | No feature flags. Risky actions wait for an operator key. |
 | [0004](0004-cron-agents-wait-for-budget.md) | No scheduled cleanup agents until a standing budget exists. |
+| [0006](0006-garden-pages-move-and-turn.md) | (proposed) Garden pages can move and turn between thought and decision, but their words and stamp never change. |
 
 ## Decisions with another home
 

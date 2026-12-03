@@ -155,3 +155,27 @@ pub(super) fn withdraw(directory: &File, name: &str) -> io::Result<()> {
     fs::unlinkat(directory, name, AtFlags::empty())?;
     directory.sync_all()
 }
+
+/// Move `name` from one garden folder to another as the same file. The target is made durable
+/// before the source goes, so a crash leaves the page in both, never in neither. A target that is
+/// already this same file finishes an interrupted move; any other target refuses.
+pub(super) fn relink(from: &File, to: &File, name: &str) -> io::Result<()> {
+    match fs::linkat(from, name, to, name, AtFlags::empty()) {
+        Ok(()) | Err(Errno::EXIST) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let source = fs::statat(from, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    let target = fs::statat(to, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    if (source.st_dev, source.st_ino) != (target.st_dev, target.st_ino) {
+        return Err(io::Error::new(
+            ErrorKind::AlreadyExists,
+            "A different page already has this identity there. Both pages were kept.",
+        ));
+    }
+    to.sync_all()?;
+    // Think undoing its own fresh save can remove the source first; the page is moved either way.
+    match withdraw(from, name) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}

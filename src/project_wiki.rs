@@ -1,7 +1,10 @@
 //! The project's named gardens. Each filed Think is a readable Markdown page that states when it
 //! was first saved, and a garden lists its pages in that order. A read creates nothing, and
 //! repeated saves of the same page keep the first one and cannot overwrite a different original.
-//! Pages are only added. The one removal is Think undoing a page its own save just created.
+//! Pages are added, and a thought or decision can move to another existing garden or turn between
+//! thought and decision. Neither changes its words or its first-saved stamp, and goals never move.
+//! An interrupted move or turn can show a page twice until it is repeated; it never loses one.
+//! The one other removal is Think undoing a page its own save just created.
 
 use crate::{process, repo::Repo};
 use serde::{Deserialize, Serialize};
@@ -344,8 +347,94 @@ impl ProjectWiki {
         let directory = self
             .thinks(garden, false)?
             .ok_or("The garden is unavailable.")?;
-        storage::withdraw(&directory, &entry.filename())
-            .map_err(|e| format!("Cannot remove the page from {garden}: {e}"))
+        // A page already moved or turned elsewhere is already gone from here.
+        match storage::withdraw(&directory, &entry.filename()) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("Cannot remove the page from {garden}: {e}"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Move a thought or decision page to another existing garden. The same file moves, so its
+    /// words and first-saved stamp stay. Refuses goals, a page not listed by that exact name, and
+    /// a target that already keeps these words from another save.
+    pub(crate) fn move_page(&self, from: &str, page: &str, to: &str) -> Result<(), String> {
+        if from == to {
+            return Err("The page is already in that garden. Nothing moved.".into());
+        }
+        let source = self.existing(from)?;
+        self.movable(&source, page)?;
+        let target = self.existing(to)?;
+        storage::relink(&source, &target, page).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => format!(
+                "{} already keeps these words from another save. Nothing moved.",
+                crate::shown_line(to)
+            ),
+            _ => format!("Cannot move the page: {e}"),
+        })
+    }
+
+    /// Turn a thought into a decision, or a decision back into a thought. Only the heading changes:
+    /// the words and the first-saved stamp stay byte for byte. Answers the page's new name.
+    pub(crate) fn retype(
+        &self,
+        garden: &str,
+        page: &str,
+        decision: bool,
+    ) -> Result<String, String> {
+        let directory = self.existing(garden)?;
+        let (text, entry) = self.movable(&directory, page)?;
+        let (from, to, turned) = match (entry, decision) {
+            (WikiEntry::Thought(words), true) => (THOUGHT, DECISION, WikiEntry::Decision(words)),
+            (WikiEntry::Decision(words), false) => (DECISION, THOUGHT, WikiEntry::Thought(words)),
+            (_, true) => return Err("The page is already a decision. Nothing changed.".into()),
+            (_, false) => return Err("The page is already a thought. Nothing changed.".into()),
+        };
+        let turned_page = format!(
+            "{to}{}",
+            text.strip_prefix(from).expect("read checked the heading")
+        );
+        let name = turned.filename();
+        let created = storage::publish(&directory, &name, &turned_page)
+            .map_err(|e| format!("Cannot change the page: {e}"))?;
+        // An equal page is an interrupted earlier turn. The same words saved at another time stay.
+        if !created
+            && storage::read_page(&directory, &name).map_err(|e| e.to_string())? != turned_page
+        {
+            return Err(format!(
+                "{} already keeps these words as a {} from another save. Nothing changed.",
+                crate::shown_line(garden),
+                if decision { "decision" } else { "thought" }
+            ));
+        }
+        match storage::withdraw(&directory, page) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("Cannot change the page: {e}"))
+            }
+            _ => Ok(name),
+        }
+    }
+
+    /// A garden that already exists. Opening it creates nothing.
+    fn existing(&self, garden: &str) -> Result<File, String> {
+        self.thinks(garden, false)?
+            .ok_or_else(|| format!("There is no garden named {}.", crate::shown_line(garden)))
+    }
+
+    /// A thought or decision listed in `directory` under exactly `page`, with its whole text.
+    fn movable(&self, directory: &File, page: &str) -> Result<(String, WikiEntry), String> {
+        let listed = storage::names(directory, false).map_err(|e| e.to_string())?;
+        if !listed.items.iter().any(|name| name == page) {
+            return Err("That page is not in this garden. Nothing changed.".into());
+        }
+        let text = storage::read_page(directory, page).map_err(|e| e.to_string())?;
+        match WikiEntry::read(page, &text)? {
+            WikiEntry::Goal { .. } => {
+                Err("Goals stay in the garden they were confirmed in. Nothing changed.".into())
+            }
+            entry => Ok((text, entry)),
+        }
     }
 
     fn open_project(&self) -> Result<File, String> {
