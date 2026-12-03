@@ -1066,7 +1066,7 @@ pub fn object(session: &Path, expected: u64, text: &str, actor: Actor<'_>) -> Re
     let node = json!({
         "id": id, "kind": "decision", "status": "unresolved", "prerequisites": [],
         "evidence": [], "owner": "User", "gate": format!("{OBJECTED}{text}"),
-        "label": OBJECTION, "choices": null, "question": format!("You objected to assuming: {text}. What should it be instead?"),
+        "label": OBJECTION, "choices": null, "question": format!("You objected to assuming: {}. What should it be instead?", text.trim_end_matches('.')),
     });
     ledger.state["nodes"]
         .as_array_mut()

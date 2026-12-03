@@ -369,7 +369,8 @@ impl Shape {
                     open.assumed.retain(|a| &a.text != text);
                     (
                         wrote(format!(
-                            "Not assumed: {text}. It's an open question now, asked before Shape drafts the Tink."
+                            "Not assumed: {}. It's an open question now, asked before Shape drafts the Tink.",
+                            text.trim_end_matches('.')
                         )),
                         editor,
                     )

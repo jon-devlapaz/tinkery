@@ -3747,7 +3747,7 @@ fn an_objection_becomes_an_open_decision_asked_before_any_new_one() {
         found: vec![],
         resolves: None,
         suggestion: None,
-        assumed: vec![assumption("TEST Markdown"), assumption("TEST one machine")],
+        assumed: vec![assumption("TEST Markdown."), assumption("TEST one machine")],
         choices: None,
     };
     let version = answering::read(&session).unwrap().version();
@@ -3760,10 +3760,10 @@ fn an_objection_becomes_an_open_decision_asked_before_any_new_one() {
     // An unrecorded assumption refuses; a stale version refuses.
     assert!(answering::object(&session, version, "TEST never assumed", Actor::OPERATOR).is_err());
     assert_eq!(
-        answering::object(&session, version - 1, "TEST Markdown", Actor::OPERATOR),
+        answering::object(&session, version - 1, "TEST Markdown.", Actor::OPERATOR),
         Err(answering::Refusal::Stale)
     );
-    let version = answering::object(&session, version, "TEST Markdown", Actor::OPERATOR).unwrap();
+    let version = answering::object(&session, version, "TEST Markdown.", Actor::OPERATOR).unwrap();
     let after = state();
     assert_eq!(
         after["assumed"],
@@ -3777,11 +3777,10 @@ fn an_objection_becomes_an_open_decision_asked_before_any_new_one() {
         .unwrap()
         .clone();
     assert_eq!(objection["status"], "unresolved");
-    assert!(
-        objection["question"]
-            .as_str()
-            .unwrap()
-            .contains("TEST Markdown")
+    // Round 29 dogfood: a default that ends with "." read "uses.. What should it be instead?".
+    assert_eq!(
+        objection["question"],
+        "You objected to assuming: TEST Markdown. What should it be instead?"
     );
     // The current question stays current; nothing is promoted while one is.
     assert_eq!(after["current_question"], "storage");
