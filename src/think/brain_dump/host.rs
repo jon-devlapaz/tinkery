@@ -8,9 +8,7 @@
 //! and a screenless step keeps none. The process boundary (caps, timeout,
 //! cancellation) and the call budget are shared in [`crate::pi`]; this module adds Think's
 //! instructions and settings. Construction requires a [`CallBudget`]; no request starts once
-//! its limit is reached. Bundled guidance is verbatim from Seed Me
-//! c9d766760dbeac0c05c92108165f9e968bec0a66, between its title and Size gate; no installed
-//! skill is read.
+//! its limit is reached. No installed skill is read.
 use super::*;
 use crate::pi::{CallBudget, Harness};
 use crate::think_record as record;
