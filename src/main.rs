@@ -107,6 +107,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let (launch, controls) = Launch::resolve(&options)?;
     let snapshot = options.snapshot;
+    if options.think.as_deref() == Some(&["models".to_owned()][..]) {
+        println!("{}", serde_json::to_string_pretty(&controls.choices())?);
+        return Ok(());
+    }
     if let Some(think) = &options.think {
         // A refusal is one plain line on stderr, so another surface can show it as written.
         match launch.think_step(think, &mut io::stdin()) {

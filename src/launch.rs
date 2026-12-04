@@ -186,7 +186,8 @@ pub const SEED_USAGE: &str = "usage: tinkery seed status --json DIR | tinkery se
     tinkery [options] seed start DIR";
 
 /// How `think step` is used, for every refusal of its arguments.
-pub const THINK_USAGE: &str = "usage: tinkery --operator human|agent think step DIR GARDEN PAGE \
+pub const THINK_USAGE: &str = "usage: tinkery think models | \
+    tinkery --operator human|agent [--shape-pi --harness H --model M] think step DIR GARDEN PAGE \
     look|read|answer QUESTION|skip QUESTION|shown REVISION|confirm REVIEW_SHA256|discard \
     (answer and confirm read the answer or the typed word from standard input)";
 
@@ -198,7 +199,7 @@ pub fn help() -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!(
-        "Tinkery: a calm terminal front door for agentic work.\n\nUsage: tinkery [--home] [--no-color] [--snapshot]\n       tinkery --shape-pi [--harness pi|claude-code] --model MODEL\n       tinkery seed status --json DIR\n       tinkery seed checks DIR\n       tinkery [options] seed new GOAL_FILE [ORIGIN]\n       tinkery seed show DIR\n       tinkery [options] seed step DIR look|delegate|answer WORDS|answer --relayed FILE|confirm DRAFT_SHA256\n       tinkery garden list DIR | garden read DIR GARDEN | garden save DIR GARDEN < WORDS\n       tinkery [options] think step DIR GARDEN PAGE look|read|answer|skip|shown REVISION|confirm GOAL_SHA256|discard\n       tinkery --operator human|agent --sdlc-root ROOT --worker-model PIN --worker-responses N [--worker-authorization FILE] [--driver-session ID] [--verify-worker-commit] seed start DIR\n\nWithout a model, think is practice: replies are simulated and nothing leaves your machine.\nWith one, your words go to the model you chose and may cost money. Choose it with m on the menu\n(saved in ~/.config/tinkery/model.json for later launches) or with --shape-pi for one launch.\nNothing runs on its own. Only typing confirm or `seed new` saves a goal, and saving starts no work.\nInside, F2 runs the action the key bar names, F1 lists the rest by number, and Esc goes back.\n\n{options}\nTINKERY_NODE Node for local voice (otherwise found on PATH). Voice stays on your machine; installing it asks first."
+        "Tinkery: a calm terminal front door for agentic work.\n\nUsage: tinkery [--home] [--no-color] [--snapshot]\n       tinkery --shape-pi [--harness pi|claude-code] --model MODEL\n       tinkery seed status --json DIR\n       tinkery seed checks DIR\n       tinkery [options] seed new GOAL_FILE [ORIGIN]\n       tinkery seed show DIR\n       tinkery [options] seed step DIR look|delegate|answer WORDS|answer --relayed FILE|confirm DRAFT_SHA256\n       tinkery garden list DIR | garden read DIR GARDEN | garden save DIR GARDEN < WORDS\n       tinkery think models | [options] think step DIR GARDEN PAGE look|read|answer QUESTION|skip QUESTION|shown REVISION|confirm REVIEW_SHA256|discard\n       tinkery --operator human|agent --sdlc-root ROOT --worker-model PIN --worker-responses N [--worker-authorization FILE] [--driver-session ID] [--verify-worker-commit] seed start DIR\n\nWithout a model, think is practice: replies are simulated and nothing leaves your machine.\nWith one, your words go to the model you chose and may cost money. Choose it with m on the menu\n(saved in ~/.config/tinkery/model.json for later launches) or with --shape-pi for one launch.\nNothing runs on its own. Only typing confirm or `seed new` saves a goal, and saving starts no work.\nInside, F2 runs the action the key bar names, F1 lists the rest by number, and Esc goes back.\n\n{options}\nTINKERY_NODE Node for local voice (otherwise found on PATH). Voice stays on your machine; installing it asks first."
     )
 }
 
