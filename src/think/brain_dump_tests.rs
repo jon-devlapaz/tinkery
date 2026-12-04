@@ -167,6 +167,27 @@ pub(super) fn launch(args: &[&str]) -> crate::launch::Launch {
     };
     crate::launch::Launch::resolve(&options).unwrap().0
 }
+/// `raw` as a live reply must send it: who and why each quote the person's words. These fakes
+/// cite the first source whole, which is exact words.
+pub(super) fn cite(mut raw: serde_json::Value, sources: &[Source]) -> serde_json::Value {
+    if let (None, Some(words)) = (raw.get("quotes"), sources.first()) {
+        raw["quotes"] = serde_json::json!({"who": words.text, "why": words.text});
+    }
+    raw
+}
+/// [`Guess::decode`] for a fake reply that quotes the person's words for who and why, as a live
+/// reply must: these fakes cite the first source whole. Text that is not one object decodes as is.
+pub(super) fn cited(
+    raw: &str,
+    r: &BoardRequest,
+    changes: &mut Vec<String>,
+) -> Result<Guess, String> {
+    let raw = match serde_json::from_str::<serde_json::Value>(raw) {
+        Ok(value) if value.is_object() => cite(value, &r.sources).to_string(),
+        _ => raw.to_owned(),
+    };
+    Guess::decode(&raw, r, changes)
+}
 pub(super) fn settle(a: &mut BrainDump) {
     let deadline = Instant::now() + Duration::from_secs(3);
     while a.running() && Instant::now() < deadline {
@@ -387,7 +408,7 @@ fn boundary_keeps_fact_and_history_guards_but_accepts_uncited_and_extra_readings
     skipped.skipped.push(g.questions[0].clone());
     assert!(g.validate(&skipped).is_err());
     let json = serde_json::to_string(&g).unwrap();
-    let narrative = Guess::decode(
+    let narrative = cited(
         &json.replace(
             "\"misfits\":[]",
             "\"misfits\":[\"an inferred relationship\"]",
@@ -399,7 +420,7 @@ fn boundary_keeps_fact_and_history_guards_but_accepts_uncited_and_extra_readings
     assert_eq!(narrative.unresolved_notes, ["an inferred relationship"]);
     assert!(narrative.misfits.is_empty());
     assert!(serde_json::from_str::<Guess>(&(json.clone() + " extra")).is_err());
-    let ignored = Guess::decode(
+    let ignored = cited(
         &json.replace(
             "\"uncertain\":false",
             "\"uncertain\":false,\"confirmed\":true",
@@ -410,7 +431,7 @@ fn boundary_keeps_fact_and_history_guards_but_accepts_uncited_and_extra_readings
     .unwrap();
     assert_eq!(
         serde_json::to_value(ignored).unwrap(),
-        serde_json::to_value(Guess::decode(&json, &r, &mut vec![]).unwrap()).unwrap()
+        serde_json::to_value(cited(&json, &r, &mut vec![]).unwrap()).unwrap()
     );
     assert!(a.handoff.receipt().is_none());
 }
@@ -814,7 +835,7 @@ fn board_process_uses_only_shaping_guidance_and_disabled_resources() {
     a.submit();
     settle(&mut a);
     let r = host.requests.lock().unwrap()[0].clone();
-    let response = serde_json::to_string(&guess(&r)).unwrap();
+    let response = cite(serde_json::to_value(guess(&r)).unwrap(), &r.sources).to_string();
     let program = dir.path().join("pi");
     std::fs::write(&program,format!("#!/usr/bin/env python3\nimport sys,json,os\nr=json.load(sys.stdin)\nif r.get('kind')=='meaning-preservation': print('{{\"missing\":[],\"false_choice\":false}}');sys.exit(0)\np=sys.argv[sys.argv.index('--system-prompt')+1]\nassert 'Distill whatever arrived' not in p and 'keep, cut, or reshape' not in p\nassert 'FAKE_LEDGER_REPLY_RULE' not in p and 'DO_NOT_RUN_LATER_GATE' not in p\nassert 'Proposed mechanisms remain candidates' in p\nassert 'preserve compatible aims rather than forcing a choice' in p\nassert 'No research, tools, execution, approvals, ledger' in p\nassert 'Never invent properties of unknown names' in p\nassert 'only when its answer matters to the next useful step' in p\nassert 'Fill missing required parts FIRST' not in p\nassert 'never leaving it only in unresolved_notes' in p and 'that is when questions stop' in p\nassert 'decisions (open choices only the person can make' in p\nassert 'never status notes, disclaimers' in p\nassert 'existing source ID' in p and 'whole Unicode graphemes' in p\nassert not any(example in p for example in ['went well','way off','usual week','no targets','no dashboard','five emails','phones','no gamification','Kirra','restaurateur'])\nassert 'never field definitions' in p and 'never facts an agent could find out' in p\nassert 'know, decide, or do' not in p\nassert 'two to four' not in p and 'EXACT keys' not in p and 'at most 45' not in p\nassert all(x in sys.argv for x in ['--no-tools','--session-dir','--no-extensions','--no-mcp','--no-context-files'])\nassert 'PI_SESSION_FILE' not in os.environ\nassert r['sources'][0]['text']=='My exact words.'\nprint({response:?})\n")).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();

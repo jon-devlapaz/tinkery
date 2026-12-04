@@ -1,8 +1,9 @@
 use super::goal_tests::right_text;
+use super::tests::cited;
 use super::tests::settle;
 use super::*;
 
-const SOURCE: &str = "Must work offline. MUST NOT upload recordings; don't care about colours.";
+const SOURCE: &str = "I keep field notes because signal drops. My mom spots fake texts. Must work offline. MUST NOT upload recordings; don't care about colours.";
 const SIZES: [(u16, u16); 4] = [(80, 24), (100, 30), (160, 40), (320, 40)];
 
 fn head() -> serde_json::Value {
@@ -11,7 +12,17 @@ fn head() -> serde_json::Value {
 const HEAD: &str =
     "Keep field notes.\nFor: me.\nWhy: signal drops.\nDone when: a week of notes syncs later.";
 /// Decoded and verified through the same path as a provider reply.
-fn app(raw: serde_json::Value) -> BrainDump {
+fn app(mut raw: serde_json::Value) -> BrainDump {
+    // As a live reply must, these replies quote the person's words for who and why.
+    let quote = |part: &str| {
+        raw["parts"][part]
+            .as_str()
+            .filter(|line| SOURCE.contains(line))
+            .map(str::to_owned)
+    };
+    if raw.get("quotes").is_none() {
+        raw["quotes"] = serde_json::json!({"who": quote("who"), "why": quote("why")});
+    }
     let mut a = BrainDump::with_host(Arc::new(Simulated)).with_sessions(None);
     a.conversation.sources_mut().push(Source {
         id: 1,
@@ -29,7 +40,7 @@ fn app(raw: serde_json::Value) -> BrainDump {
         settled: vec![],
         layout: vec![],
     };
-    let g = Guess::decode(&raw.to_string(), &r, &mut vec![]).unwrap();
+    let g = cited(&raw.to_string(), &r, &mut vec![]).unwrap();
     a.conversation
         .set_board(Some(board::Board::verify(g, &r).unwrap()));
     a
@@ -372,7 +383,7 @@ impl BoardHost for Missing {
         let mut parts = head();
         parts[self.part.name()] = serde_json::Value::Null;
         let raw = serde_json::json!({"parts":parts,"questions":[{"target":self.part.name(),"id":format!("ask-{}",r.sources.len()),"text":format!("Which check {}?",r.sources.len())}]});
-        Guess::decode(&raw.to_string(), &r, &mut vec![])
+        cited(&raw.to_string(), &r, &mut vec![])
     }
 }
 fn missing(part: Part) -> BrainDump {
@@ -523,7 +534,7 @@ impl BoardHost for FailsAfterFirst {
         if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
             return Err("TEST stub failure".into());
         }
-        Guess::decode(
+        cited(
             &serde_json::json!({ "parts": head() }).to_string(),
             &r,
             &mut vec![],
@@ -681,7 +692,7 @@ fn a_compound_item_is_noted_for_why_but_shown_whole() {
     ] {
         parts["must"] = serde_json::json!([must]);
         let mut changes = vec![];
-        let g = Guess::decode(
+        let g = cited(
             &serde_json::json!({ "parts": parts }).to_string(),
             &r(&a),
             &mut changes,

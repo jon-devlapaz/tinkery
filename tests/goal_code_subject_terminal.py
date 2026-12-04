@@ -9,6 +9,17 @@ BINARY=Path(__file__).resolve().parents[1]/'target/debug/tinkery'
 HOST='''#!/usr/bin/env python3
 import json,sys
 r=json.load(sys.stdin)
+_print = print
+def print(text='', *args, **kwargs):  # TEST: who and why quote the words, as a live reply must
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        value = None
+    if isinstance(value, dict) and 'parts' in value and 'quotes' not in value:
+        words = r['sources'][0]['text'].strip()[:40]
+        value['quotes'] = dict(who=words, why=words)
+        text = json.dumps(value)
+    _print(text, *args, **kwargs)
 open(sys.argv[0]+'.argv','a').write(json.dumps(sys.argv)+chr(10))
 if r.get('kind')=='meaning-preservation':
  print(json.dumps(dict(missing=[],false_choice=False)));sys.exit(0)

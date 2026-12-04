@@ -12,7 +12,7 @@
   "replies": [
     {
       "kind": "shaping",
-      "text": "{\"parts\":{\"who\":\"TEST readers\",\"outcome\":\"find saved notes\",\"why\":\"notes get lost\",\"done_when\":\"a reader retrieves a saved note\",\"must\":[\"keep original words\"],\"must_not\":[\"delete notes\"]},\"deferred\":[\"TEST tags later\"]}"
+      "text": "{\"parts\":{\"who\":\"TEST readers\",\"outcome\":\"find saved notes\",\"why\":\"notes get lost\",\"done_when\":\"a reader retrieves a saved note\",\"must\":[\"keep original words\"],\"must_not\":[\"delete notes\"]},\"deferred\":[\"TEST tags later\"],\"quotes\":{\"who\":\"TEST readers\",\"why\":\"notes get lost\"}}"
     },
     {
       "kind": "decision_review",

@@ -1,3 +1,4 @@
+use super::tests::cited;
 use super::*;
 
 fn key(app: &mut BrainDump, code: KeyCode) {
@@ -187,7 +188,7 @@ fn fresh_enter_and_choice_enter_never_send_without_a_digit() {
     impl BoardHost for Host {
         fn reshape(&self, r: BoardRequest, _: &AtomicBool) -> Result<Guess, String> {
             self.0.fetch_add(1, Ordering::SeqCst);
-            Guess::decode(
+            cited(
                 r#"{"parts":{"who":"I","outcome":"keep TEST notes","why":"remember","done_when":"find notes"}}"#,
                 &r,
                 &mut vec![],

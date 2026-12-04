@@ -11,6 +11,17 @@ from shape_answer_terminal import make as make_session
 HOST = '''#!/usr/bin/env python3
 import json, sys
 request = json.load(sys.stdin)
+_print = print
+def print(text='', *args, **kwargs):  # TEST: who and why quote the words, as a live reply must
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        value = None
+    if isinstance(value, dict) and 'parts' in value and 'quotes' not in value:
+        words = request['sources'][0]['text'].strip()[:40]
+        value['quotes'] = dict(who=words, why=words)
+        text = json.dumps(value)
+    _print(text, *args, **kwargs)
 if request.get('kind') == 'decision-review':
     print('{"decisions":[]}')
 else:

@@ -10,6 +10,17 @@ HOST = '''#!/usr/bin/env python3
 import json,sys
 with open('starts.jsonl','a') as f: f.write('start\\n')
 r=json.load(sys.stdin)
+_print = print
+def print(text='', *args, **kwargs):  # TEST: who and why quote the words, as a live reply must
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        value = None
+    if isinstance(value, dict) and 'parts' in value and 'quotes' not in value:
+        words = r['sources'][0]['text'].strip()[:40]
+        value['quotes'] = dict(who=words, why=words)
+        text = json.dumps(value)
+    _print(text, *args, **kwargs)
 if r.get('kind') in ('meaning-preservation','question-continuity'):
  print(json.dumps(dict(missing=[],false_choice=False) if r['kind']=='meaning-preservation' else dict(repeated=[])));sys.exit(0)
 if r.get('kind')=='decision-review':
@@ -19,7 +30,7 @@ with open('requests.jsonl','a') as f: f.write(json.dumps(r)+'\\n')
 # the request limit while the reply stays under its own cap.
 big=any(s['text'].startswith('answer ') for s in r['sources'])
 anchors=[dict(source=s['id'],quote=s['text'][:6] if s['text'].startswith('answer ') else s['text'],occurrence=0) for s in r['sources']]
-print(json.dumps(dict(parts=dict(who='I',outcome='keep selection exact',why='w'*20000 if big else 'Copies must match',done_when='bytes match'),open=['outcome'],supports=anchors,misfits=[],questions=[dict(id='q1',text='Which words matter?')],alternatives=[])))
+print(json.dumps(dict(parts=dict(who='I',outcome='keep selection exact',why='Copies must match',done_when='w'*19500 if big else 'bytes match'),open=['outcome'],supports=anchors,misfits=[],questions=[dict(id='q1',text='Which words matter?')],alternatives=[])))
 '''
 CONTROL_SENTINEL = '\x1b]2;PASTE-TITLE-SENTINEL\x07\x1b]52;c;UEFTVEUtU0VOVElORUw=\x07'
 PAYLOAD = CONTROL_SENTINEL + '\n' + ''.join(f'row {i:03d}: e\u0301 中 👩‍💻\r\nCR\rTAB\tESC\x1b[31m BEL\x07 NUL\0\n' for i in range(120))
