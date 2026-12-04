@@ -1772,6 +1772,7 @@ mod reading;
 #[cfg(test)]
 mod record_tests;
 mod review;
+pub(crate) mod step;
 pub use conversation::{Conversation, Presentation};
 #[cfg(test)]
 mod goal_lines_tests;

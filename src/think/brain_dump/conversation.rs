@@ -44,6 +44,8 @@ pub struct Conversation {
     turns: Vec<Turn>,
     /// The last displayed question and proposal; changed wording or suggestions get a new record.
     asked: Option<Question>,
+    /// When set, the time every new turn and presentation is stamped with: a replayed step's own time.
+    clock: Option<std::time::SystemTime>,
 }
 
 /// The verified board associated with a rendered frame. Only the terminal owner acknowledges
@@ -51,6 +53,12 @@ pub struct Conversation {
 pub struct Presentation {
     revision: usize,
     board: serde_json::Value,
+}
+impl Presentation {
+    /// Which verified board this is, counted from the first.
+    pub(super) fn revision(&self) -> usize {
+        self.revision
+    }
 }
 /// A send that has been prepared but not yet committed to the conversation.
 pub(super) struct Staged {
@@ -126,6 +134,10 @@ impl Conversation {
     pub(super) fn reading_context(&self) -> &crate::think_record::ReadingContext {
         &self.context
     }
+    /// How many guesses have been verified so far.
+    pub(super) fn revision(&self) -> usize {
+        self.board_revision
+    }
     pub(super) fn presentation(&self) -> Option<Presentation> {
         (self.board_revision > self.presented_revision).then(|| Presentation {
             revision: self.board_revision,
@@ -137,16 +149,21 @@ impl Conversation {
         if presentation.revision == self.board_revision
             && presentation.revision > self.presented_revision
         {
-            self.context
-                .presented(presentation.board, std::time::SystemTime::now());
+            self.context.presented(presentation.board, self.now());
             self.presented_revision = presentation.revision;
         }
     }
     fn note(&mut self, event: Event) {
-        self.turns.push(Turn {
-            at: std::time::SystemTime::now(),
-            event,
-        });
+        let at = self.now();
+        self.turns.push(Turn { at, event });
+    }
+    fn now(&self) -> std::time::SystemTime {
+        self.clock.unwrap_or_else(std::time::SystemTime::now)
+    }
+    /// Stamp what happens next at `at`, the time a step first happened, or at the real time with
+    /// `None`. A replay uses it so the record keeps each turn's own time.
+    pub(super) fn at(&mut self, at: Option<std::time::SystemTime>) {
+        self.clock = at;
     }
     /// Records the question in focus as asked when it is not the one last recorded.
     fn note_focus(&mut self) {
