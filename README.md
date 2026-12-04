@@ -53,10 +53,12 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   `garden retype DIR GARDEN PAGE decision|thought` turns it. Words and first-saved time never change.
 - **Think on a thought, without a screen:** `tinkery --operator human think step DIR GARDEN PAGE ACTION`
   runs one action on one kept thought and prints where Think is as JSON. `read` sends the thought's
-  exact words, `answer` sends the answer on standard input, and each makes one reading with the saved
-  model. `look`, `skip` and `shown REVISION` call no model. The thought's question and guess wait in
-  `think-waiting` beside the Think records until `discard`. `confirm GOAL_SHA256` with `confirm` on
-  standard input saves the goal the page showed, in the thought's own garden, and adds no thought.
+  exact words, `answer QUESTION` sends the answer on standard input, and each makes one reading with
+  the saved model. `look`, `skip QUESTION` and `shown REVISION` call no model. An answer or skip names
+  the question it is for. The thought's question and guess wait in `think-waiting` beside the Think
+  records until `discard`, which works even when they no longer replay. `confirm REVIEW_SHA256` with
+  `confirm` on standard input saves the whole review the page showed, in the thought's own garden,
+  and adds no thought.
 - **Tend:** open Tend, pick a goal garden, then open a saved thought, decision or goal.
   Each page states when it was first saved, and a garden lists pages oldest first.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).

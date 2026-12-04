@@ -187,7 +187,7 @@ pub const SEED_USAGE: &str = "usage: tinkery seed status --json DIR | tinkery se
 
 /// How `think step` is used, for every refusal of its arguments.
 pub const THINK_USAGE: &str = "usage: tinkery --operator human|agent think step DIR GARDEN PAGE \
-    look|read|answer|skip|shown REVISION|confirm GOAL_SHA256|discard \
+    look|read|answer QUESTION|skip QUESTION|shown REVISION|confirm REVIEW_SHA256|discard \
     (answer and confirm read the answer or the typed word from standard input)";
 
 /// The `--help` text, with one line per option from the same table that parses them.
@@ -761,13 +761,16 @@ impl Launch {
                 match action {
                     ["look"] => Action::Look,
                     ["read"] => Action::Read,
-                    ["answer"] => Action::Answer(stdin()?),
-                    ["skip"] => Action::Skip,
+                    ["answer", question] => Action::Answer {
+                        question: (*question).to_owned(),
+                        words: stdin()?,
+                    },
+                    ["skip", question] => Action::Skip((*question).to_owned()),
                     ["shown", revision] => {
                         Action::Shown(revision.parse().map_err(|_| THINK_USAGE)?)
                     }
                     ["confirm", sha256] => Action::Confirm {
-                        goal_sha256: (*sha256).to_owned(),
+                        review_sha256: (*sha256).to_owned(),
                         typed: stdin()?,
                     },
                     ["discard"] => Action::Discard,

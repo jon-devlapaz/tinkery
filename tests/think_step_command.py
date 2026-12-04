@@ -24,6 +24,8 @@ request = json.load(sys.stdin)
 kind = request.get('kind', 'shape')
 with (root / 'calls').open('a') as log:
     log.write(kind + '\\n')
+if (root / 'fail').exists():
+    sys.exit('TEST: the model is down')
 if kind == 'decision-review':
     print('{"decisions":[]}')
 elif request.get('answered'):
@@ -123,7 +125,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-step-') as directory
     lock = next(waiting.glob('*.lock'))
     with lock.open('a') as held:
         fcntl.flock(held, fcntl.LOCK_EX)
-        code, _, error = step('answer', stdin=b'My family and I.')
+        code, _, error = step('answer', 'who', stdin=b'My family and I.')
         assert code == 1 and 'already thinking about this thought' in error, error
         code, look, _ = step('look')
         assert code == 0 and look['thinking'] is True, look
@@ -134,15 +136,25 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-step-') as directory
     assert look['question']['text'] == QUESTION and look['thinking'] is False, look
     assert len(calls()) == 2
 
+    # An answer names its question. One meant for another question is refused and sends nothing.
+    code, _, error = step('answer', 'TEST-other', stdin=b'My family and I.')
+    assert code == 1 and 'no longer the one asked' in error, error
+    assert len(calls()) == 2
+
     # Answer the one question in focus.
-    code, answered, error = step('answer', stdin='My family and I.'.encode())
+    code, answered, error = step('answer', 'who', stdin='My family and I.'.encode())
     assert code == 0, error
     assert calls() == ['shape', 'decision-review'] * 2, calls()
     assert answered['question'] is None, answered
     assert answered['answers'] == [{'question': QUESTION, 'words': 'My family and I.'}], answered
     goal = answered['guess']['goal']
-    digest = answered['goal_sha256']
-    assert digest == hashlib.sha256(goal.encode()).hexdigest()
+    # The review is everything the goal saves; its hash binds what the page showed.
+    review = answered['review']
+    assert review['goal'] == goal and review['open'] == [] and review['choices'] == [], review
+    assert set(review) == {'goal', 'parts', 'other_goals', 'deferred', 'open', 'choices',
+                           'approaches'}, review
+    digest = answered['review_sha256']
+    assert len(digest) == 64 and digest != hashlib.sha256(goal.encode()).hexdigest()
 
     # Confirm needs the page to have shown this goal, the typed word and the shown goal's hash.
     code, _, error = step('confirm', digest, stdin=b'confirm')
@@ -164,9 +176,12 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-step-') as directory
     code, _, error = step('look')
     assert code == 1 and 'Tinkery changed' in error, error
     journal.write_text(kept)
+    # Looking never creates the lock, so a refused look leaves nothing behind either.
+    assert len(list(waiting.glob('*.lock'))) == 1
 
     # Confirm saves the goal, files it in the thought's own garden, and adds no thought.
-    code, saved, error = step('confirm', digest, stdin=b'confirm')
+    # One line ending after the word, as `echo confirm` sends, is accepted.
+    code, saved, error = step('confirm', digest, stdin=b'confirm\n')
     assert code == 0, error
     assert saved['saved'] == {'goal': goal, 'garden': 'TEST kitchen', 'filing_failed': None,
                               'record_failed': None}, saved
@@ -191,7 +206,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-step-') as directory
     code, again, _ = step('confirm', digest, stdin=b'confirm')
     assert code == 0 and again['saved'] == saved['saved'], again
     assert len(pages('goal')) == 1
-    code, _, error = step('answer', stdin=b'More.')
+    code, _, error = step('answer', 'who', stdin=b'More.')
     assert code == 1 and 'already has a goal' in error, error
 
     # Discard forgets the waiting questions, and the goal stays in the garden.
@@ -200,4 +215,34 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-step-') as directory
     assert not list(waiting.glob('*.json'))
     assert len(pages('goal')) == 1 and len(calls()) == 4
 
-print('think step: read, answer, shown, confirm, discard, lock and replay checked')
+    # A failed reading is shown, keeps the words, and reading again retries it.
+    (root / 'fail').touch()
+    code, failed, error = step('read')
+    assert code == 0, error
+    assert failed['failed'] and failed['question'] is None and failed['review'] is None, failed
+    assert len(calls()) == 5
+    (root / 'fail').unlink()
+    code, retried, error = step('read')
+    assert code == 0 and retried['failed'] is None, (error, retried)
+    assert retried['question']['text'] == QUESTION, retried
+    calls_before = len(calls())
+
+    # Skip names its question too, and calls no model.
+    code, _, error = step('skip', 'TEST-other')
+    assert code == 1 and 'no longer the one asked' in error, error
+    code, skipped, error = step('skip', 'who')
+    assert code == 0 and skipped['question'] is None, (error, skipped)
+    assert len(calls()) == calls_before
+
+    # Discard works even when the waiting questions no longer replay.
+    journal = next(waiting.glob('*.json'))
+    tampered = json.loads(journal.read_text())
+    tampered['steps'][0]['request_key'] = 'TEST-changed'
+    journal.write_text(json.dumps(tampered))
+    code, _, error = step('look')
+    assert code == 1 and 'Tinkery changed' in error, error
+    code, fresh, error = step('discard')
+    assert code == 0 and fresh['guess'] is None, error
+    assert not list(waiting.glob('*.json'))
+
+print('think step: read, answer, skip, retry, shown, confirm, discard, lock and replay checked')

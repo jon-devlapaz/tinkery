@@ -3,12 +3,12 @@
 //!
 //! Promises: `look` and `shown` call no model. `read` and `answer` make at most one reading: the
 //! shaping request and its decision review. The thought's words go first, exactly, and each
-//! answer answers the one question in focus. Between runs the thought's questions and guesses
+//! answer or skip names the question it is for, and only the one in focus is accepted. Between runs the thought's questions and guesses
 //! wait in one file beside the Think records, so the person can leave and come back; `discard`
-//! deletes it. A run rebuilds Think by re-reading the recorded replies, so every turn keeps its
+//! deletes it, even when it no longer replays. A run rebuilds Think by re-reading the recorded replies, so every turn keeps its
 //! own time and check. A goal is saved only by `confirm` with the typed word `confirm` and the
-//! hash of the goal the page showed, after the page reported it shown. It files in the thought's
-//! own garden and writes no new thought.
+//! hash of the whole review the page showed (the goal and every guess saved with it), after the
+//! page reported the guess shown. It files in the thought's own garden and writes no new thought.
 //! Refuses: a page that is not a thought in that garden, a thought whose words changed, a
 //! replay that no longer matches what was recorded, a second run on a thought while one runs,
 //! and an action out of turn. A refusal changes nothing.
@@ -34,16 +34,21 @@ pub(crate) enum Action {
     Look,
     /// Read the thought's words, or read again after a failed reading.
     Read,
-    /// Answer the question in focus with these words.
-    Answer(String),
-    /// Skip the question in focus.
-    Skip,
+    /// Answer the question in focus, named by its id, with these words.
+    Answer {
+        /// The id of the question the person answered.
+        question: String,
+        /// The answer.
+        words: String,
+    },
+    /// Skip the question in focus, named by its id.
+    Skip(String),
     /// The page showed the guess with this revision.
     Shown(usize),
-    /// Save the goal whose hash the page showed, when the typed word is `confirm`.
+    /// Save the goal whose review the page showed, when the typed word is `confirm`.
     Confirm {
-        /// SHA-256 of the goal text as the page showed it.
-        goal_sha256: String,
+        /// SHA-256 of the review as the page showed it.
+        review_sha256: String,
         /// What the person typed.
         typed: String,
     },
@@ -171,6 +176,23 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
             Some(lock(&place.waiting, &id)?)
         }
     };
+    if matches!(action, Action::Discard) {
+        match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("Cannot discard: {e}"));
+            }
+            _ => {}
+        }
+        let name = model.as_ref().map(|m| m.name.clone());
+        return Ok(view(
+            place,
+            &words,
+            &Conversation::default(),
+            None,
+            name,
+            false,
+        ));
+    }
     let mut waiting = match crate::regular_file::read_text(&path, "not a regular file") {
         Ok(text) => serde_json::from_str::<Waiting>(&text)
             .ok()
@@ -198,34 +220,16 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
         None => Ok(()),
     };
     match action {
-        Action::Look => {}
-        Action::Discard => {
-            match std::fs::remove_file(&path) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(format!("Cannot discard: {e}"));
-                }
-                _ => {}
-            }
-            return Ok(view(
-                place,
-                &words,
-                &Conversation::default(),
-                None,
-                name,
-                false,
-            ));
-        }
-        Action::Read | Action::Answer(_) => {
+        Action::Look | Action::Discard => {}
+        Action::Read | Action::Answer { .. } => {
             refuse_saved(&waiting)?;
             let sent = match action {
-                Action::Answer(answer) => {
-                    if answer.trim().is_empty() {
+                Action::Answer { question, words } => {
+                    if words.trim().is_empty() {
                         return Err("Write an answer first. Nothing was sent.".into());
                     }
-                    if conversation.focused_question().is_none() || !conversation.caught_up() {
-                        return Err("There is no question to answer now. Nothing was sent.".into());
-                    }
-                    Some(answer)
+                    asked(&conversation, &question)?;
+                    Some(words)
                 }
                 _ if conversation.sources().is_empty() => Some(words.clone()),
                 _ if conversation.caught_up() => {
@@ -267,8 +271,9 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
             });
             save(&path, &waiting)?;
         }
-        Action::Skip => {
+        Action::Skip(question) => {
             refuse_saved(&waiting)?;
+            asked(&conversation, &question)?;
             if !conversation.skip_focused() {
                 return Err("There is no question to skip. Nothing changed.".into());
             }
@@ -285,7 +290,10 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
             None if revision == conversation.revision() && revision > 0 => {}
             _ => return Err("That is not the guess Tinkery has now. Nothing changed.".into()),
         },
-        Action::Confirm { goal_sha256, typed } => {
+        Action::Confirm {
+            review_sha256,
+            typed,
+        } => {
             if let Some(saved) = waiting.saved.clone() {
                 if saved.filing_failed.is_some() {
                     waiting.saved = Some(Saved {
@@ -295,7 +303,9 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
                     save(&path, &waiting)?;
                 }
             } else {
-                if typed != "confirm" {
+                // One line ending, as `echo confirm` sends, is not part of the word.
+                let typed = typed.strip_suffix('\n').unwrap_or(&typed);
+                if typed.strip_suffix('\r').unwrap_or(typed) != "confirm" {
                     return Err("Type confirm to save the goal. Nothing saved.".into());
                 }
                 let model = model.ok_or(
@@ -311,7 +321,7 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
                 let goal = board
                     .goal()
                     .ok_or("There is no goal to confirm yet. Nothing saved.")?;
-                if sha(goal) != goal_sha256 {
+                if review(&conversation).map(|r| sha(&r.to_string())) != Some(review_sha256) {
                     return Err("The goal changed since the page showed it. Nothing saved.".into());
                 }
                 if conversation.presentation().is_some() {
@@ -331,6 +341,15 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
                     crate::seed_me::Config::new(Some(sessions))
                         .confirm_as(affirmation.affirmed(), actor)
                 })?;
+                // Kept at once, so a run stopped from here on cannot save the goal twice: a
+                // later confirm only finishes the filing.
+                waiting.saved = Some(Saved {
+                    goal: receipt.goal.clone(),
+                    session: receipt.session.clone(),
+                    filing_failed: Some("Tinkery stopped before filing the goal.".into()),
+                    record_failed: Some("Tinkery stopped before writing the Think record.".into()),
+                });
+                save(&path, &waiting)?;
                 let record_failed = place.records.as_ref().and_then(|root| {
                     super::goal_view::write_record(
                         root,
@@ -434,6 +453,32 @@ fn send(
     Ok((key, decision))
 }
 
+/// Refuse an answer or skip meant for a question that is no longer the one asked.
+fn asked(conversation: &Conversation, question: &str) -> Result<(), String> {
+    match conversation.focused_question() {
+        Some(q) if q.id == question && conversation.caught_up() => Ok(()),
+        _ => Err("That question is no longer the one asked. Nothing was sent.".into()),
+    }
+}
+
+/// Everything a confirmed goal saves besides the person's own words, as the page must show it
+/// before `confirm`: the goal, its parts, the other goals and later ideas, the open questions and
+/// notes, the open choices and the other approaches. `None` until there is a goal to confirm.
+fn review(conversation: &Conversation) -> Option<Value> {
+    let board = conversation.board().filter(|_| conversation.caught_up())?;
+    let goal = board.goal()?;
+    let (unresolved, notes) = conversation.review_context();
+    Some(json!({
+        "goal": goal,
+        "parts": board.parts,
+        "other_goals": board.other_goals,
+        "deferred": board.deferred,
+        "open": unresolved.iter().map(|q| q.text.clone()).chain(notes).collect::<Vec<_>>(),
+        "choices": board.decisions.iter().map(|d| json!({"text": d.text, "answers": d.answers})).collect::<Vec<_>>(),
+        "approaches": board.alternatives.iter().map(super::board::Candidate::text).collect::<Vec<_>>(),
+    }))
+}
+
 /// File the confirmed goal in the thought's own garden, with the words and the guesses shown.
 fn file(place: &Place, conversation: &Conversation, session: &Path, goal: &str) -> Option<String> {
     let originals = conversation
@@ -465,9 +510,7 @@ fn view(
             Some(json!({"question": s.question.text, "words": source.text}))
         })
         .collect::<Vec<_>>();
-    let goal = board
-        .filter(|_| conversation.caught_up())
-        .and_then(|b| b.goal());
+    let review = review(conversation);
     json!({
         "garden": place.garden,
         "page": place.page,
@@ -488,7 +531,8 @@ fn view(
             "suggestion": q.suggestion.as_ref().map(|s| json!({"answer": s.answer, "why": s.reason})),
         })),
         "failed": (!conversation.caught_up()).then(|| conversation.last_failure()).flatten(),
-        "goal_sha256": goal.map(sha),
+        "review_sha256": review.as_ref().map(|r| sha(&r.to_string())),
+        "review": review,
         "saved": saved.map(|s| json!({
             "goal": s.goal,
             "garden": place.garden,
@@ -528,10 +572,13 @@ fn lock(waiting: &Path, id: &str) -> Result<File, String> {
 
 /// Whether another run holds the thought now. Looking never waits for it.
 fn locked(waiting: &Path, id: &str) -> Result<bool, String> {
-    if !waiting.exists() {
-        return Ok(false);
-    }
-    let file = open_lock(waiting, id)?;
+    // Looking creates nothing: no lock file means no run holds the thought.
+    #[allow(clippy::disallowed_methods)]
+    let file = match File::open(waiting.join(format!("{}.lock", &id[..32]))) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("Cannot read this thought's questions: {e}")),
+    };
     Ok(matches!(
         file.try_lock_shared(),
         Err(std::fs::TryLockError::WouldBlock)
