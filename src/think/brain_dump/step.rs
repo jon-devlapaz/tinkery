@@ -2,13 +2,16 @@
 //! page such as the phone's. Tinkery makes every model call and keeps every prompt.
 //!
 //! Promises: `look` and `shown` call no model. `read` and `answer` make at most one reading: the
-//! shaping request and its decision review. The thought's words go first, exactly, and each
-//! answer or skip names the question it is for, and only the one in focus is accepted. Between runs the thought's questions and guesses
-//! wait in one file beside the Think records, so the person can leave and come back; `discard`
-//! deletes it, even when it no longer replays. A run rebuilds Think by re-reading the recorded replies, so every turn keeps its
-//! own time and check. A goal is saved only by `confirm` with the typed word `confirm` and the
-//! hash of the whole review the page showed (the goal and every guess saved with it), after the
-//! page reported the guess shown. It files in the thought's own garden and writes no new thought.
+//! shaping request and its decision review. The thought's words go first, exactly. An answer or
+//! skip names the question it is for, and only the one in focus is accepted. Between runs the
+//! thought's questions and guesses wait in one file beside the Think records, so the person can
+//! leave and come back; `discard` deletes it, even when it no longer replays. A run rebuilds Think
+//! by re-reading the recorded replies, so every turn keeps its own time and check. Each reading
+//! keeps the harness and model that made it, so the model can change between readings and the
+//! record names the one behind the goal. A goal is saved only by `confirm` with the typed word
+//! `confirm` and the hash of the whole review the page showed (the goal and every guess saved
+//! with it), after the page reported the guess shown. Confirming calls no model and needs none.
+//! It files in the thought's own garden and writes no new thought.
 //! Refuses: a page that is not a thought in that garden, a thought whose words changed, a
 //! replay that no longer matches what was recorded, a second run on a thought while one runs,
 //! and an action out of turn. A refusal changes nothing.
@@ -113,6 +116,9 @@ enum Step {
         words: Option<String>,
         request_key: String,
         prompt_hash: Option<String>,
+        /// Who made this reading; absent in files from before it was kept.
+        #[serde(default)]
+        by: Option<By>,
         replies: Vec<Reply>,
         elapsed_ms: u64,
     },
@@ -123,6 +129,15 @@ enum Step {
         at: SystemTime,
         revision: usize,
     },
+}
+
+/// The harness, model and thinking level that made one reading.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct By {
+    harness: crate::pi::Harness,
+    model: String,
+    thinking: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -143,7 +158,11 @@ struct Saved {
 }
 
 /// Run one action and say where Think is now, as JSON.
-pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result<Value, String> {
+pub(crate) fn run(
+    place: &Place,
+    action: Action,
+    mut model: Option<Model>,
+) -> Result<Value, String> {
     validate_garden(place.garden)?;
     let words = place
         .wiki
@@ -183,13 +202,12 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
             }
             _ => {}
         }
-        let name = model.as_ref().map(|m| m.name.clone());
         return Ok(view(
             place,
             &words,
             &Conversation::default(),
             None,
-            name,
+            model.as_ref(),
             false,
         ));
     }
@@ -212,7 +230,6 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
         return Err("This thought's words changed after Think began. Discard and think again. Nothing changed.".into());
     }
     let (mut conversation, mut decisions) = replay(&waiting.steps)?;
-    let name = model.as_ref().map(|m| m.name.clone());
     let now = SystemTime::now();
     conversation.at(Some(now));
     let refuse_saved = |w: &Waiting| match &w.saved {
@@ -237,7 +254,7 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
                 }
                 _ => None,
             };
-            let mut model = model.ok_or(
+            let model = model.as_mut().ok_or(
                 "No model is set up for Think. Choose one in Tinkery first. Nothing was sent.",
             )?;
             let mut replies = vec![];
@@ -266,6 +283,11 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
                 words: sent,
                 request_key,
                 prompt_hash: model.origin.prompt_hash.clone(),
+                by: model.origin.harness.map(|harness| By {
+                    harness,
+                    model: model.name.clone(),
+                    thinking: model.origin.thinking.clone(),
+                }),
                 replies,
                 elapsed_ms: started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64,
             });
@@ -308,12 +330,33 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
                 if typed.strip_suffix('\r').unwrap_or(typed) != "confirm" {
                     return Err("Type confirm to save the goal. Nothing saved.".into());
                 }
-                let model = model.ok_or(
-                    "No model is set up for Think. Choose one in Tinkery first. Nothing saved.",
-                )?;
-                if waiting.steps.iter().any(|s| matches!(s, Step::Send { prompt_hash, .. } if *prompt_hash != model.origin.prompt_hash)) {
+                let current = Some(super::ModelHost::prompt_hash());
+                if waiting
+                    .steps
+                    .iter()
+                    .any(|s| matches!(s, Step::Send { prompt_hash, .. } if *prompt_hash != current))
+                {
                     return Err(CHANGED.into());
                 }
+                let origin = waiting
+                    .steps
+                    .iter()
+                    .rev()
+                    .find_map(|s| match s {
+                        Step::Send { by: Some(by), .. } => Some(record::Origin {
+                            origin: "live".into(),
+                            harness: Some(by.harness),
+                            model: Some(by.model.clone()),
+                            thinking: by.thinking.clone(),
+                            prompt_hash: current.clone(),
+                            transcripts: None,
+                        }),
+                        _ => None,
+                    })
+                    .or_else(|| model.as_ref().map(|m| m.origin.clone()))
+                    .ok_or(
+                        "No model made this goal's guess. Discard and think again. Nothing saved.",
+                    )?;
                 let board = conversation
                     .board()
                     .filter(|_| conversation.caught_up())
@@ -353,7 +396,7 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
                 let record_failed = place.records.as_ref().and_then(|root| {
                     super::goal_view::write_record(
                         root,
-                        &model.origin,
+                        &origin,
                         &conversation,
                         &decisions,
                         &affirmation,
@@ -377,7 +420,7 @@ pub(crate) fn run(place: &Place, action: Action, model: Option<Model>) -> Result
         &words,
         &conversation,
         waiting.saved.as_ref(),
-        name,
+        model.as_ref(),
         thinking,
     ))
 }
@@ -498,7 +541,7 @@ fn view(
     words: &str,
     conversation: &Conversation,
     saved: Option<&Saved>,
-    model: Option<String>,
+    model: Option<&Model>,
     thinking: bool,
 ) -> Value {
     let board = conversation.board();
@@ -515,7 +558,8 @@ fn view(
         "garden": place.garden,
         "page": place.page,
         "words": words,
-        "model": model,
+        "model": model.map(|m| &m.name),
+        "harness": model.and_then(|m| m.origin.harness).map(crate::pi::Harness::label),
         "thinking": thinking,
         "answers": answers,
         "guess": board.map(|b| json!({

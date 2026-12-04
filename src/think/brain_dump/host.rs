@@ -139,6 +139,15 @@ impl ModelHost {
         }
     }
 
+    /// The hash of the prompts every live reading uses, whichever harness or model sends them.
+    pub(super) fn prompt_hash() -> String {
+        record::hash(&format!(
+            "{}\n{}",
+            reading::prompt(Self::working_instructions()),
+            reading::assemble(review::PROMPT)
+        ))
+    }
+
     /// The model this host asks, as the person chose it.
     pub(crate) fn model(&self) -> &str {
         &self.model
@@ -218,11 +227,7 @@ impl BoardHost for ModelHost {
             harness: Some(self.harness),
             model: Some(self.model.clone()),
             thinking: (!self.thinking.is_empty()).then(|| self.thinking.clone()),
-            prompt_hash: Some(record::hash(&format!(
-                "{}\n{}",
-                reading::prompt(Self::working_instructions()),
-                reading::assemble(review::PROMPT)
-            ))),
+            prompt_hash: Some(Self::prompt_hash()),
             transcripts: None,
         }
     }
