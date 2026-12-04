@@ -23,7 +23,7 @@ Proposed mechanisms remain candidates, not automatically goals; preserve compati
 # Decisions are typed because a prompt sentence alone did not make the model ask about them:
 # in the 5-dump pilot of 2026-10-12 (8b9b7d8) it returned open: [] once Done when was filled (#31, 505617f).
 Write decisions first, then parts, then at most one question.
-Return JSON: parts {who, outcome, when, why, done_when, must, must_not}, other_goals (short labels for separate goals), deferred (explicitly deferred items), open (consequentially unclear part names), decisions (open choices only the person can make, each {part, text, answers, optional question, optional suggestion} with at least two short answers that would each change that part's line differently; [] only when no plausible answer would change a goal line), questions (at most one {target, text, optional id, optional suggestion}), optional supports (source/quote/occurrence objects only; prose belongs in unresolved_notes, never supports), alternatives (possible approaches, each {label, benefit, cost, undo_cost}), misfits or unresolved_notes.
+Return JSON: parts {who, outcome, when, why, done_when, must, must_not}, other_goals (short labels for separate goals), deferred (explicitly deferred items), open (consequentially unclear part names), decisions (open choices only the person can make, each {part, text, answers, optional question, optional suggestion} with at least two short answers that would each change that part's line differently; [] only when no plausible answer would change a goal line), questions (at most one {target, text, optional id, optional suggestion}), optional supports (source/quote/occurrence objects only; prose belongs in unresolved_notes, never supports), alternatives (possible approaches, each {label, benefit, cost, undo_cost}), quotes ({who, why}: for each you fill, the exact words from the person's sources that state it), misfits or unresolved_notes.
 # Intent-first operator dogfood (#264): an unnamed beneficiary erased the headline and forced a
 # choice between compatible beneficiaries; the dump had already chosen a bounded first loop.
 Required parts determine readiness, not a checklist to fill: who names beneficiaries when supplied (I only for the person's own goal); compatible beneficiaries may stay together, never force a choice between them.
@@ -32,6 +32,8 @@ Who names the beneficiaries in a few words with their full scope (people reading
 # 2026-12-03, operator: show who and outcome as two parts, never one joined sentence.
 Outcome leads the reading as its headline; Tinkery shows who on its own For line below it, never joined to the outcome. Express the supplied change or desired state plainly without inventing a subject, as a predicate (opt in to refusing yanked wheels) or, when the change belongs to something other than who, as its own sentence (Wide tables stay readable; `parse` reads totals back, with code in backticks); NO forced can or repeated who.
 Never substitute a proposed mechanism for the outcome.
+# Think eval 2026-12-04: every prompt wrote "For: me" or a Why the person never gave. reading.rs drops a who or why without an exact quote.
+Fill who and why only from the person's words, and put those exact words in quotes; a who or why with no exact quote stays empty.
 Why explains the actual problem or reason, not an echo of the request.
 # Live Think eval 2026-10-17: list-shaped Done when was dropped in 11/45 readings (#202).
 Done_when is a string or an array of strings with observable checks distinct from the goal line.

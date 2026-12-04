@@ -1,5 +1,6 @@
 //! Think help preserves the reader's context and authority while its own panel scrolls.
 use super::goal_tests::board;
+use super::tests::cited;
 use super::*;
 
 #[test]
@@ -73,7 +74,7 @@ fn eleven_actions_keep_model_and_calls_reachable_without_spending_calls() {
     impl BoardHost for Host {
         fn reshape(&self, request: BoardRequest, _: &AtomicBool) -> Result<Guess, String> {
             self.0.fetch_add(1, Ordering::SeqCst);
-            Guess::decode(
+            cited(
                 &serde_json::json!({
                     "parts": {"who":"I", "outcome":"keep a repair log", "why":"remember repairs", "done_when":"I find an earlier repair"},
                     "open": ["why", "who"],

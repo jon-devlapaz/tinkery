@@ -100,6 +100,11 @@ an exact, grapheme-safe span. A goal support that fails this is dropped and note
 and the reading stands, because supports only highlight the person's words (operator decision
 on [#1182](https://github.com/jon-devlapaz/tinkery/issues/1182)). No other source-ID coercion or citation inference runs;
 recorded raw replies and operator originals stay unchanged.
+Who and why stand only on the person's words: a reading keeps each only when its `quotes`
+entry is an exact substring of a source, or when the previous reading already held the same line.
+Otherwise the part stays empty, is named missing, and Why notes it. The 2026-12-04 Think eval
+found every prompt writing an unstated "For: me" or Why. Text before the reading may hold a
+brace; the reading starts at the first brace that parses into one.
 
 ### Suggested answers
 

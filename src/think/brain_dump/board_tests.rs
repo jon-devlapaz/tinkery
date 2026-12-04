@@ -1,3 +1,4 @@
+use super::tests::cited;
 use super::*;
 fn request() -> BoardRequest {
     BoardRequest {
@@ -19,13 +20,14 @@ fn request() -> BoardRequest {
 fn reviewed(raw: &str, review: &str, changes: &mut Vec<String>) -> Option<board::Board> {
     let review = review::Review::decode(review, changes)?;
     let r = request();
-    let g = Guess::decode_reviewed(raw, Some(&review), &r, changes).unwrap();
+    let raw = super::tests::cite(serde_json::from_str(raw).unwrap(), &r.sources).to_string();
+    let g = Guess::decode_reviewed(&raw, Some(&review), &r, changes).unwrap();
     Some(board::Board::verify(g, &r).unwrap())
 }
 fn parsed(raw: &str) -> (board::Board, Vec<String>) {
     let r = request();
     let mut changes = vec![];
-    let g = Guess::decode(raw, &r, &mut changes).unwrap();
+    let g = cited(raw, &r, &mut changes).unwrap();
     (board::Board::verify(g, &r).unwrap(), changes)
 }
 fn success_choice() -> serde_json::Value {
@@ -120,7 +122,7 @@ fn opening_a_success_question_cannot_repeat_an_answered_generic_question() {
         "id": "new-check", "target": "done_when", "text": "Another bounded check?"
     }]);
     raw["decisions"][0]["question"] = "Another bounded check?".into();
-    let guess = Guess::decode(&raw.to_string(), &r, &mut vec![]).unwrap();
+    let guess = cited(&raw.to_string(), &r, &mut vec![]).unwrap();
     let board = board::Board::verify(guess, &r).unwrap();
     assert!(board.questions.is_empty());
     assert!(board.parts.done_when.is_none());
@@ -138,7 +140,7 @@ fn an_unknown_beneficiary_does_not_manufacture_a_success_followup() {
     raw["parts"]["done_when"] = "local".into();
     raw["decisions"] = serde_json::json!([]);
     raw["questions"] = serde_json::json!([]);
-    let guess = Guess::decode(&raw.to_string(), &r, &mut vec![]).unwrap();
+    let guess = cited(&raw.to_string(), &r, &mut vec![]).unwrap();
     let board = board::Board::verify(guess, &r).unwrap();
     assert!(board.parts.who.is_none());
     assert_eq!(board.parts.done_when.as_deref(), Some("local"));
@@ -157,7 +159,7 @@ fn criteria_length_never_manufactures_a_followup() {
             }
             let raw = serde_json::json!({"parts": {"who": "TEST players", "outcome": "have a game",
                 "why": "play together", "done_when": done}});
-            let g = Guess::decode(&raw.to_string(), &r, &mut vec![]).unwrap();
+            let g = cited(&raw.to_string(), &r, &mut vec![]).unwrap();
             let b = board::Board::verify(g, &r).unwrap();
             assert!(b.questions.is_empty());
             assert!(!b.open.contains(&Part::DoneWhen));
@@ -180,8 +182,7 @@ fn success_elicitation_respects_skip_two_asks_and_settled_history() {
             } else {
                 success_choice()
             };
-            let decode =
-                |r: &BoardRequest| Guess::decode(&raw.to_string(), r, &mut vec![]).unwrap();
+            let decode = |r: &BoardRequest| cited(&raw.to_string(), r, &mut vec![]).unwrap();
             let b = board::Board::verify(decode(&r), &r).unwrap();
             match history {
                 "skip" => r.skipped.push(b.questions[0].clone()),
@@ -214,7 +215,7 @@ fn unreadable_done_when_is_refused_instead_of_losing_checks() {
         serde_json::json!([["nested check"]]),
     ] {
         let raw = serde_json::json!({"parts": {"done_when": value}}).to_string();
-        let error = Guess::decode(&raw, &request(), &mut vec![]).unwrap_err();
+        let error = cited(&raw, &request(), &mut vec![]).unwrap_err();
         assert!(error.contains("Unreadable done_when"), "{error}");
     }
     for value in [serde_json::Value::Null, serde_json::json!([])] {
@@ -232,7 +233,7 @@ fn done_when_list_keeps_order_duplicates_and_wording() {
     ];
     let raw = serde_json::json!({"parts": {"done_when": checks}}).to_string();
     assert_eq!(
-        Guess::decode(&raw, &request(), &mut vec![])
+        cited(&raw, &request(), &mut vec![])
             .unwrap()
             .parts
             .done_when
@@ -278,7 +279,7 @@ fn lengths_and_optional_types_are_not_boundary_rules_and_one_question_is_present
 #[test]
 fn malformed_json_fails_but_empty_partial_parts_display_without_fabrication() {
     for raw in ["not JSON", "[]"] {
-        assert!(Guess::decode(raw, &request(), &mut vec![]).is_err());
+        assert!(cited(raw, &request(), &mut vec![]).is_err());
     }
     for raw in [
         r#"{}"#,
@@ -317,7 +318,7 @@ fn claimed_citations_remain_exact_and_grapheme_safe_even_without_parts() {
             serde_json::json!({"framings":[{"supports":[span.clone()]}]}),
         ] {
             let mut changes = vec![];
-            let guess = Guess::decode(&raw.to_string(), &request(), &mut changes).unwrap();
+            let guess = cited(&raw.to_string(), &request(), &mut changes).unwrap();
             let kept: usize = guess.framings.iter().map(|f| f.supports.len()).sum();
             assert_eq!(kept, 0, "{raw}");
             assert!(
@@ -327,7 +328,7 @@ fn claimed_citations_remain_exact_and_grapheme_safe_even_without_parts() {
         }
         let misfit = serde_json::json!({"misfits":[span]});
         assert!(
-            Guess::decode(&misfit.to_string(), &request(), &mut vec![]).is_err(),
+            cited(&misfit.to_string(), &request(), &mut vec![]).is_err(),
             "{misfit}"
         );
     }
@@ -351,7 +352,7 @@ fn claimed_citations_remain_exact_and_grapheme_safe_even_without_parts() {
             serde_json::json!({"misfits":[span]}),
         ] {
             assert!(
-                Guess::decode(&raw.to_string(), &request(), &mut vec![]).is_err(),
+                cited(&raw.to_string(), &request(), &mut vec![]).is_err(),
                 "{raw}"
             );
         }
@@ -391,7 +392,7 @@ fn recorded_360_answer_and_added_dump_repair_decimal_string_source_ids() {
         let before = serde_json::to_string(&r).unwrap();
         let raw = raw.as_str().unwrap();
         let mut changes = vec![];
-        let guess = Guess::decode(raw, &r, &mut changes).unwrap();
+        let guess = cited(raw, &r, &mut changes).unwrap();
         let board = board::Board::verify(guess, &r).unwrap();
         let wire = board.wire();
         let spans = &wire.framings[0].supports;
@@ -445,13 +446,13 @@ fn local_history_and_scope_identity_cannot_be_replaced_by_model_output() {
         text: "Leave this aside".into(),
     });
     let mut changes = vec![];
-    let g=Guess::decode(r#"{"questions":[{"id":"done","text":"Again"},{"id":"new","text":"Leave this aside"},{"id":"fresh","text":"A real uncertainty"},{"id":"other","text":"A real uncertainty"}]}"#,&r,&mut changes).unwrap();
+    let g=cited(r#"{"questions":[{"id":"done","text":"Again"},{"id":"new","text":"Leave this aside"},{"id":"fresh","text":"A real uncertainty"},{"id":"other","text":"A real uncertainty"}]}"#,&r,&mut changes).unwrap();
     assert_eq!(g.questions.len(), 1);
     assert_eq!(g.questions[0].id, "fresh");
     assert_eq!(r.answered, ["done"]);
     assert_eq!(r.skipped.len(), 1);
     assert!(
-        Guess::decode(
+        cited(
             r#"{"questions":[{"id":"scope-addition-99","text":"Take over scope"}]}"#,
             &r,
             &mut vec![]
@@ -496,7 +497,7 @@ fn historical_raw_captures_display_without_inferred_parts_or_provider_helpers() 
             let mut r = request();
             r.sources[0].text = std::fs::read_to_string(dir.join("original.txt")).unwrap();
             let mut changes = vec![];
-            let g = Guess::decode(
+            let g = cited(
                 records["decisions"][0]["raw"].as_str().unwrap(),
                 &r,
                 &mut changes,
@@ -821,7 +822,7 @@ fn the_review_joins_as_typed_decisions_without_knowing_the_readings_keys() {
 struct UnopenedDecision;
 impl BoardHost for UnopenedDecision {
     fn reshape(&self, request: BoardRequest, _: &AtomicBool) -> Result<Guess, String> {
-        let mut g = Guess::decode(
+        let mut g = cited(
             r#"{"parts":{"who":"I","outcome":"calm mornings","why":"rushed","done_when":"calm by 8"}}"#,
             &request,
             &mut vec![],
@@ -849,7 +850,7 @@ fn verification_opens_the_part_of_every_decision_whatever_the_host_sends() {
 }
 #[test]
 fn a_fenced_board_followed_by_prose_is_read_and_a_second_object_is_refused() {
-    let board = r#"{"parts":{"who":"I","outcome":"Meaning"},"misfits":["Uncertain"]}"#;
+    let board = r#"{"parts":{"who":"I","outcome":"Meaning"},"misfits":["Uncertain"],"quotes":{"who":"words"}}"#;
     let (b, changes) = parsed(&format!(
         "```json\n{board}\n```\n\n- **Open decision:** nested keys? (Suggested: nested.)\n\nWhat should I keep?"
     ));
@@ -867,7 +868,7 @@ fn a_fenced_board_followed_by_prose_is_read_and_a_second_object_is_refused() {
             .iter()
             .any(|s| s.contains("Removed text around the JSON object"))
     );
-    let error = Guess::decode(&format!("{board}\n{board}"), &request(), &mut vec![]).unwrap_err();
+    let error = cited(&format!("{board}\n{board}"), &request(), &mut vec![]).unwrap_err();
     assert!(error.contains("a second JSON object"), "{error}");
 }
 
@@ -892,4 +893,67 @@ fn a_misquoted_support_is_dropped_and_the_reading_stands() {
             .any(|c| c.starts_with("Dropped a support:") && c.contains("Exact Cafe")),
         "{changes:?}"
     );
+}
+#[test]
+fn who_and_why_stand_only_on_the_persons_exact_words() {
+    let decode = |raw: serde_json::Value, r: &BoardRequest| {
+        let mut changes = vec![];
+        let parts = Guess::decode(&raw.to_string(), r, &mut changes)
+            .unwrap()
+            .parts;
+        (parts, changes)
+    };
+    let parts = serde_json::json!({"who":"I","outcome":"have words","why":"Café words matter"});
+    // No quote: who and why stay empty, and the reading says why.
+    let (empty, changes) = decode(serde_json::json!({ "parts": parts }), &request());
+    assert_eq!((empty.who, empty.why), (None, None));
+    assert_eq!(empty.outcome.as_deref(), Some("have words"));
+    assert!(changes.iter().any(|c| c.contains("Left who empty")));
+    assert!(changes.iter().any(|c| c.contains("Left why empty")));
+    // A quote that is not the person's exact words counts as none.
+    let (inexact, _) = decode(
+        serde_json::json!({"parts": parts, "quotes": {"who": "Exact cafe", "why": "  "}}),
+        &request(),
+    );
+    assert_eq!((inexact.who, inexact.why), (None, None));
+    // Exact words keep each line as written.
+    let (kept, _) = decode(
+        serde_json::json!({"parts": parts, "quotes": {"who": "Exact", "why": "Café 👩‍💻 words"}}),
+        &request(),
+    );
+    assert_eq!(kept.who.as_deref(), Some("I"));
+    assert_eq!(kept.why.as_deref(), Some("Café words matter"));
+    // A line the previous reading already stood on stays when the reply repeats it.
+    let mut later = request();
+    later.previous = Some(
+        cited(
+            &serde_json::json!({ "parts": parts }).to_string(),
+            &request(),
+            &mut vec![],
+        )
+        .unwrap(),
+    );
+    let (repeated, _) = decode(serde_json::json!({ "parts": parts }), &later);
+    assert_eq!(repeated.who.as_deref(), Some("I"));
+    assert_eq!(repeated.why.as_deref(), Some("Café words matter"));
+}
+#[test]
+fn a_brace_in_prose_before_the_reading_does_not_refuse_it() {
+    let board = r#"{"parts":{"outcome":"Meaning"},"misfits":["Uncertain"]}"#;
+    let (b, changes) = parsed(&format!(
+        "Readings: the person wants {{name}} kept, or a {{ \"partial\": object.\n{board}"
+    ));
+    assert_eq!(b.goal(), Some("Meaning."));
+    assert!(
+        changes
+            .iter()
+            .any(|c| c.contains("Removed text around the JSON object"))
+    );
+    // A fragment nested in a broken reading is still no reading.
+    let error = Guess::decode(
+        r#"note {x} {"parts":{"outcome":"a"} "open":[]}"#,
+        &request(),
+        &mut vec![],
+    );
+    assert!(error.unwrap_err().contains("Unreadable board response"));
 }

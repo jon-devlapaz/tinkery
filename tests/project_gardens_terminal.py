@@ -17,6 +17,17 @@ FOLLOWUP = 'Ask an open question before offering the first hint.'
 HOST = '''#!/usr/bin/env python3
 import json, sys
 r = json.load(sys.stdin)
+_print = print
+def print(text='', *args, **kwargs):  # TEST: who and why quote the words, as a live reply must
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        value = None
+    if isinstance(value, dict) and 'parts' in value and 'quotes' not in value:
+        words = r['sources'][0]['text'].strip()[:40]
+        value['quotes'] = dict(who=words, why=words)
+        text = json.dumps(value)
+    _print(text, *args, **kwargs)
 if r.get('kind') == 'decision-review':
     result = {'decisions': []}
 else:

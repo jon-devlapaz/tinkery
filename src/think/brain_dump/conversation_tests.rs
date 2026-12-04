@@ -1,4 +1,5 @@
 //! Think's conversation rules, with no terminal, keys or jobs.
+use super::super::tests::cited;
 
 use super::*;
 use crate::think::brain_dump::{Anchor, OpenDecision};
@@ -28,7 +29,7 @@ fn turn(c: &mut Conversation, words: &str, reply: serde_json::Value) {
     if staged.adds_words(c) {
         c.commit(&staged);
     }
-    let guess = Guess::decode(&reply.to_string(), &staged.request, &mut vec![]).unwrap();
+    let guess = cited(&reply.to_string(), &staged.request, &mut vec![]).unwrap();
     c.apply(staged.request, Ok(guess)).unwrap();
 }
 /// A conversation whose reading asks one question.
@@ -55,7 +56,7 @@ fn a_skipped_question_stays_skipped_when_the_model_asks_it_again() {
     assert!(!c.skip_focused(), "nothing left to skip");
     let staged = c.stage("", false, false, vec![]).unwrap();
     // The request carries the skips, so the decoder or the conversation drops the repeat.
-    if let Ok(guess) = Guess::decode(&reply.to_string(), &staged.request, &mut vec![]) {
+    if let Ok(guess) = cited(&reply.to_string(), &staged.request, &mut vec![]) {
         let _ = c.apply(staged.request, Ok(guess));
     }
     assert!(
@@ -389,7 +390,7 @@ fn a_part_the_next_reply_leaves_out_keeps_its_words_and_null_still_clears_it() {
     let staged = c.stage("TEST before nine", false, false, vec![]).unwrap();
     c.commit(&staged);
     let mut notes = vec![];
-    let guess = Guess::decode(
+    let guess = cited(
         &serde_json::json!({"parts": without_why}).to_string(),
         &staged.request,
         &mut notes,

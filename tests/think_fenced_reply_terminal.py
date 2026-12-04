@@ -7,12 +7,23 @@ from think_history_terminal import MENU, Terminal
 STUB = '''#!/usr/bin/env python3
 import json, sys
 request = json.load(sys.stdin)
+_print = print
+def print(text='', *args, **kwargs):  # TEST: who and why quote the words, as a live reply must
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        value = None
+    if isinstance(value, dict) and 'parts' in value and 'quotes' not in value:
+        words = request['sources'][0]['text'].strip()[:40]
+        value['quotes'] = dict(who=words, why=words)
+        text = json.dumps(value)
+    _print(text, *args, **kwargs)
 if request.get('kind') == 'decision-review':
     print(json.dumps({'decisions': []}))
 else:
     board = {'parts': {'who': 'I', 'outcome': 'Fenced boards are read',
              'why': 'a summary after the board is not the board', 'done_when': 'the reading shows'},
-             'questions': []}
+             'questions': [], 'quotes': {'who': request['sources'][0]['text'], 'why': request['sources'][0]['text']}}
     print('```json\\n' + json.dumps(board, indent=2) + '\\n```\\n\\n- **Goal:** fenced boards.\\n\\nWhat should I keep?')
 '''
 

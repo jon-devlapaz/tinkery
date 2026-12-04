@@ -23,6 +23,17 @@ HOST = r'''#!/usr/bin/env python3
 import json, pathlib, sys
 import os
 r = json.load(sys.stdin)
+_print = print
+def print(text='', *args, **kwargs):  # TEST: who and why quote the words, as a live reply must
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        value = None
+    if isinstance(value, dict) and 'parts' in value and 'quotes' not in value:
+        words = r['sources'][0]['text'].strip()[:40]
+        value['quotes'] = dict(who=words, why=words)
+        text = json.dumps(value)
+    _print(text, *args, **kwargs)
 home = pathlib.Path(os.environ['TINKERY_TEST_DIR'])
 if 'ledger' in r or r.get('kind') == 'teach-back':
     with (home / 'shape-calls.jsonl').open('a') as f:

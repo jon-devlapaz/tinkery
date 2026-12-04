@@ -21,6 +21,17 @@ FAKE_PI = '''#!/usr/bin/env python3
 import json, pathlib, sys
 root = pathlib.Path(__file__).parent
 request = json.load(sys.stdin)
+_print = print
+def print(text='', *args, **kwargs):  # TEST: who and why quote the words, as a live reply must
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        value = None
+    if isinstance(value, dict) and 'parts' in value and 'quotes' not in value:
+        words = request['sources'][0]['text'].strip()[:40]
+        value['quotes'] = dict(who=words, why=words)
+        text = json.dumps(value)
+    _print(text, *args, **kwargs)
 kind = request.get('kind', 'shape')
 with (root / 'calls').open('a') as log:
     log.write(kind + '\\n')

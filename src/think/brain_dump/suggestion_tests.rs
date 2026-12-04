@@ -1,3 +1,4 @@
+use super::super::tests::cited;
 use super::*;
 use crate::think_record::Event;
 use serde_json::json;
@@ -15,7 +16,7 @@ fn fixture() -> BrainDump {
         .stage("", false, false, vec![])
         .unwrap()
         .request;
-    let guess = Guess::decode(
+    let guess = cited(
         &raw(json!({"answer":"Just me.", "reason":"You described your own books."})),
         &request,
         &mut vec![],
@@ -106,7 +107,7 @@ fn malformed_suggestions_preserve_questions_and_review_decisions() {
         json!({"answer":"", "reason":"why"}),
         json!({"answer":"x\u{1b}","reason":"why"}),
     ] {
-        let guess = Guess::decode(&raw(value.clone()), &r, &mut vec![]).unwrap();
+        let guess = cited(&raw(value.clone()), &r, &mut vec![]).unwrap();
         assert_eq!(guess.questions[0].text, "Who is this for?");
         assert!(guess.questions[0].suggestion.is_none());
         let review = Review::decode(&json!({"decisions":[{"part":"who", "text":"Audience", "answers":["Me","Family"], "question":"Who is this for?", "suggestion":value}]}).to_string(), &mut vec![]).unwrap();
@@ -126,7 +127,7 @@ fn changed_question_discards_suggestion_and_scope_has_honest_fallback() {
         .unwrap()
         .request;
     a.conversation
-        .apply(r.clone(), Guess::decode(&raw(json!(null)), &r, &mut vec![]))
+        .apply(r.clone(), cited(&raw(json!(null)), &r, &mut vec![]))
         .unwrap();
     assert!(!a.can_use_suggestion());
     let staged = a
@@ -188,7 +189,7 @@ fn review_question_keeps_its_own_suggestion_and_rewording_clears_it() {
     let reply = json!({"parts":{"who":"I", "outcome":"track books", "why":"remember"},
         "decisions":[{"part":"done_when", "text":"Success", "answers":["Find a book", "Finish a book"],
             "question":"Find or finish?", "suggestion":proposal}]}).to_string();
-    let guess = Guess::decode(&reply, &r, &mut vec![]).unwrap();
+    let guess = cited(&reply, &r, &mut vec![]).unwrap();
     let board = board::Board::verify(guess, &r).unwrap();
     assert_eq!(board.questions[0].text, "What would tell you this worked?");
     assert!(board.questions[0].suggestion.is_none());
