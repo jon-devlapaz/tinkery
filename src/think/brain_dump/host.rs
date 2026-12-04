@@ -139,7 +139,6 @@ impl ModelHost {
         }
     }
 
-    /// The model this host asks, as the person chose it.
     /// The hash of the prompts every live reading uses, whichever harness or model sends them.
     pub(super) fn prompt_hash() -> String {
         record::hash(&format!(
@@ -148,6 +147,8 @@ impl ModelHost {
             reading::assemble(review::PROMPT)
         ))
     }
+
+    /// The model this host asks, as the person chose it.
     pub(crate) fn model(&self) -> &str {
         &self.model
     }
