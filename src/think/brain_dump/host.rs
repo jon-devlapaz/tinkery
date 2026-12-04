@@ -8,9 +8,7 @@
 //! and a screenless step keeps none. The process boundary (caps, timeout,
 //! cancellation) and the call budget are shared in [`crate::pi`]; this module adds Think's
 //! instructions and settings. Construction requires a [`CallBudget`]; no request starts once
-//! its limit is reached. Bundled guidance is verbatim from Seed Me
-//! c9d766760dbeac0c05c92108165f9e968bec0a66, between its title and Size gate; no installed
-//! skill is read.
+//! its limit is reached. No installed skill is read.
 use super::*;
 use crate::pi::{CallBudget, Harness};
 use crate::think_record as record;
@@ -59,8 +57,7 @@ enum Kept {
     Waiting(tempfile::TempDir),
     Moved(Option<PathBuf>),
 }
-/// Pi or Claude Code, configured for think's shaping calls: an explicit model, a thinking level,
-/// and the bundled working-draft guidance as standing instructions.
+/// Pi or Claude Code, configured for think's shaping calls: an explicit model and a thinking level.
 pub struct ModelHost {
     harness: Harness,
     program: PathBuf,
@@ -75,8 +72,7 @@ pub struct ModelHost {
 }
 
 impl ModelHost {
-    /// `harness` at `program` with a model it accepts, bundled working-draft guidance and the
-    /// authorized allowance. Starts nothing; zero refuses every request before the host starts.
+    /// `harness` at `program` with a model it accepts and the authorized allowance. Starts nothing; zero refuses every request before the host starts.
     ///
     /// An unbudgeted host cannot be constructed:
     /// ```compile_fail,E0061
@@ -143,7 +139,7 @@ impl ModelHost {
     pub(super) fn prompt_hash() -> String {
         record::hash(&format!(
             "{}\n{}",
-            reading::prompt(Self::working_instructions()),
+            reading::prompt(),
             reading::assemble(review::PROMPT)
         ))
     }
@@ -158,13 +154,6 @@ impl ModelHost {
         self.harness.check_thinking(level)?;
         self.thinking = level.into();
         Ok(self)
-    }
-
-    pub(super) fn working_instructions() -> &'static str {
-        include_str!("../working-draft.txt")
-            .split_once("### Shape the working draft")
-            .expect("Bundled working-draft boundary")
-            .1
     }
 
     fn budget(&self) -> &CallBudget {
@@ -266,7 +255,7 @@ pub fn read(
     mut call: impl FnMut(Request, Vec<u8>, String) -> Result<String, String>,
 ) -> (Result<Guess, String>, checks::Decision) {
     let started = std::time::Instant::now();
-    let prompt = reading::prompt(ModelHost::working_instructions());
+    let prompt = reading::prompt();
     let mut decision = checks::Decision::new(
         "structure-spans-history",
         checks::Verdict::Pass,
