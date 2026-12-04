@@ -13,9 +13,9 @@ use unicode_segmentation::UnicodeSegmentation;
 /// The reading prompt as written: one rule per line, with notes on why. See its header.
 pub(super) const PROMPT: &str = include_str!("prompts/reading.txt");
 
-/// The system prompt for one shaping call, with the bundled shaping guidance in its place.
-pub(super) fn prompt(seed_me_shaping: &str) -> String {
-    assemble(PROMPT).replace("{seed_me_shaping}", seed_me_shaping)
+/// The system prompt for one shaping call.
+pub(super) fn prompt() -> String {
+    assemble(PROMPT)
 }
 
 pub(super) use crate::pi::assemble;
