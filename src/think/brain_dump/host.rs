@@ -160,8 +160,8 @@ impl ModelHost {
         &self.budget
     }
 
-    /// One request for Ask this garden, with its own allowance of one response. Keeps no
-    /// session files.
+    /// One request for Ask this garden, counted against the launch allowance. Keeps no session
+    /// files.
     pub(super) fn ask_once(&self, input: Vec<u8>, prompt: String) -> Result<String, String> {
         crate::pi::Call {
             harness: self.harness,
@@ -174,7 +174,7 @@ impl ModelHost {
             keep: None,
         }
         .complete(
-            &CallBudget::new(1),
+            &self.budget,
             "garden_ask",
             input,
             prompt,

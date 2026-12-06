@@ -3,8 +3,8 @@
 //!
 //! Promises: at most one request, and nothing is written. Every quote returned is an exact,
 //! non-blank span of a thought in that garden, on the page it names.
-//! Refuses: a garden with no thoughts (nothing is sent), a reply that is not one JSON object, a
-//! goal that is not text or has no quote, and any quote that is not an exact span of the thought
+//! Refuses: a garden with no thoughts (nothing is sent), a launch allowance already spent, a reply
+//! that is not one JSON object with a `goal`, a goal that is not text or has no quote, and any quote that is not an exact span of the thought
 //! on the page it names. A refused reply shows nothing of what the model said.
 
 use crate::project_wiki::{ProjectWiki, WikiEntry};
@@ -43,7 +43,10 @@ pub(crate) fn run(
 
 fn check(reply: &Value, thoughts: &[(String, String)]) -> Result<Value, String> {
     let goal = match reply.get("goal") {
-        None | Some(Value::Null) => return Ok(json!({"goal": null})),
+        None => {
+            return Err("The reply did not say whether a goal is here. Nothing is shown.".into());
+        }
+        Some(Value::Null) => return Ok(json!({"goal": null})),
         Some(Value::String(goal)) if !goal.trim().is_empty() => goal.trim(),
         Some(_) => return Err("The reply's goal is not text. Nothing is shown.".into()),
     };

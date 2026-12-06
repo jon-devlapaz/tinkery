@@ -53,12 +53,12 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
                               input=words.encode(), env=env, capture_output=True, check=True)
         return json.loads(done.stdout)['page']
 
-    def ask(garden='TEST kitchen', model=True, reply=None):
+    def ask(garden='TEST kitchen', model=True, reply=None, budget='64'):
         if reply is not None:
             (root / 'reply').write_text(reply if isinstance(reply, str) else json.dumps(reply))
         command = [str(BINARY), '--operator', 'human']
         if model:
-            command += ['--shape-pi', '--shape-budget', '64', '--model', 'test/replay',
+            command += ['--shape-pi', '--shape-budget', budget, '--model', 'test/replay',
                         '--pi-command', str(pi)]
         command += ['--seed-session-root', str(root / 'sessions'), '--record-root',
                     str(root / 'records'), 'think', 'ask', str(project), garden]
@@ -131,8 +131,19 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
     code, _, error = ask(reply={'goal': 3})
     assert code == 1 and 'goal is not text' in error, error
 
+    # A reply that does not say whether a goal is here is refused, never read as "no goal".
+    for bad in ['[1, 2]', '"hello"', 'null', '{"error": "overloaded"}', 'not json']:
+        code, answer, error = ask(reply=bad)
+        assert code == 1 and answer is None, (bad, answer)
+        assert 'Nothing is shown' in error or 'Unreadable' in error, (bad, error)
+
+    # A spent launch allowance sends nothing.
+    sent_before = len(calls())
+    code, _, error = ask(reply={'goal': None}, budget='0')
+    assert code == 1 and len(calls()) == sent_before, error
+
     # Asking wrote nothing: the project, the records, the sessions and HOME are unchanged.
     assert tree(project, root / 'records', root / 'sessions', home) == before
-    assert len(calls()) == 12, calls()
+    assert len(calls()) == 17, calls()
 
-print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 12}))
+print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 17}))
