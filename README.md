@@ -62,6 +62,10 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   `tinkery think models` lists the saved model and the models Pi and Claude Code offer, calling
   no model. A step can name its own with `--shape-pi --harness H --model M`; that writes nothing to
   the saved setup. Each reading keeps the model that made it, and confirming needs no model.
+- **Ask this garden:** `tinkery --operator human think ask DIR GARDEN` sends that garden's thoughts,
+  your exact words, in one model request with the saved model. It prints either no goal, or one goal
+  guess with the exact thoughts that point to it. Tinkery refuses any quote that is not an exact span
+  of a thought in that garden, and shows nothing of a refused reply. It writes nothing.
 - **Tend:** open Tend, pick a goal garden, then open a saved thought, decision or goal.
   Each page states when it was first saved, and a garden lists pages oldest first.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).

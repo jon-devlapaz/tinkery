@@ -160,6 +160,28 @@ impl ModelHost {
         &self.budget
     }
 
+    /// One request for Ask this garden, with its own allowance of one response. Keeps no
+    /// session files.
+    pub(super) fn ask_once(&self, input: Vec<u8>, prompt: String) -> Result<String, String> {
+        crate::pi::Call {
+            harness: self.harness,
+            program: self.program.clone(),
+            model: self.model.clone(),
+            thinking: self.thinking.clone(),
+            read_only_tools: false,
+            folder: None,
+            timeout: self.timeout,
+            keep: None,
+        }
+        .complete(
+            &CallBudget::new(1),
+            "garden_ask",
+            input,
+            prompt,
+            &AtomicBool::new(false),
+        )
+    }
+
     pub(super) fn complete(
         &self,
         kind: Request,

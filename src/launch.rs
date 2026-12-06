@@ -189,7 +189,8 @@ pub const SEED_USAGE: &str = "usage: tinkery seed status --json DIR | tinkery se
 pub const THINK_USAGE: &str = "usage: tinkery think models | \
     tinkery --operator human|agent [--shape-pi --harness H --model M] think step DIR GARDEN PAGE \
     look|read|answer QUESTION|skip QUESTION|shown REVISION|confirm REVIEW_SHA256|discard \
-    (answer and confirm read the answer or the typed word from standard input)";
+    (answer and confirm read the answer or the typed word from standard input) | \
+    tinkery --operator human|agent [--shape-pi --harness H --model M] think ask DIR GARDEN";
 
 /// The `--help` text, with one line per option from the same table that parses them.
 pub fn help() -> String {
@@ -754,6 +755,21 @@ impl Launch {
                 .map_err(|_| "The words are not UTF-8 text. Nothing was sent.".to_owned())
         };
         let args = args.iter().map(String::as_str).collect::<Vec<_>>();
+        let wiki = |directory: &str| {
+            let start = Path::new(directory)
+                .canonicalize()
+                .map_err(|e| format!("Cannot open {directory}: {e}"))?;
+            let repo = Repo::enclosing(&start).ok_or("This folder is not inside a Git project.")?;
+            Ok::<_, String>((crate::project_wiki::ProjectWiki::from_repo(&repo)?, repo))
+        };
+        if let ["ask", directory, garden] = args.as_slice() {
+            let host = self
+                .think
+                .host
+                .as_deref()
+                .ok_or("No model is set up for Think. Nothing was sent.")?;
+            return crate::think::brain_dump::ask::run(&wiki(directory)?.0, garden, host);
+        }
         let (directory, garden, page, action) = match args.as_slice() {
             ["step", directory, garden, page, action @ ..] => (
                 *directory,
@@ -780,11 +796,7 @@ impl Launch {
             ),
             _ => return Err(THINK_USAGE.into()),
         };
-        let start = Path::new(directory)
-            .canonicalize()
-            .map_err(|e| format!("Cannot open {directory}: {e}"))?;
-        let repo = Repo::enclosing(&start).ok_or("This folder is not inside a Git project.")?;
-        let wiki = crate::project_wiki::ProjectWiki::from_repo(&repo)?;
+        let (wiki, repo) = wiki(directory)?;
         let records = self.roots.records.clone()?;
         let waiting = records
             .parent()

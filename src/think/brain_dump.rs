@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, atomic::AtomicBool};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
+pub(crate) mod ask;
 pub mod board;
 mod filing;
 mod now;

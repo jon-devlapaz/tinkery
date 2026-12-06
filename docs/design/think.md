@@ -204,6 +204,16 @@ Resize is painted before queued keys and paste resume; mouse events from the old
 Existing input, goal and attribution stay intact;
 a save already started finishes normally, including a requested return to the menu.
 
+## Ask this garden
+
+A single dump never becomes a goal by itself: goals come out of a garden once its thoughts point to
+one (operator, 2026-12-06). `think ask DIR GARDEN` is the one request for that. It sends only the
+garden's thoughts, never its decisions or goals, and answers with no goal or one goal guess plus the
+quotes behind it. Links between thoughts show only as those quotes; there is no separate list of
+connections. The engine keeps a quote only when it is an exact, non-blank span of the thought on
+the page it names, and refuses the whole reply otherwise, so a paraphrase never reads as the
+person's words. It writes nothing; the person decides what to keep.
+
 ## Confirmation attribution (#185)
 
 The operator accepted option (c) in [#185](https://github.com/jon-devlapaz/tinkery/issues/185#issuecomment-6237481270):
