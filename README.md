@@ -66,6 +66,9 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   your exact words, in one model request with the saved model. It prints either no goal, or one goal
   guess with the exact thoughts that point to it. Tinkery refuses any quote that is not an exact span
   of a thought in that garden, and shows nothing of a refused reply. It writes nothing.
+  `think mark DIR GARDEN still|not` keeps your mark on a shown goal, read from standard input, as
+  one line in the Think records' `asks.jsonl`. It calls no model and keeps nothing unless the
+  goal's quotes are still exact.
 - **Tend:** open Tend, pick a goal garden, then open a saved thought, decision or goal.
   Each page states when it was first saved, and a garden lists pages oldest first.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).

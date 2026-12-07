@@ -146,4 +146,40 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
     assert tree(project, root / 'records', root / 'sessions', home) == before
     assert len(calls()) == 17, calls()
 
-print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 17}))
+    # A mark on a shown goal is one line in the records' asks.jsonl, and calls no model.
+    def mark(word, shown, garden='TEST kitchen'):
+        words = shown if isinstance(shown, str) else json.dumps(shown)
+        done = subprocess.run([str(BINARY), '--operator', 'human', '--record-root',
+                               str(root / 'records'), 'think', 'mark', str(project), garden, word],
+                              input=words.encode(), env=env, capture_output=True)
+        return done.returncode, done.stderr.decode()
+
+    asks = root / 'records' / 'asks.jsonl'
+    shown = {'goal': 'Keep the week’s recipes in one quiet place.', 'quotes': quotes,
+             'garden': 'TEST kitchen', 'model': 'test/replay'}
+    code, error = mark('still', shown)
+    assert code == 0, error
+    code, error = mark('not', shown)
+    assert code == 0, error
+    lines = [json.loads(line) for line in asks.read_text().splitlines()]
+    assert [line['mark'] for line in lines] == ['still', 'not'], lines
+    assert lines[0]['goal'] == shown['goal'] and lines[0]['quotes'] == quotes, lines
+    assert lines[0]['garden'] == 'TEST kitchen' and lines[0]['model'] == 'test/replay', lines
+    assert lines[0]['project'] == str(project.resolve()) and lines[0]['at'].endswith('Z'), lines
+    assert len(calls()) == 17, 'marking calls no model'
+
+    # A mark keeps nothing unless it is still or not, on a goal whose quotes are exact now.
+    for word, bad, garden, why in [
+        ('maybe', shown, 'TEST kitchen', 'A mark is still or not'),
+        ('still', {'goal': None}, 'TEST kitchen', 'Only a goal can be marked'),
+        ('still', {**shown, 'quotes': [{'page': second, 'text': 'One quiet place'}]},
+         'TEST kitchen', 'not in this garden'),
+        ('still', shown, 'TEST garage', 'not in this garden'),
+        ('still', 'not json', 'TEST kitchen', 'not JSON'),
+    ]:
+        size = asks.stat().st_size
+        code, error = mark(word, bad, garden)
+        assert code == 1 and asks.stat().st_size == size, (word, bad, error)
+        assert why in error and 'Nothing was kept.' in error, error
+
+print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 17, 'marks': 2}))

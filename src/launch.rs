@@ -190,7 +190,9 @@ pub const THINK_USAGE: &str = "usage: tinkery think models | \
     tinkery --operator human|agent [--shape-pi --harness H --model M] think step DIR GARDEN PAGE \
     look|read|answer QUESTION|skip QUESTION|shown REVISION|confirm REVIEW_SHA256|discard \
     (answer and confirm read the answer or the typed word from standard input) | \
-    tinkery --operator human|agent [--shape-pi --harness H --model M] think ask DIR GARDEN";
+    tinkery --operator human|agent [--shape-pi --harness H --model M] think ask DIR GARDEN | \
+    tinkery --operator human|agent think mark DIR GARDEN still|not \
+    (mark reads the shown answer's JSON from standard input)";
 
 /// The `--help` text, with one line per option from the same table that parses them.
 pub fn help() -> String {
@@ -769,6 +771,18 @@ impl Launch {
                 .as_deref()
                 .ok_or("No model is set up for Think. Nothing was sent.")?;
             return crate::think::brain_dump::ask::run(&wiki(directory)?.0, garden, host);
+        }
+        if let ["mark", directory, garden, mark] = args.as_slice() {
+            let (wiki, repo) = wiki(directory)?;
+            let records = self.roots.records.clone()?;
+            return crate::think::brain_dump::ask::mark(
+                &wiki,
+                repo.root(),
+                garden,
+                mark,
+                &stdin()?,
+                &records,
+            );
         }
         let (directory, garden, page, action) = match args.as_slice() {
             ["step", directory, garden, page, action @ ..] => (
