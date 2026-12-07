@@ -48,6 +48,12 @@ if url.endswith('BiGiNfOlInE'):
     # A long info line, far past a pipe's buffer, must not stall the fetch.
     subtitles = {{'xx-' + str(i): [{{'url': 'TEST' * 200}}] for i in range(400)}}
 print(json.dumps({{'title': 'TEST talk\\non two lines', 'channel': 'TEST channel', 'subtitles': subtitles}}))
+if url[-11:] in ('ThRoTtLeDxX', 'ReFuSeDaLlX'):
+    # YouTube gives one track, then refuses the next, as observed 2026-12-07.
+    if url.endswith('ReFuSeDaLlX'):
+        (folder / (url[-11:] + '.en.vtt')).unlink()
+    print("ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests", file=sys.stderr)
+    sys.exit(1)
 ''')
     # Fake curl: logs its arguments, then answers like X's oEmbed, or fails when asked to.
     curl = root / 'TEST-curl'
@@ -144,6 +150,15 @@ print(json.dumps({{'author_name': 'TEST poster', 'html': '<blockquote class="twi
     code, both, _ = garden('save', str(project), 'TEST walks', words=b'https://youtu.be/BoThTrAcKsX')
     code, picked, error = garden('fetch', str(project), 'TEST walks', both['page'], *fakes)
     assert picked['text'] == 'uploaded words' and picked['captions'] == 'uploaded', picked
+
+    # A track refused after another arrived keeps the text that arrived. All refused is a failure.
+    code, throttled, _ = garden('save', str(project), 'TEST walks', words=b'https://youtu.be/ThRoTtLeDxX')
+    code, partial, error = garden('fetch', str(project), 'TEST walks', throttled['page'], *fakes)
+    assert code == 0 and partial['failed'] is None and partial['text'] == 'we start here and go on & on', (partial, error)
+    assert partial['title'] == 'TEST talk on two lines', partial
+    code, refused, _ = garden('save', str(project), 'TEST walks', words=b'https://youtu.be/ReFuSeDaLlX')
+    code, none, error = garden('fetch', str(project), 'TEST walks', refused['page'], *fakes)
+    assert code == 0 and '429' in none['failed'] and none['text'] == '', (none, error)
 
     # A long answer from yt-dlp does not stall the fetch.
     import time

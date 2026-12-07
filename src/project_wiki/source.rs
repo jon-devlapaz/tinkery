@@ -161,22 +161,24 @@ impl Fetchers {
             .args(["-o", "%(id)s.%(ext)s", "--", &link.url])
             .stdin(Stdio::null());
         let out = finish(child, FETCH_LIMIT).map_err(|e| format!("Cannot run yt-dlp: {e}"))?;
-        if !out.status.success() {
+        // YouTube can refuse one caption track after it gave another. Keep what arrived, and fail
+        // only when yt-dlp gave no title or no caption file at all.
+        let refused = (!out.status.success()).then(|| {
             let said = String::from_utf8_lossy(&out.stderr);
             let last = said
                 .lines()
                 .rev()
                 .find(|l| !l.trim().is_empty())
                 .unwrap_or("no reason given");
-            return Err(format!(
+            format!(
                 "yt-dlp could not read this video: {}",
                 last.chars().take(300).collect::<String>()
-            ));
-        }
+            )
+        });
         let info: Value = String::from_utf8_lossy(&out.stdout)
             .lines()
             .find_map(|l| serde_json::from_str(l).ok())
-            .ok_or("yt-dlp gave no title.")?;
+            .ok_or_else(|| refused.clone().unwrap_or("yt-dlp gave no title.".into()))?;
         // Files are `ID.LANG.vtt`. A language listed in `subtitles` was uploaded; others are automatic.
         let uploaded_in = |path: &std::path::PathBuf| {
             let lang = path
@@ -192,6 +194,9 @@ impl Fetchers {
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|x| x == "vtt"))
             .collect();
+        if let (Some(why), true) = (refused, files.is_empty()) {
+            return Err(why);
+        }
         files.sort_by_key(|p| (!uploaded_in(p), p.clone()));
         let captions = files.into_iter().next();
         let uploaded = captions.as_ref().is_some_and(uploaded_in);
