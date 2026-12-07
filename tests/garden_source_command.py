@@ -49,11 +49,16 @@ if url.endswith('BiGiNfOlInE'):
     subtitles = {{'xx-' + str(i): [{{'url': 'TEST' * 200}}] for i in range(400)}}
 print(json.dumps({{'title': 'TEST talk\\non two lines', 'channel': 'TEST channel', 'subtitles': subtitles}}))
 if url[-11:] in ('ThRoTtLeDxX', 'ReFuSeDaLlX'):
-    # YouTube gives one track, then refuses the next, as observed 2026-12-07.
-    if url.endswith('ReFuSeDaLlX'):
-        (folder / (url[-11:] + '.en.vtt')).unlink()
-    print("ERROR: Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests", file=sys.stderr)
-    sys.exit(1)
+    # As observed 2026-12-07: YouTube refuses the translated `en` track with HTTP 429. Without
+    # --ignore-errors yt-dlp stops there; with it, that is a warning and `en-orig` still arrives.
+    (folder / (url[-11:] + '.en.vtt')).unlink()
+    said = "Unable to download video subtitles for 'en': HTTP Error 429: Too Many Requests"
+    if '--ignore-errors' not in args:
+        print('ERROR: ' + said, file=sys.stderr)
+        sys.exit(1)
+    print('WARNING: ' + said, file=sys.stderr)
+    if url.endswith('ThRoTtLeDxX'):
+        (folder / (url[-11:] + '.en-orig.vtt')).write_text(cue.format('original words'))
 ''')
     # Fake curl: logs its arguments, then answers like X's oEmbed, or fails when asked to.
     curl = root / 'TEST-curl'
@@ -131,7 +136,7 @@ print(json.dumps({{'author_name': 'TEST poster', 'html': '<blockquote class="twi
     code, fetched, error = garden('fetch', str(project), 'TEST walks', post['page'], *fakes)
     assert code == 0, error
     call = calls()[-1]
-    assert call[0] == 'curl' and call[-1] == 'https://publish.twitter.com/oembed', call
+    assert call[0] == 'curl' and call[-1] == 'https://publish.x.com/oembed', call
     assert 'url=https://twitter.com/TESTuser/status/12345' in call and '=https' in call, call
     assert fetched['text'] == 'first & best\nsecond line pic.twitter.com/x' and fetched['author'] == 'TEST poster', fetched
     assert fetched['from'] == 'x' and fetched['captions'] is None, fetched
@@ -151,10 +156,11 @@ print(json.dumps({{'author_name': 'TEST poster', 'html': '<blockquote class="twi
     code, picked, error = garden('fetch', str(project), 'TEST walks', both['page'], *fakes)
     assert picked['text'] == 'uploaded words' and picked['captions'] == 'uploaded', picked
 
-    # A track refused after another arrived keeps the text that arrived. All refused is a failure.
+    # A refused track does not stop the others, and the text that arrived is kept. All refused fails.
     code, throttled, _ = garden('save', str(project), 'TEST walks', words=b'https://youtu.be/ThRoTtLeDxX')
     code, partial, error = garden('fetch', str(project), 'TEST walks', throttled['page'], *fakes)
-    assert code == 0 and partial['failed'] is None and partial['text'] == 'we start here and go on & on', (partial, error)
+    assert code == 0 and partial['failed'] is None and partial['text'] == 'original words', (partial, error)
+    assert partial['captions'] == 'automatic', partial
     assert partial['title'] == 'TEST talk on two lines', partial
     code, refused, _ = garden('save', str(project), 'TEST walks', words=b'https://youtu.be/ReFuSeDaLlX')
     code, none, error = garden('fetch', str(project), 'TEST walks', refused['page'], *fakes)

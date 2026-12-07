@@ -147,6 +147,7 @@ impl Fetchers {
                 "--no-playlist",
                 "--skip-download",
                 "--no-simulate",
+                "--ignore-errors",
                 "--write-subs",
                 "--write-auto-subs",
                 "--sub-langs",
@@ -161,19 +162,25 @@ impl Fetchers {
             .args(["-o", "%(id)s.%(ext)s", "--", &link.url])
             .stdin(Stdio::null());
         let out = finish(child, FETCH_LIMIT).map_err(|e| format!("Cannot run yt-dlp: {e}"))?;
-        // YouTube can refuse one caption track after it gave another. Keep what arrived, and fail
-        // only when yt-dlp gave no title or no caption file at all.
-        let refused = (!out.status.success()).then(|| {
-            let said = String::from_utf8_lossy(&out.stderr);
-            let last = said
-                .lines()
-                .rev()
-                .find(|l| !l.trim().is_empty())
-                .unwrap_or("no reason given");
-            format!(
-                "yt-dlp could not read this video: {}",
-                last.chars().take(300).collect::<String>()
-            )
+        // YouTube refuses some caption tracks, often its translated `en`, with HTTP 429.
+        // `--ignore-errors` makes that a warning so the other tracks still arrive. Keep what
+        // arrived, and fail only when yt-dlp gave no title or no caption file at all.
+        let said = String::from_utf8_lossy(&out.stderr);
+        let lines = || said.lines().rev().map(str::trim).filter(|l| !l.is_empty());
+        let reason = lines()
+            .find(|l| l.starts_with("ERROR:") || l.contains("Unable to download video subtitles"))
+            .or_else(|| (!out.status.success()).then(|| lines().next()).flatten())
+            .map(|l| {
+                format!(
+                    "yt-dlp could not read this video: {}",
+                    l.trim_start_matches("WARNING: ")
+                        .chars()
+                        .take(300)
+                        .collect::<String>()
+                )
+            });
+        let refused = reason.or_else(|| {
+            (!out.status.success()).then(|| "yt-dlp could not read this video.".to_owned())
         });
         let info: Value = String::from_utf8_lossy(&out.stdout)
             .lines()
@@ -247,7 +254,7 @@ impl Fetchers {
                 "--data-urlencode",
                 "dnt=true",
             ])
-            .arg("https://publish.twitter.com/oembed")
+            .arg("https://publish.x.com/oembed")
             .stdin(Stdio::null());
         let out = finish(child, FETCH_LIMIT).map_err(|e| format!("Cannot run curl: {e}"))?;
         if !out.status.success() {
