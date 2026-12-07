@@ -147,6 +147,7 @@ impl Fetchers {
                 "--no-playlist",
                 "--skip-download",
                 "--no-simulate",
+                "--ignore-errors",
                 "--write-subs",
                 "--write-auto-subs",
                 "--sub-langs",
@@ -161,22 +162,30 @@ impl Fetchers {
             .args(["-o", "%(id)s.%(ext)s", "--", &link.url])
             .stdin(Stdio::null());
         let out = finish(child, FETCH_LIMIT).map_err(|e| format!("Cannot run yt-dlp: {e}"))?;
-        if !out.status.success() {
-            let said = String::from_utf8_lossy(&out.stderr);
-            let last = said
-                .lines()
-                .rev()
-                .find(|l| !l.trim().is_empty())
-                .unwrap_or("no reason given");
-            return Err(format!(
-                "yt-dlp could not read this video: {}",
-                last.chars().take(300).collect::<String>()
-            ));
-        }
+        // YouTube refuses some caption tracks, often its translated `en`, with HTTP 429.
+        // `--ignore-errors` makes that a warning so the other tracks still arrive. Keep what
+        // arrived, and fail only when yt-dlp gave no title or no caption file at all.
+        let said = String::from_utf8_lossy(&out.stderr);
+        let lines = || said.lines().rev().map(str::trim).filter(|l| !l.is_empty());
+        let reason = lines()
+            .find(|l| l.starts_with("ERROR:") || l.contains("Unable to download video subtitles"))
+            .or_else(|| (!out.status.success()).then(|| lines().next()).flatten())
+            .map(|l| {
+                format!(
+                    "yt-dlp could not read this video: {}",
+                    l.trim_start_matches("WARNING: ")
+                        .chars()
+                        .take(300)
+                        .collect::<String>()
+                )
+            });
+        let refused = reason.or_else(|| {
+            (!out.status.success()).then(|| "yt-dlp could not read this video.".to_owned())
+        });
         let info: Value = String::from_utf8_lossy(&out.stdout)
             .lines()
             .find_map(|l| serde_json::from_str(l).ok())
-            .ok_or("yt-dlp gave no title.")?;
+            .ok_or_else(|| refused.clone().unwrap_or("yt-dlp gave no title.".into()))?;
         // Files are `ID.LANG.vtt`. A language listed in `subtitles` was uploaded; others are automatic.
         let uploaded_in = |path: &std::path::PathBuf| {
             let lang = path
@@ -192,6 +201,9 @@ impl Fetchers {
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|x| x == "vtt"))
             .collect();
+        if let (Some(why), true) = (refused, files.is_empty()) {
+            return Err(why);
+        }
         files.sort_by_key(|p| (!uploaded_in(p), p.clone()));
         let captions = files.into_iter().next();
         let uploaded = captions.as_ref().is_some_and(uploaded_in);
@@ -242,7 +254,7 @@ impl Fetchers {
                 "--data-urlencode",
                 "dnt=true",
             ])
-            .arg("https://publish.twitter.com/oembed")
+            .arg("https://publish.x.com/oembed")
             .stdin(Stdio::null());
         let out = finish(child, FETCH_LIMIT).map_err(|e| format!("Cannot run curl: {e}"))?;
         if !out.status.success() {
