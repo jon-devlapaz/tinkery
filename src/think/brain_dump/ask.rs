@@ -3,15 +3,18 @@
 //!
 //! Promises: at most one request, and nothing is written to the garden. Every quote returned is
 //! an exact, non-blank span of a thought in that garden, on the page it names. A mark on a shown
-//! goal ("still", "not", or "aim" with the aim picked) is one appended line in the Think records' `asks.jsonl`, and only when
+//! goal ("still", "not", "wrong", or "aim" with the aim picked) is one appended line in the Think records' `asks.jsonl`, and only when
 //! its goal and quotes pass the same check against the garden as it is now.
 //! Aim higher is one more request on a goal Ask showed, checked again first: up to three higher
 //! aims, each kept only with a "shows it worked" check. The shown goal and its quotes never change.
 //!
+//! The last kept answer for a garden is read back from those lines with no request, and shown
+//! only while its quotes still pass the check.
+//!
 //! Refuses: a garden with no thoughts (nothing is sent), a launch allowance already spent, a reply
 //! that is not one JSON object with a `goal`, a goal that is not text or has no quote, and any quote that is not an exact span of the thought
 //! on the page it names. A refused reply shows nothing of what the model said. A mark that is not
-//! still, not or aim (an aim mark must name what was picked), or whose goal or quotes fail the check, keeps nothing.
+//! still, not, wrong or aim (an aim mark must name what was picked), or whose goal or quotes fail the check, keeps nothing.
 
 use crate::project_wiki::{ProjectWiki, WikiEntry};
 use serde_json::{Value, json};
@@ -96,8 +99,8 @@ pub(crate) fn mark(
     shown: &str,
     records: &Path,
 ) -> Result<Value, String> {
-    if !["still", "not", "aim"].contains(&mark) {
-        return Err("A mark is still, not or aim. Nothing was kept.".into());
+    if !["still", "not", "wrong", "aim"].contains(&mark) {
+        return Err("A mark is still, not, wrong or aim. Nothing was kept.".into());
     }
     let shown: Value = serde_json::from_str(shown)
         .map_err(|_| "The marked answer is not JSON. Nothing was kept.".to_owned())?;
@@ -132,6 +135,10 @@ pub(crate) fn mark(
     });
     if let Some(picked) = picked {
         line["picked"] = json!(picked);
+        let check = shown.get("check").and_then(Value::as_str).map(str::trim);
+        if let Some(check) = check.filter(|c| !c.is_empty() && c.len() <= 2000) {
+            line["check"] = json!(check);
+        }
     }
     let cannot = |e: std::io::Error| {
         format!(
@@ -152,6 +159,59 @@ pub(crate) fn mark(
     .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()))
     .map_err(cannot)?;
     Ok(line)
+}
+
+/// The last answer kept for `garden` in `project`: its goal, quotes and mark ("still", "not" or
+/// "wrong"), and the aim picked on it since, if any. `{"goal": null}` when none is kept, or when its
+/// quotes are no longer exact spans of the garden's thoughts. Sends nothing and writes nothing.
+pub(crate) fn last(
+    wiki: &ProjectWiki,
+    project: &Path,
+    garden: &str,
+    records: &Path,
+) -> Result<Value, String> {
+    let path = records.join("asks.jsonl");
+    let bytes = match crate::regular_file::read_bounded(
+        &path,
+        16 * 1024 * 1024,
+        "asks.jsonl is not a regular file",
+    ) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!({"goal": null})),
+        read => read
+            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?
+            .bytes
+            .ok_or("The kept marks are too large to read.")?,
+    };
+    let project = json!(project);
+    let mut kept: Option<Value> = None;
+    for line in String::from_utf8_lossy(&bytes).lines() {
+        let Ok(line) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if line["project"] != project || line["garden"] != garden {
+            continue;
+        }
+        match line["mark"].as_str() {
+            Some("still" | "not" | "wrong") => {
+                kept = Some(
+                    json!({"goal": line["goal"], "quotes": line["quotes"], "mark": line["mark"], "model": line["model"], "pick": null}),
+                );
+            }
+            Some("aim") => {
+                if let Some(kept) = kept.as_mut().filter(|k| k["goal"] == line["goal"]) {
+                    kept["pick"] = json!({"aim": line["picked"], "check": line["check"]});
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(kept) = kept else {
+        return Ok(json!({"goal": null}));
+    };
+    if check(&kept, &thoughts(wiki, garden)?).is_err() {
+        return Ok(json!({"goal": null}));
+    }
+    Ok(kept)
 }
 
 /// The garden's thought pages, as (page, words).

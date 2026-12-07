@@ -172,7 +172,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
 
     # A mark keeps nothing unless it is still or not, on a goal whose quotes are exact now.
     for word, bad, garden, why in [
-        ('maybe', shown, 'TEST kitchen', 'A mark is still, not or aim'),
+        ('maybe', shown, 'TEST kitchen', 'A mark is still, not, wrong or aim'),
         ('still', {'goal': None}, 'TEST kitchen', 'Only a goal can be marked'),
         ('still', {**shown, 'quotes': [{'page': second, 'text': 'One quiet place'}]},
          'TEST kitchen', 'not in this garden'),
@@ -242,4 +242,29 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
     assert last['mark'] == 'aim' and last['picked'] == 'The week’s recipes gather themselves.', last
     assert last['goal'] == shown['goal'], last
 
-print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 20, 'marks': 3}))
+    # The last kept answer reads back with no request: the latest still, not or wrong, and the aim
+    # picked on it since. It shows only while its quotes are still exact.
+    def last(garden='TEST kitchen'):
+        done = subprocess.run([str(BINARY), '--operator', 'human', '--record-root', str(root / 'records'),
+                               'think', 'last', str(project), garden], env=env, capture_output=True)
+        assert done.returncode == 0, done.stderr.decode()
+        return json.loads(done.stdout)
+
+    sent = len(calls())
+    kept = last()
+    assert kept['mark'] == 'not' and kept['goal'] == shown['goal'] and kept['quotes'] == quotes, kept
+    assert kept['pick'] == {'aim': 'The week’s recipes gather themselves.', 'check': None}, kept
+    code, error = mark('wrong', shown)
+    assert code == 0, error
+    assert last()['mark'] == 'wrong' and last()['pick'] is None, last()
+    code, error = mark('aim', {**shown, 'picked': 'Every recipe in one place.', 'check': '  I find all seven on Sunday. '})
+    assert code == 0, error
+    assert last()['pick'] == {'aim': 'Every recipe in one place.', 'check': 'I find all seven on Sunday.'}, last()
+    assert last('TEST garage') == {'goal': None}, last('TEST garage')
+    marks_before = asks.read_text()
+    subprocess.run([str(BINARY), 'garden', 'retype', str(project), 'TEST kitchen', first, 'decision'],
+                   env=env, capture_output=True, check=True)
+    assert last() == {'goal': None}, 'a quote that is no longer a thought hides the kept answer'
+    assert len(calls()) == sent and asks.read_text() == marks_before, 'reading back sends and writes nothing'
+
+print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 20, 'marks': 5}))
