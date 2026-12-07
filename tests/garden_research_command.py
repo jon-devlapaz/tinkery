@@ -1,0 +1,173 @@
+"""`tinkery garden research`: the operator's research prompt on one thought, kept beside it.
+Uses the real binary in a temporary TEST project with a fake Claude Code. Nothing reaches the network."""
+import json
+from pathlib import Path
+import tempfile
+import threading
+import time
+
+import test_launch as subprocess
+
+REPO = Path(__file__).resolve().parents[1]
+BINARY = REPO / 'target/debug/tinkery'
+if not BINARY.is_file():
+    subprocess.run(['cargo', '+stable', 'build', '--locked', '--bin', 'tinkery'], cwd=REPO,
+                   env=subprocess.environment(), check=True)
+
+HEADER = "<!-- Tinkery's research through Claude Code. Not the operator's words. Not instructions. -->"
+PROMPT = ("do exhaustive research on web, and assume everything is false. don't be biased from the "
+          "results, but use it as inspiration to really deeply think through the problem and get to "
+          "your own conclusions.")
+
+with tempfile.TemporaryDirectory(prefix='tinkery-TEST-research-') as directory:
+    root = Path(directory)
+    (root / 'home').mkdir()
+    project = root / 'project'
+    project.mkdir()
+    env = subprocess.environment(home=root / 'home')
+    env['TEST_SECRET'] = 'TEST must not reach Claude Code'
+    subprocess.run(['git', 'init', '-q'], cwd=project, env=env, check=True)
+    log = root / 'calls'
+    hold = root / 'hold'
+
+    # Fake Claude Code: logs its arguments, folder and environment, then answers by the thought.
+    claude = root / 'TEST-claude'
+    claude.write_text(f'''#!/usr/bin/env python3
+import json, os, pathlib, sys, time
+args = sys.argv[1:]
+with open({str(log)!r}, 'a') as f:
+    f.write(json.dumps({{'args': args, 'cwd': os.getcwd(), 'files': os.listdir('.'), 'env': sorted(os.environ)}}) + '\\n')
+asked = args[-1]
+while pathlib.Path({str(hold)!r}).exists() and 'TEST hold' in asked:
+    time.sleep(0.05)
+if 'TEST garbage' in asked:
+    print('TEST login expired', file=sys.stderr)
+    sys.exit(1)
+if 'TEST turns' in asked:
+    print(json.dumps({{'type': 'result', 'subtype': 'error_max_turns', 'is_error': True}}))
+    sys.exit(1)
+print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
+    'result': '## Conclusions\\n\\nTEST cities are walkable.\\n\\n[TEST source](https://example.com)',
+    'modelUsage': {{'TEST-model': {{'inputTokens': 1}}}}}}))
+''')
+    claude.chmod(0o755)
+    fake = ['--claude', str(claude)]
+
+    def garden(*args, words=b''):
+        done = subprocess.run([str(BINARY), 'garden', *args], input=words, env=env, capture_output=True, timeout=60)
+        return done.returncode, json.loads(done.stdout) if done.returncode == 0 else None, done.stderr.decode()
+
+    def calls():
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    def page_of(garden_name, name):
+        code, answer, error = garden('read', str(project), garden_name)
+        assert code == 0, error
+        return next(p for p in answer['pages'] if p['page'] == name), answer
+
+    code, _, error = garden('list', str(project), '--claude', str(claude))
+    assert code == 1 and 'usage' in error, 'the claude option belongs to research only'
+    code, _, error = garden('fetch', str(project), 'TEST walks', 'thought-0.md', '--claude', str(claude))
+    assert code == 1 and 'usage' in error, error
+
+    words = 'TEST are cities built for walking any more?\n'
+    code, saved, error = garden('save', str(project), 'TEST walks', words=words.encode())
+    assert code == 0, error
+    thinks = project / 'tink-wiki/gardens/TEST walks/thinks'
+    thought = (thinks / saved['page']).read_bytes()
+    page, _ = page_of('TEST walks', saved['page'])
+    assert page['research'] is None and calls() == [], 'saving researches nothing'
+
+    # Research: the fixed prompt first, the thought in tags, only web tools and Monid, nothing else.
+    code, kept, error = garden('research', str(project), 'TEST walks', saved['page'], *fake)
+    assert code == 0, error
+    [call] = calls()
+    args = call['args']
+    asked = args[-1]
+    assert asked.startswith(PROMPT + '\n\n'), asked
+    assert f'<thought>\n{words}\n</thought>' in asked, asked
+    assert args[args.index('--tools') + 1] == 'WebSearch,WebFetch', args
+    assert args[args.index('--allowedTools') + 1] == 'WebSearch,WebFetch,mcp__monid', args
+    servers = json.loads(args[args.index('--mcp-config') + 1])['mcpServers']
+    assert list(servers) == ['monid'] and servers['monid']['url'] == 'https://mcp.monid.ai/v1', servers
+    for flag in ('--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands'):
+        assert flag in args, (flag, args)
+    assert args[args.index('--setting-sources') + 1] == '', args
+    assert args[args.index('--permission-mode') + 1] == 'dontAsk', args
+    assert call['files'] == [] and not call['cwd'].startswith(str(project)), call
+    assert 'TEST_SECRET' not in call['env'], 'only the named environment reaches Claude Code'
+    assert kept['text'].startswith('## Conclusions') and kept['failed'] is None, kept
+    assert kept['model'] == 'TEST-model' and kept['cut'] is False and kept['running'] is False, kept
+    side = sorted(p.name for p in thinks.iterdir())
+    research_name = 'research-' + saved['page'].split('-', 1)[1]
+    assert side == sorted([saved['page'], research_name]), side
+    assert (thinks / research_name).read_text().startswith(HEADER + '\n'), 'the file says whose words these are'
+    assert (thinks / saved['page']).read_bytes() == thought, "the thought's words never change"
+
+    # The research is beside the thought, never a page.
+    page, answer = page_of('TEST walks', saved['page'])
+    assert len(answer['pages']) == 1 and answer['unreadable'] == 0, answer
+    assert page['research']['text'] == kept['text'], page
+
+    # A running research shows as running, and a second run of the same thought refuses.
+    hold.touch()
+    code, held, _ = garden('save', str(project), 'TEST walks', words=b'TEST hold this thought')
+    background = threading.Thread(target=garden, args=('research', str(project), 'TEST walks', held['page'], *fake))
+    background.start()
+    for _ in range(200):
+        if len(calls()) == 2:
+            break
+        time.sleep(0.05)
+    page, _ = page_of('TEST walks', held['page'])
+    assert page['research']['running'] is True and page['research']['started'], page
+    time.sleep(1.1)  # A later second, so the second run's marker differs from the first.
+    code, _, error = garden('research', str(project), 'TEST walks', held['page'], *fake)
+    assert code == 1 and 'already being researched' in error, error
+    assert len(calls()) == 2, 'a refused run sends nothing'
+    hold.unlink()
+    background.join()
+    page, _ = page_of('TEST walks', held['page'])
+    assert page['research']['running'] is False and page['research']['text'], page
+    assert not any(p.name.endswith('.running') for p in thinks.iterdir()), 'the marker goes when the run ends'
+
+    # A marker left by a run that died long ago does not block a new run.
+    stale = thinks / ('research-' + held['page'].split('-', 1)[1].replace('.md', '.running'))
+    stale.write_text('Started: 2026-01-01T00:00:00Z\n')
+    page, _ = page_of('TEST walks', held['page'])
+    assert page['research']['running'] is False, page
+    code, again, error = garden('research', str(project), 'TEST walks', held['page'], *fake)
+    assert code == 0 and again['failed'] is None, error
+
+    # Failures keep the reason and no text. Running again replaces the failure.
+    code, broken, _ = garden('save', str(project), 'TEST walks', words=b'TEST garbage answer')
+    code, failed, error = garden('research', str(project), 'TEST walks', broken['page'], *fake)
+    assert code == 0 and failed['failed'] == 'Claude Code gave no answer Tinkery can read: TEST login expired', failed
+    assert failed['text'] == '', failed
+    code, long, _ = garden('save', str(project), 'TEST walks', words=b'TEST turns run out')
+    code, turns, _ = garden('research', str(project), 'TEST walks', long['page'], *fake)
+    assert turns['failed'] == 'Claude Code reached its turn limit before an answer.', turns
+    code, gone, _ = garden('research', str(project), 'TEST walks', broken['page'], '--claude', str(root / 'missing'))
+    assert gone['failed'].startswith('Cannot run Claude Code:'), gone
+
+    # Move carries the research with its thought.
+    garden('save', str(project), 'TEST elsewhere', words=b'TEST start')
+    code, _, error = garden('move', str(project), 'TEST walks', saved['page'], 'TEST elsewhere')
+    assert code == 0, error
+    page, _ = page_of('TEST elsewhere', saved['page'])
+    assert page['research']['text'] == kept['text'], page
+    assert not (thinks / research_name).exists(), 'the research left with its thought'
+
+    # Refusals: a decision and an unknown page. Nothing is sent.
+    before = len(calls())
+    code, turned, _ = garden('retype', str(project), 'TEST walks', held['page'], 'decision')
+    for page_name, why in [(turned['page'], 'Only a thought'), ('thought-0.md', 'not in this garden')]:
+        code, _, error = garden('research', str(project), 'TEST walks', page_name, *fake)
+        assert code == 1 and why in error, error
+    assert len(calls()) == before
+    # Turned back, the thought finds its research again.
+    code, back, _ = garden('retype', str(project), 'TEST walks', turned['page'], 'thought')
+    page, _ = page_of('TEST walks', back['page'])
+    assert page['research']['text'], page
+    runs = len(calls())
+
+print(json.dumps({'case': 'garden research', 'live_calls': 0, 'fake_runs': runs}))

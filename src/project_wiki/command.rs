@@ -9,7 +9,9 @@
 //! exact name, a garden that does not exist yet, and a target that keeps the words from another save.
 //! `read` attaches to each thought with an X or YouTube link its fetched text, if one is kept.
 //! `fetch` is the only command that reaches the network, and only for the link in one thought; see
-//! [`super::source`]. `fetchers` says which fetchers answer, and sends nothing.
+//! [`super::source`]. `fetchers` says which fetchers answer, and sends nothing. `research` sends
+//! one thought and the operator's research prompt to Claude Code; see [`super::research`]. `read`
+//! attaches to each thought its research, if one is kept or running.
 
 use super::{ProjectWiki, WikiEntry};
 use crate::repo::Repo;
@@ -22,7 +24,8 @@ pub const USAGE: &str = concat!(
     "tinkery garden save DIR GARDEN < WORDS | tinkery garden move DIR FROM PAGE TO | ",
     "tinkery garden retype DIR GARDEN PAGE decision|thought | ",
     "tinkery garden fetch DIR GARDEN PAGE [--yt-dlp PROGRAM] [--curl PROGRAM] | ",
-    "tinkery garden fetchers [--yt-dlp PROGRAM] [--curl PROGRAM]"
+    "tinkery garden fetchers [--yt-dlp PROGRAM] [--curl PROGRAM] | ",
+    "tinkery garden research DIR GARDEN PAGE [--claude PROGRAM]"
 );
 
 /// Run one `garden` command. `words` is read only by `save`.
@@ -32,17 +35,22 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         yt_dlp: "yt-dlp".into(),
         curl: "curl".into(),
     };
+    let mut claude = "claude".to_owned();
     let mut rest = Vec::new();
     let mut given = args.iter();
     while let Some(arg) = given.next() {
         match arg.as_str() {
             "--yt-dlp" => fetchers.yt_dlp = given.next().ok_or(USAGE)?.clone(),
             "--curl" => fetchers.curl = given.next().ok_or(USAGE)?.clone(),
+            "--claude" => claude = given.next().ok_or(USAGE)?.clone(),
             _ => rest.push(arg.clone()),
         }
     }
-    if rest.len() < args.len()
-        && !matches!(rest.first().map(String::as_str), Some("fetch" | "fetchers"))
+    let fetching = args.iter().any(|a| a == "--yt-dlp" || a == "--curl");
+    let researching = args.iter().any(|a| a == "--claude");
+    let first = rest.first().map(String::as_str);
+    if fetching && !matches!(first, Some("fetch" | "fetchers"))
+        || researching && first != Some("research")
     {
         return Err(USAGE.into());
     }
@@ -87,7 +95,9 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
                                 let kept = wiki.source(garden, &link).ok().flatten();
                                 json!({"from": link.from, "link": link.url, "kept": kept})
                             });
-                            json!({"kind": "thought", "page": page, "saved": saved, "words": words, "source": source})
+                            // Unreadable research shows as none; the thought still reads.
+                            let research = wiki.research(garden, &page).ok().flatten();
+                            json!({"kind": "thought", "page": page, "saved": saved, "words": words, "source": source, "research": research})
                         }
                         WikiEntry::Decision(words) => json!({"kind": "decision", "page": page, "saved": saved, "words": words}),
                         WikiEntry::Goal { session_id, goal } => {
@@ -132,6 +142,9 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
             wiki(directory)?.fetch_source(garden, page, &fetchers)
         }
         ["fetchers"] => Ok(fetchers.ready()),
+        ["research", directory, garden, page] => {
+            wiki(directory)?.run_research(garden, page, &claude)
+        }
         _ => Err(USAGE.into()),
     }
 }
