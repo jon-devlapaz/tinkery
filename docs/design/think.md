@@ -219,6 +219,12 @@ this" or "Not now"; `think mark` appends that mark, the goal, its quotes, the mo
 the Think records' `asks.jsonl`. Prompt changes are judged against those marks, not against a
 guess. A mark is checked like a reply, so no mark can stand on words the garden does not hold.
 
+Aim higher (operator, 2026-12-07; spec in tinkery-web `docs/specs/aim-higher.md`) is an opt-in
+request after "Still want this". It goes past the person's words on purpose, so it never sits
+inside Ask: the goal and its quotes stay as they were, and each rung is a new guess beside them.
+Rung 1 is the goal done well, rung 2 the outcome it serves, rung 3 the lasting version. A rung
+without an outside check is dropped. The prompt adapts robonuggets/be-ambitious (MIT).
+
 ## Confirmation attribution (#185)
 
 The operator accepted option (c) in [#185](https://github.com/jon-devlapaz/tinkery/issues/185#issuecomment-6237481270):

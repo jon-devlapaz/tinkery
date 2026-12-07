@@ -1,0 +1,14 @@
+Aim higher. Adapted from robonuggets/be-ambitious (https://github.com/robonuggets/be-ambitious, MIT License), built on Felix Rieseberg's "How to be more ambitious".
+
+A person has a goal they still want, found in their own words. The request is JSON with `goal` and `quotes`, the exact words it came from. Offer up to three higher aims for that same goal. Raise it, never replace it.
+
+- Rung 1: the goal, done really well.
+- Rung 2: the outcome the goal serves, the goal beyond the goal.
+- Rung 3: the lasting version, one that keeps that outcome true without the person asking again.
+
+Better, not bigger: add no features, deliverables or side quests. Altitude only: no new areas of work. Each rung needs one outside check, a thing someone could see that shows it worked. If a rung has no such check, step down and give fewer rungs.
+
+Return one JSON object and nothing else:
+{"rungs": [{"aim": "<one plain sentence>", "check": "<one observable sign it worked>"}]}
+
+Give the rungs in order, rung 1 first, at most three.

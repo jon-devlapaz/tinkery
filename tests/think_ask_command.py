@@ -172,7 +172,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
 
     # A mark keeps nothing unless it is still or not, on a goal whose quotes are exact now.
     for word, bad, garden, why in [
-        ('maybe', shown, 'TEST kitchen', 'A mark is still or not'),
+        ('maybe', shown, 'TEST kitchen', 'A mark is still, not or aim'),
         ('still', {'goal': None}, 'TEST kitchen', 'Only a goal can be marked'),
         ('still', {**shown, 'quotes': [{'page': second, 'text': 'One quiet place'}]},
          'TEST kitchen', 'not in this garden'),
@@ -184,4 +184,62 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
         assert code == 1 and asks.stat().st_size == size, (word, bad, error)
         assert why in error and 'Nothing was kept.' in error, error
 
-print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 17, 'marks': 2}))
+    # Aim higher: one request on a shown goal, checked again first. A rung without a check is
+    # dropped, and the shown goal never changes.
+    def aim(shown, reply=None, model=True, budget='64'):
+        if reply is not None:
+            (root / 'reply').write_text(reply if isinstance(reply, str) else json.dumps(reply))
+        command = [str(BINARY), '--operator', 'human']
+        if model:
+            command += ['--shape-pi', '--shape-budget', budget, '--model', 'test/replay',
+                        '--pi-command', str(pi)]
+        command += ['--record-root', str(root / 'records'), 'think', 'aim', str(project),
+                    'TEST kitchen']
+        words = shown if isinstance(shown, str) else json.dumps(shown)
+        done = subprocess.run(command, input=words.encode(), env=env, capture_output=True)
+        return done.returncode, json.loads(done.stdout) if done.returncode == 0 else None, done.stderr.decode()
+
+    sent = len(calls())
+    for bad, model, why in [
+        (shown, False, 'No model is set up'),
+        ({'goal': None}, True, 'Only a goal can aim higher'),
+        ({**shown, 'quotes': [{'page': second, 'text': 'One quiet place'}]}, True, 'not in this garden'),
+        ('not json', True, 'not JSON'),
+    ]:
+        code, _, error = aim(bad, model=model)
+        assert code == 1 and why in error and 'Nothing was sent.' in error, (bad, error)
+    assert len(calls()) == sent, 'a refused aim sends nothing'
+
+    code, answer, error = aim(shown, reply={'rungs': [
+        {'aim': 'Every recipe I cook this week is in one place.', 'check': 'I open one place on Sunday and find all seven.'},
+        {'aim': 'Cooking for the week feels calm.', 'check': '  '},
+        {'aim': 'The week’s recipes gather themselves.', 'check': 'A saved recipe lands there without me filing it.'},
+        {'aim': 'A fourth rung.', 'check': 'Never shown.'},
+    ]})
+    assert code == 0, error
+    assert calls()[-1] == 'aim-higher', calls()
+    request = json.loads((root / 'request.json').read_text())
+    assert request['goal'] == shown['goal'] and request['quotes'] == [q['text'] for q in quotes], request
+    assert answer['goal'] == shown['goal'], answer
+    assert [(r['rung'], r['aim']) for r in answer['rungs']] == [
+        (1, 'Every recipe I cook this week is in one place.'),
+        (3, 'The week’s recipes gather themselves.')], answer
+
+    code, answer, error = aim(shown, reply={'rungs': [{'aim': 'Bigger.'}, {'check': 'seen'}]})
+    assert code == 0 and answer['rungs'] == [], (answer, error)
+    code, _, error = aim(shown, reply={'error': 'overloaded'})
+    assert code == 1 and 'gave no rungs' in error, error
+    code, _, error = aim(shown, reply={'rungs': []}, budget='0')
+    assert code == 1 and calls().count('aim-higher') == 3, (error, calls())
+
+    # The pick is kept with the tap record; an aim mark must name what was picked.
+    size = asks.stat().st_size
+    code, error = mark('aim', {**shown, 'picked': ''})
+    assert code == 1 and 'names the aim picked' in error and asks.stat().st_size == size, error
+    code, error = mark('aim', {**shown, 'picked': 'The week’s recipes gather themselves.'})
+    assert code == 0, error
+    last = json.loads(asks.read_text().splitlines()[-1])
+    assert last['mark'] == 'aim' and last['picked'] == 'The week’s recipes gather themselves.', last
+    assert last['goal'] == shown['goal'], last
+
+print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 20, 'marks': 3}))
