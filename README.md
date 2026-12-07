@@ -69,6 +69,9 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   `think mark DIR GARDEN still|not` keeps your mark on a shown goal, read from standard input, as
   one line in the Think records' `asks.jsonl`. It calls no model and keeps nothing unless the
   goal's quotes are still exact.
+  `think aim DIR GARDEN` aims higher on a shown goal you still want: one model request, answered
+  with up to three higher aims, each with a "shows it worked" check. A rung without a check is
+  dropped. The goal and its quotes never change; `think mark … aim` keeps the one you pick.
 - **Tend:** open Tend, pick a goal garden, then open a saved thought, decision or goal.
   Each page states when it was first saved, and a garden lists pages oldest first.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).
