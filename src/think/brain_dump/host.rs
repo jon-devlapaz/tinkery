@@ -4,12 +4,11 @@
 //! A model request runs the host with no tools, prior session, extensions or context files, so
 //! the model sees only the prompt and the words sent. When kept, Pi's session files of a visit
 //! wait in a temporary folder and reach the record root only with the confirmed goal's record;
-//! a visit that ends without confirming keeps nothing. The process boundary (caps, timeout,
+//! a visit that ends without confirming keeps nothing,
+//! and a screenless step keeps none. The process boundary (caps, timeout,
 //! cancellation) and the call budget are shared in [`crate::pi`]; this module adds Think's
 //! instructions and settings. Construction requires a [`CallBudget`]; no request starts once
-//! its limit is reached. Bundled guidance is verbatim from Seed Me
-//! c9d766760dbeac0c05c92108165f9e968bec0a66, between its title and Size gate; no installed
-//! skill is read.
+//! its limit is reached. No installed skill is read.
 use super::*;
 use crate::pi::{CallBudget, Harness};
 use crate::think_record as record;
@@ -58,8 +57,7 @@ enum Kept {
     Waiting(tempfile::TempDir),
     Moved(Option<PathBuf>),
 }
-/// Pi or Claude Code, configured for think's shaping calls: an explicit model, a thinking level,
-/// and the bundled working-draft guidance as standing instructions.
+/// Pi or Claude Code, configured for think's shaping calls: an explicit model and a thinking level.
 pub struct ModelHost {
     harness: Harness,
     program: PathBuf,
@@ -74,8 +72,7 @@ pub struct ModelHost {
 }
 
 impl ModelHost {
-    /// `harness` at `program` with a model it accepts, bundled working-draft guidance and the
-    /// authorized allowance. Starts nothing; zero refuses every request before the host starts.
+    /// `harness` at `program` with a model it accepts and the authorized allowance. Starts nothing; zero refuses every request before the host starts.
     ///
     /// An unbudgeted host cannot be constructed:
     /// ```compile_fail,E0061
@@ -128,6 +125,30 @@ impl ModelHost {
         }
     }
 
+    /// The same model with its own allowance of `calls` responses, for one screenless step. It
+    /// keeps no session files: the step ends before any goal could carry them.
+    pub(crate) fn allowing(&self, calls: usize) -> Self {
+        Self {
+            budget: CallBudget::new(calls),
+            keep: false,
+            ..self.new_session()
+        }
+    }
+
+    /// The hash of the prompts every live reading uses, whichever harness or model sends them.
+    pub(super) fn prompt_hash() -> String {
+        record::hash(&format!(
+            "{}\n{}",
+            reading::prompt(),
+            reading::assemble(review::PROMPT)
+        ))
+    }
+
+    /// The model this host asks, as the person chose it.
+    pub(crate) fn model(&self) -> &str {
+        &self.model
+    }
+
     /// Sets the thinking level; refuses one the harness doesn't name. The default is `low`.
     pub fn with_thinking(mut self, level: &str) -> Result<Self, String> {
         self.harness.check_thinking(level)?;
@@ -135,18 +156,33 @@ impl ModelHost {
         Ok(self)
     }
 
-    fn working_instructions() -> &'static str {
-        include_str!("../working-draft.txt")
-            .split_once("### Shape the working draft")
-            .expect("Bundled working-draft boundary")
-            .1
-    }
-
     fn budget(&self) -> &CallBudget {
         &self.budget
     }
 
-    fn complete(
+    /// One request for Ask this garden, counted against the launch allowance. Keeps no session
+    /// files.
+    pub(super) fn ask_once(&self, input: Vec<u8>, prompt: String) -> Result<String, String> {
+        crate::pi::Call {
+            harness: self.harness,
+            program: self.program.clone(),
+            model: self.model.clone(),
+            thinking: self.thinking.clone(),
+            read_only_tools: false,
+            folder: None,
+            timeout: self.timeout,
+            keep: None,
+        }
+        .complete(
+            &self.budget,
+            "garden_ask",
+            input,
+            prompt,
+            &AtomicBool::new(false),
+        )
+    }
+
+    pub(super) fn complete(
         &self,
         kind: Request,
         input: Vec<u8>,
@@ -202,11 +238,7 @@ impl BoardHost for ModelHost {
             harness: Some(self.harness),
             model: Some(self.model.clone()),
             thinking: (!self.thinking.is_empty()).then(|| self.thinking.clone()),
-            prompt_hash: Some(record::hash(&format!(
-                "{}\n{}",
-                reading::prompt(Self::working_instructions()),
-                reading::assemble(review::PROMPT)
-            ))),
+            prompt_hash: Some(Self::prompt_hash()),
             transcripts: None,
         }
     }
@@ -245,7 +277,7 @@ pub fn read(
     mut call: impl FnMut(Request, Vec<u8>, String) -> Result<String, String>,
 ) -> (Result<Guess, String>, checks::Decision) {
     let started = std::time::Instant::now();
-    let prompt = reading::prompt(ModelHost::working_instructions());
+    let prompt = reading::prompt();
     let mut decision = checks::Decision::new(
         "structure-spans-history",
         checks::Verdict::Pass,

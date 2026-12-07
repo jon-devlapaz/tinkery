@@ -101,7 +101,7 @@ Status omits viewer and snapshot records and opens no network connection; comple
 needs no viewer. The cross-repo journeys run the tink-sdlc commit pinned in
 [`tests/first_task_path.py`](../../tests/first_task_path.py), whose scaffold version must match
 `_system/scaffold.json`.
-Think's working-draft guidance and artifact reference remain bundled verbatim from
+The artifact reference remains bundled verbatim from
 Seed Me `c9d766760dbeac0c05c92108165f9e968bec0a66`; no runtime reads an installed skill.
 The intake change shipped in [tink-sdlc #90](https://github.com/jon-devlapaz/tink-sdlc/issues/90)
 (PR #91). For navigation and copying behavior, read

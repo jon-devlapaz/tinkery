@@ -1,4 +1,5 @@
 //! The think record as a session leaves it: written once by a confirmed save, never before.
+use super::tests::cited;
 
 use super::tests::amend_board;
 use super::*;
@@ -81,7 +82,7 @@ fn stacker_226_replay(sends: usize) -> BrainDump {
     }
     impl BoardHost for Frozen {
         fn reshape(&self, request: BoardRequest, _: &AtomicBool) -> Result<Guess, String> {
-            Guess::decode(
+            cited(
                 &self.candidates[request.sources.len() - 1].to_string(),
                 &request,
                 &mut vec![],

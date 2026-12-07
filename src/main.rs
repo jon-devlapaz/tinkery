@@ -92,10 +92,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             checkout,
             wait_seconds,
         } => return seed_read(args, records, checkout, wait_seconds),
+        launch::Args::Garden(args) => {
+            // A refusal is one plain line on stderr, so another surface can show it as written.
+            match tinkery::project_wiki::command::run(&args, &mut io::stdin()) {
+                Ok(answer) => println!("{}", serde_json::to_string_pretty(&answer)?),
+                Err(reason) => {
+                    eprintln!("Tinkery refused: {reason}");
+                    std::process::exit(1);
+                }
+            }
+            return Ok(());
+        }
         launch::Args::Run(options) => options,
     };
     let (launch, controls) = Launch::resolve(&options)?;
     let snapshot = options.snapshot;
+    if options.think.as_deref() == Some(&["models".to_owned()][..]) {
+        println!("{}", serde_json::to_string_pretty(&controls.choices())?);
+        return Ok(());
+    }
+    if let Some(think) = &options.think {
+        // A refusal is one plain line on stderr, so another surface can show it as written.
+        match launch.think_step(think, &mut io::stdin()) {
+            Ok(answer) => println!("{}", serde_json::to_string_pretty(&answer)?),
+            Err(reason) => {
+                eprintln!("Tinkery refused: {reason}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
     if options.seed.is_none()
         && !snapshot
         && (!io::stdin().is_terminal() || !io::stdout().is_terminal())

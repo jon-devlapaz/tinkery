@@ -3,7 +3,8 @@ use super::*;
 fn reading() -> Value {
     json!({"parts": {"who": "TEST readers", "outcome": "find saved notes", "why": "notes get lost",
         "done_when": "a reader retrieves a saved note", "must": ["keep original words"],
-        "must_not": ["delete notes"]}, "deferred": ["TEST tags later"]})
+        "must_not": ["delete notes"]}, "deferred": ["TEST tags later"],
+        "quotes": {"who": "TEST", "why": "never delete notes"}})
 }
 fn reply(kind: &str, value: Value) -> Value {
     json!({"kind": kind, "text": value.to_string()})

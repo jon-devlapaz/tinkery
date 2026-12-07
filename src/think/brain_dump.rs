@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::{Arc, atomic::AtomicBool};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
+pub(crate) mod ask;
 pub mod board;
 mod filing;
 mod now;
@@ -1772,6 +1773,7 @@ mod reading;
 #[cfg(test)]
 mod record_tests;
 mod review;
+pub(crate) mod step;
 pub use conversation::{Conversation, Presentation};
 #[cfg(test)]
 mod goal_lines_tests;

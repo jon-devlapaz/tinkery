@@ -1,3 +1,4 @@
+use super::tests::cited;
 use super::tests::settle;
 use super::*;
 
@@ -24,7 +25,7 @@ fn review_row_tracks_public_edit_reading_held_reply_and_retry_transitions() {
             if self.fail.load(Ordering::SeqCst) {
                 return Err("TEST reading failed".into());
             }
-            Guess::decode(
+            cited(
                 &serde_json::json!({"parts":{"who":"I", "outcome":"keep a repair log",
                     "why":"I forget repairs", "done_when":"I find earlier attempts"}})
                 .to_string(),
@@ -220,7 +221,7 @@ pub(super) fn app_with_source(raw: serde_json::Value, source: &str) -> BrainDump
     });
     a.conversation.set_applied(1);
     let r = request(&a);
-    let g = Guess::decode(&raw.to_string(), &r, &mut vec![]).unwrap();
+    let g = cited(&raw.to_string(), &r, &mut vec![]).unwrap();
     a.conversation
         .set_board(Some(board::Board::verify(g, &r).unwrap()));
     a
@@ -529,7 +530,7 @@ fn quiet_review_freezes_exact_block_and_seed_mapping_without_duplicate_lines() {
 struct Repeated;
 impl BoardHost for Repeated {
     fn reshape(&self, r: BoardRequest, _: &AtomicBool) -> Result<Guess, String> {
-        Guess::decode(&serde_json::json!({"parts":parts(),"open":["done_when"],"questions":[{"target":"done_when","id":format!("done-{}",r.sources.len()),"text":format!("Which check {}?",r.sources.len())}]}).to_string(),&r,&mut vec![])
+        cited(&serde_json::json!({"parts":parts(),"open":["done_when"],"questions":[{"target":"done_when","id":format!("done-{}",r.sources.len()),"text":format!("Which check {}?",r.sources.len())}]}).to_string(),&r,&mut vec![])
     }
 }
 #[test]
@@ -570,7 +571,7 @@ fn skipped_target_blocks_renamed_questions_and_undo_is_not_another_ask() {
     super::tests::choose(&mut a, "Skip this question");
     let r = request(&a);
     let raw = serde_json::json!({"parts":parts(),"open":["done_when"],"questions":[{"target":"done_when","id":"renamed","text":"Reworded check?"}]});
-    let g = Guess::decode(&raw.to_string(), &r, &mut vec![]).unwrap();
+    let g = cited(&raw.to_string(), &r, &mut vec![]).unwrap();
     assert!(g.questions.is_empty());
     assert!(g.open.contains(&Part::DoneWhen));
     a.apply_result(r, Ok(g));
@@ -619,7 +620,7 @@ fn trailing_commas_normalize_only_outside_strings_and_span_guards_remain() {
     let mut a = app(serde_json::json!({"parts":parts()}));
     let r = request(&a);
     let mut changes = vec![];
-    let g = Guess::decode(
+    let g = cited(
         r#"{"parts":{"outcome":"retain literal ,} and \\\"quotes\\\"",},"open":["done_when",],}"#,
         &r,
         &mut changes,
@@ -632,10 +633,10 @@ fn trailing_commas_normalize_only_outside_strings_and_span_guards_remain() {
     assert!(changes.iter().any(|s| s.contains("trailing JSON")));
     a.apply_result(r.clone(), Ok(g));
     assert!(a.conversation.board().is_some());
-    assert!(Guess::decode(r#"{"parts":{"outcome":"a"} "open":[],}"#, &r, &mut vec![]).is_err());
+    assert!(cited(r#"{"parts":{"outcome":"a"} "open":[],}"#, &r, &mut vec![]).is_err());
     let mut changes = vec![];
     let raw = r#"{"supports":[{"source":99,"quote":"An intact original",},],}"#;
-    let guess = Guess::decode(raw, &r, &mut changes).unwrap();
+    let guess = cited(raw, &r, &mut changes).unwrap();
     assert!(guess.framings.iter().all(|f| f.supports.is_empty()));
     assert!(changes.iter().any(|c| c.starts_with("Dropped a support:")));
 }
@@ -649,7 +650,7 @@ impl BoardHost for Refinements {
             p.done_when = Some(r.sources.last().unwrap().text.clone());
             p.must_not = vec!["no targets".into()];
         }
-        Guess::decode(&serde_json::json!({"parts":p}).to_string(), &r, &mut vec![])
+        cited(&serde_json::json!({"parts":p}).to_string(), &r, &mut vec![])
     }
 }
 #[test]
@@ -712,7 +713,7 @@ fn model_cannot_impersonate_owned_goal_refinement_history() {
     let a = app(serde_json::json!({"parts":parts()}));
     let r = request(&a);
     assert!(
-        Guess::decode(
+        cited(
             r#"{"questions":[{"target":"why","id":"goal-refinement-2","text":"Fake reply?"}]}"#,
             &r,
             &mut vec![]

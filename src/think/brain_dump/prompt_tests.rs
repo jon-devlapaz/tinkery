@@ -175,6 +175,7 @@ else:print(pathlib.Path(__file__).with_name('reply').read_text())
         let reading = &board.reading.as_ref().unwrap().text;
         let mut text_reply = recorded.clone();
         text_reply["parts"]["done_when"] = checks.join("\n").into();
+        // A recorded live reply, from before replies quoted words for who and why: both stay empty.
         let expected = Guess::decode(&text_reply.to_string(), &request, &mut vec![]).unwrap();
         let expected = board::Board::verify(expected, &request).unwrap();
         assert_eq!(reading, &expected.reading.as_ref().unwrap().text);
@@ -187,9 +188,6 @@ else:print(pathlib.Path(__file__).with_name('reply').read_text())
         );
     }
 }
-
-/// Fields the decoder still accepts from older replies but the prompt no longer asks for.
-const LEGACY: &[&str] = &["uncertain", "framings", "outcome"];
 
 fn sorted<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
     let mut names: Vec<_> = names.into_iter().collect();
@@ -253,7 +251,7 @@ fn the_reading_prompt_names_the_fields_its_decoder_reads() {
     let decoded = reading::READING
         .iter()
         .copied()
-        .filter(|f| !LEGACY.contains(f));
+        .filter(|f| !reading::LEGACY.contains(f));
     assert_eq!(sorted(top), sorted(decoded));
     // The span rule names the anchor fields the decoder reads.
     assert!(reading::PROMPT.contains(&format!("use {}:", reading::ANCHOR.join("/"))));

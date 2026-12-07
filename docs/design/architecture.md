@@ -56,7 +56,7 @@ detail. [The architecture check](../../tests/architecture.rs) fails if this tabl
 | `model_setup` | shared | The saved model setup and its one parser for file and flags. |
 | `pi` | shared | The one place a model host starts, Pi or Claude Code, and the budget every request counts against. |
 | `process` | shared | Bounded child processes and the background task that owns one. |
-| `project_wiki` | shared | Locate a project's wiki and file or read a Think in a named goal garden. Opening the wiki writes nothing. |
+| `project_wiki` | shared | Locate a project's wiki and file or read a Think in a named goal garden, also as JSON through `tinkery garden`. Opening the wiki writes nothing. A page moves or turns without changing ([0006](../decisions/0006-garden-pages-move-and-turn.md)). |
 | `regular_file` | shared | The one door for opening files on disk. `clippy.toml` forbids `std::fs` opens and reads elsewhere. |
 | `repo` | shared | Finding the Git repository Tinkery started in. |
 | `sdlc` | shared | tink-sdlc's API 1 in one named checkout. No Tinkery session or seed rules. |

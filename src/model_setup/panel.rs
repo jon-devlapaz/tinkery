@@ -81,6 +81,43 @@ impl Controls {
         self
     }
 
+    /// The models another surface may offer, as JSON: the saved harness and model, and each
+    /// harness's models. Lists Pi's models offline; calls no model and writes nothing.
+    pub fn choices(&self) -> serde_json::Value {
+        let saved = self
+            .saved
+            .as_ref()
+            .ok()
+            .and_then(Option::as_ref)
+            .filter(|s| !s.model.is_empty());
+        let harnesses = Harness::ALL
+            .iter()
+            .map(|&harness| {
+                let (models, failed) = match (harness, &self.pi) {
+                    (Harness::Pi, Some(program)) => match crate::pi::pi_models(program) {
+                        Ok(models) => (models, None),
+                        Err(why) => (vec![], Some(why)),
+                    },
+                    (Harness::Pi, None) => (vec![], Some("No Pi to list models with.".to_owned())),
+                    _ => (
+                        harness.models().iter().map(|m| (*m).to_owned()).collect(),
+                        None,
+                    ),
+                };
+                serde_json::json!({
+                    "harness": harness,
+                    "label": harness.label(),
+                    "models": models,
+                    "failed": failed,
+                })
+            })
+            .collect::<Vec<_>>();
+        serde_json::json!({
+            "saved": saved.map(|s| serde_json::json!({"harness": s.harness, "model": s.model})),
+            "harnesses": harnesses,
+        })
+    }
+
     /// For an agent operator: the panel shows the setup but refuses to save or add runs.
     pub fn for_agent(mut self) -> Self {
         self.agent = true;

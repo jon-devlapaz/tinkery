@@ -1,7 +1,8 @@
 # Web app
 
-Status: proposed with [decision 0005](../decisions/0005-mobile-first-web-app.md). Nothing here
-is shipped or accepted. Read [the constitution](../yohaku.md) first.
+Status: the direction is accepted in [decision 0005](../decisions/0005-mobile-first-web-app.md).
+The plan below is a proposal; [tinkery-web](https://github.com/jon-devlapaz/tinkery-web) holds what
+ships. Read [the constitution](../yohaku.md) first.
 
 ## Shape of it
 

@@ -46,6 +46,34 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   In a Git project, Enter saves fresh words at once in the garden you saved in last. The first save names a garden.
   Then F1 can move the save, make it a decision, or clarify it into a goal.
   A saved thought keeps your exact words. A confirmed goal also keeps its private session and Think record.
+- **Gardens as JSON:** `tinkery garden list DIR`, `garden read DIR GARDEN` and `garden save DIR GARDEN`
+  serve the project's gardens to another surface, such as the web app. `save` files the exact
+  words from standard input as a thought. A repeated save keeps the first page. Reads write nothing.
+  `garden move DIR FROM PAGE TO` moves a thought or decision to another existing garden, and
+  `garden retype DIR GARDEN PAGE decision|thought` turns it. Words and first-saved time never change.
+- **Think on a thought, without a screen:** `tinkery --operator human think step DIR GARDEN PAGE ACTION`
+  runs one action on one kept thought and prints where Think is as JSON. `read` sends the thought's
+  exact words, `answer QUESTION` sends the answer on standard input, and each makes one reading with
+  the saved model. `look`, `skip QUESTION` and `shown REVISION` call no model. An answer or skip names
+  the question it is for. The thought's question and guess wait in `think-waiting` beside the Think
+  records until `discard`, which works even when they no longer replay. `confirm REVIEW_SHA256` with
+  `confirm` on standard input saves the whole review the page showed, in the thought's own garden,
+  and adds no thought.
+  `tinkery think models` lists the saved model and the models Pi and Claude Code offer, calling
+  no model. A step can name its own with `--shape-pi --harness H --model M`; that writes nothing to
+  the saved setup. Each reading keeps the model that made it, and confirming needs no model.
+- **Ask this garden:** `tinkery --operator human think ask DIR GARDEN` sends that garden's thoughts,
+  your exact words, in one model request with the saved model. It prints either no goal, or one goal
+  guess with the exact thoughts that point to it. Tinkery refuses any quote that is not an exact span
+  of a thought in that garden, and shows nothing of a refused reply. It writes nothing.
+  `think mark DIR GARDEN still|not` keeps your mark on a shown goal, read from standard input, as
+  one line in the Think records' `asks.jsonl`. It calls no model and keeps nothing unless the
+  goal's quotes are still exact.
+  `think aim DIR GARDEN` aims higher on a shown goal you still want: one model request, answered
+  with up to three higher aims, each with a "shows it worked" check. A rung without a check is
+  dropped. The goal and its quotes never change; `think mark … aim` keeps the one you pick.
+  Marks are `still`, `not`, `wrong` ("Not what I meant") or `aim`. `think last DIR GARDEN` reads
+  back the last kept answer and its pick with no model call, while its quotes are still exact.
 - **Tend:** open Tend, pick a goal garden, then open a saved thought, decision or goal.
   Each page states when it was first saved, and a garden lists pages oldest first.
   Each project has one [tink-wiki](docs/design/shape-and-handoff.md#project-wiki-and-goal-gardens).

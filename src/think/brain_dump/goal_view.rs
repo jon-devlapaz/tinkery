@@ -33,6 +33,33 @@ pub(super) struct Affirmation {
     pub confirmation: crate::confirmation::GoalConfirmation,
 }
 impl Affirmation {
+    /// The displayed `goal` of `board`, frozen with everything `conversation` heard, for review.
+    pub(super) fn of(
+        conversation: &Conversation,
+        board: &board::Board,
+        goal: &str,
+        confirmation: crate::confirmation::GoalConfirmation,
+    ) -> Self {
+        let (unresolved, unresolved_notes) = conversation.review_context();
+        Self {
+            goal: goal.to_owned(),
+            parts: board.parts.clone(),
+            other_goals: board.other_goals.clone(),
+            deferred: board.deferred.clone(),
+            outcome: board.parts.done_when.clone().unwrap_or_default(),
+            options: board
+                .alternatives
+                .iter()
+                .map(board::Candidate::wire)
+                .collect(),
+            sources: conversation.sources().to_vec(),
+            answered: conversation.settled().to_vec(),
+            decisions: board.decisions.clone(),
+            unresolved,
+            unresolved_notes,
+            confirmation,
+        }
+    }
     /// What the ledger records: the originals verbatim, and think's questions as provisional context.
     /// Think's question IDs stay out: Shape would read them as ledger node IDs it cannot link.
     pub(super) fn affirmed(&self) -> seed_me::Affirmed {
@@ -212,19 +239,14 @@ impl BrainDump {
             transcripts: self.host.keep_transcripts(root),
             ..self.host.origin()
         };
-        record::write_with_context(
+        write_record(
             root,
-            &record::Session {
-                origin: &origin,
-                turns: self.conversation.turns(),
-                checks: checks::recorded(&self.diagnostics()),
-                goal: &affirmation.goal,
-                seed_me_session: &receipt.session,
-                repo: self.handoff.repo.as_ref().map(crate::repo::Repo::root),
-                confirmed: std::time::SystemTime::now(),
-            },
-            &affirmation.confirmation,
-            Some(self.conversation.reading_context()),
+            &origin,
+            &self.conversation,
+            &self.diagnostics(),
+            affirmation,
+            receipt,
+            self.handoff.repo.as_ref(),
         )
     }
     /// Opens review on the displayed goal, frozen as shown. Refused, with a visible reason, in
@@ -245,22 +267,12 @@ impl BrainDump {
                 return;
             }
         };
-        let goal = goal.to_owned();
-        let (unresolved, unresolved_notes) = self.conversation.review_context();
-        let affirmation = Affirmation {
+        let affirmation = Affirmation::of(
+            &self.conversation,
+            g,
             goal,
-            parts: g.parts.clone(),
-            other_goals: g.other_goals.clone(),
-            deferred: g.deferred.clone(),
-            outcome: g.parts.done_when.clone().unwrap_or_default(),
-            options: g.alternatives.iter().map(board::Candidate::wire).collect(),
-            sources: self.conversation.sources().to_vec(),
-            answered: self.conversation.settled().to_vec(),
-            decisions: g.decisions.clone(),
-            unresolved,
-            unresolved_notes,
-            confirmation: self.handoff.confirmation.clone(),
-        };
+            self.handoff.confirmation.clone(),
+        );
         if self.screen.overlay.covers() {
             self.screen.show(Overlay::None);
         }
@@ -436,6 +448,32 @@ impl BrainDump {
         }
         false
     }
+}
+/// Write the think record of `conversation`, whose `affirmation` was just saved as `receipt`:
+/// every turn, every check, and the goal exactly as confirmed.
+pub(super) fn write_record(
+    root: &Path,
+    origin: &record::Origin,
+    conversation: &Conversation,
+    checks: &[checks::Decision],
+    affirmation: &Affirmation,
+    receipt: &Receipt,
+    repo: Option<&crate::repo::Repo>,
+) -> Result<record::WrittenRecord, String> {
+    record::write_with_context(
+        root,
+        &record::Session {
+            origin,
+            turns: conversation.turns(),
+            checks: checks::recorded(checks),
+            goal: &affirmation.goal,
+            seed_me_session: &receipt.session,
+            repo: repo.map(crate::repo::Repo::root),
+            confirmed: std::time::SystemTime::now(),
+        },
+        &affirmation.confirmation,
+        Some(conversation.reading_context()),
+    )
 }
 pub(super) fn render_declaration(frame: &mut Frame, app: &BrainDump, start: u16, palette: Palette) {
     let declaration = match app.goal_confirmation() {

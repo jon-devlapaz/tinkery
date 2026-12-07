@@ -1,4 +1,5 @@
 use super::readiness_tests::{app, app_with_source, parts};
+use super::tests::cited;
 use super::tests::settle;
 use super::*;
 
@@ -358,7 +359,7 @@ fn repeated_subjects_and_uncited_supports_are_not_fabricated_citations() {
         layout: vec![],
     };
     let mut changes = vec![];
-    let guess = Guess::decode(
+    let guess = cited(
         r#"{"supports":[{"source":99,"quote":"invented"}]}"#,
         &r,
         &mut changes,
@@ -383,7 +384,7 @@ fn fact_and_owned_history_guards_run_before_question_priority_filtering() {
         settled: vec![],
         layout: vec![],
     };
-    let mut g = Guess::decode(
+    let mut g = cited(
         r#"{"parts":{"who":"I","outcome":"return"}}"#,
         &r,
         &mut vec![],
@@ -451,7 +452,7 @@ impl BoardHost for Change {
         if r.sources.len() > 1 && !self.same {
             p.why = Some("a different problem".into());
         }
-        Guess::decode(&serde_json::json!({"parts":p}).to_string(), &r, &mut vec![])
+        cited(&serde_json::json!({"parts":p}).to_string(), &r, &mut vec![])
     }
 }
 #[test]

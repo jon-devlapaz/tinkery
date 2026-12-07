@@ -32,8 +32,8 @@ assert all(flag in sys.argv for flag in required)
 assert 'PI_SESSION_FILE' not in os.environ
 assert 'PI_SESSION_ID' not in os.environ
 instructions = sys.argv[sys.argv.index('--system-prompt') + 1]
-assert 'Distill whatever arrived' in instructions
-assert 'DO NOT RUN THIS LATER STEP' not in instructions
+assert 'provisional sensemaking partner' in instructions
+assert 'keep, cut, or reshape' not in instructions
 assert sys.argv[sys.argv.index('--thinking') + 1] == 'low'
 assert sys.argv[sys.argv.index('--model') + 1] == 'anthropic/claude-haiku-4-5'
 data = json.load(sys.stdin)
@@ -54,7 +54,7 @@ print('done')
         .is_err()
     );
     let before = std::fs::read_dir(directory.path()).unwrap().count();
-    let prompt = ModelHost::working_instructions().to_owned();
+    let prompt = reading::prompt();
     let output = host
         .complete(
             Request::Shaping,

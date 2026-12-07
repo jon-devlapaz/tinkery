@@ -1,6 +1,10 @@
-# 0005: Proposed: Tinkery becomes a mobile-first web app, and the terminal UI goes
+# 0005: Tinkery becomes a mobile-first web app, and the terminal UI goes
 
-Status: proposed. It waits for the operator's acceptance of this record. Date: 2026-12-03.
+Status: accepted. Date: 2026-12-03. Accepted 2026-12-07: the operator answered "yes" to
+"merge decision 0005, which makes the web app the face and drops the terminal UI. Then hold new
+features for one week of real phone use."
+
+From acceptance, agents add no new terminal-UI work. Terminal-only issues are kept, not fixed.
 
 ## Decision
 

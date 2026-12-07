@@ -100,6 +100,11 @@ an exact, grapheme-safe span. A goal support that fails this is dropped and note
 and the reading stands, because supports only highlight the person's words (operator decision
 on [#1182](https://github.com/jon-devlapaz/tinkery/issues/1182)). No other source-ID coercion or citation inference runs;
 recorded raw replies and operator originals stay unchanged.
+Who and why stand only on the person's words: a reading keeps each only when its `quotes`
+entry is an exact substring of a source, or when the previous reading already held the same line.
+Otherwise the part stays empty, is named missing, and Why notes it. The 2026-12-04 Think eval
+found every prompt writing an unstated "For: me" or Why. Text before the reading may hold a
+brace; the reading starts at the first brace that parses into one.
 
 ### Suggested answers
 
@@ -198,6 +203,30 @@ Below 80×24, the size warning holds review input and scrolling; no new save can
 Resize is painted before queued keys and paste resume; mouse events from the old layout are ignored.
 Existing input, goal and attribution stay intact;
 a save already started finishes normally, including a requested return to the menu.
+
+## Ask this garden
+
+A single dump never becomes a goal by itself: goals come out of a garden once its thoughts point to
+one (operator, 2026-12-06). `think ask DIR GARDEN` is the one request for that. It sends only the
+garden's thoughts, never its decisions or goals, and answers with no goal or one goal guess plus the
+quotes behind it. Links between thoughts show only as those quotes; there is no separate list of
+connections. The engine keeps a quote only when it is an exact, non-blank span of the thought on
+the page it names, and refuses the whole reply otherwise, so a paraphrase never reads as the
+person's words. It writes nothing; the person decides what to keep.
+
+Real use is the eval (operator, 2026-12-07). Under a shown goal the person can mark "Still want
+this" or "Not now"; `think mark` appends that mark, the goal, its quotes, the model and the time to
+the Think records' `asks.jsonl`. Prompt changes are judged against those marks, not against a
+guess. A mark is checked like a reply, so no mark can stand on words the garden does not hold.
+A third mark, "Not what I meant" (`wrong`), keeps a misreading apart from a goal that is read
+right but not wanted now (operator, 2026-12-07). `think last` shows the kept answer again on
+return, so a goal never has to be bought twice; it hides once its quotes stop being exact.
+
+Aim higher (operator, 2026-12-07; spec in [tinkery-web](https://github.com/jon-devlapaz/tinkery-web/blob/main/docs/specs/aim-higher.md)) is an opt-in
+request after "Still want this". It goes past the person's words on purpose, so it never sits
+inside Ask: the goal and its quotes stay as they were, and each rung is a new guess beside them.
+Rung 1 is the goal done well, rung 2 the outcome it serves, rung 3 the lasting version. A rung
+without an outside check is dropped. The prompt adapts robonuggets/be-ambitious (MIT).
 
 ## Confirmation attribution (#185)
 

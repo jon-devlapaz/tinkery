@@ -13,9 +13,9 @@ use unicode_segmentation::UnicodeSegmentation;
 /// The reading prompt as written: one rule per line, with notes on why. See its header.
 pub(super) const PROMPT: &str = include_str!("prompts/reading.txt");
 
-/// The system prompt for one shaping call, with the bundled shaping guidance in its place.
-pub(super) fn prompt(seed_me_shaping: &str) -> String {
-    assemble(PROMPT).replace("{seed_me_shaping}", seed_me_shaping)
+/// The system prompt for one shaping call.
+pub(super) fn prompt() -> String {
+    assemble(PROMPT)
 }
 
 pub(super) use crate::pi::assemble;
@@ -37,7 +37,10 @@ pub(super) const READING: &[&str] = &[
     "questions",
     "alternatives",
     "decisions",
+    "quotes",
 ];
+/// The fields older replies carried. The decoder still reads them; the prompt no longer asks.
+pub(super) const LEGACY: &[&str] = &["uncertain", "framings", "outcome"];
 /// The fields of one decision. The decision review adds a question to these.
 pub(super) const DECISION: &[&str] = &["part", "text", "answers", "question", "suggestion"];
 /// The fields of one question.
@@ -497,6 +500,35 @@ fn reviewed(
         changes.push("Legacy uncertainty flag ignored as a count/authority signal; all readings remain provisional".into());
     }
     let mut parts = read_parts(obj.get("parts"), changes)?;
+    // Think eval 2026-12-04: every prompt wrote "For: me" or a Why the person never gave. Who and
+    // why stand only on the person's exact words; a line carried from the previous reading has
+    // already stood on them.
+    let quotes = obj.get("quotes").and_then(serde_json::Value::as_object);
+    for part in [Part::Who, Part::Why] {
+        let Some(line) = parts.get(part).map(str::to_owned) else {
+            continue;
+        };
+        let quoted = quotes
+            .and_then(|q| q.get(part.name()))
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|q| {
+                !q.trim().is_empty() && request.sources.iter().any(|s| s.text.contains(q))
+            });
+        let kept = request
+            .previous
+            .as_ref()
+            .is_some_and(|p| p.parts.get(part) == Some(line.as_str()));
+        if !quoted && !kept {
+            match part {
+                Part::Who => parts.who = None,
+                _ => parts.why = None,
+            }
+            changes.push(format!(
+                "Left {} empty: the reply quoted none of the person's words for {line:?}",
+                part.name()
+            ));
+        }
+    }
     // Round 3 dogfood: a refinement left out "why" and the settled Why line vanished. A part the
     // reply leaves out keeps the previous reading's words; an explicit null or "" still clears it.
     if let (Some(previous), Some(given)) = (
@@ -879,10 +911,8 @@ pub(super) fn read(raw: &str, changes: &mut Vec<String>) -> Result<serde_json::V
         }
     };
     let text = raw.trim();
-    let start = text.find('{').unwrap_or(0);
-    let body = &text[start..];
-    let (value, rest) = match first(body) {
-        Ok((value, end)) => (value, body[end..].trim().to_owned()),
+    let parse = |body: &str| match first(body) {
+        Ok((value, end)) => Ok((value, body[end..].trim().to_owned(), false)),
         Err(original) => {
             let normalized = without_trailing_commas(body);
             if normalized == body {
@@ -890,12 +920,40 @@ pub(super) fn read(raw: &str, changes: &mut Vec<String>) -> Result<serde_json::V
             }
             let (value, end) =
                 first(&normalized).map_err(|e| format!("Unreadable board response: {e}"))?;
-            changes.push(
-                "Removed trailing JSON collection comma outside strings; raw retained".into(),
-            );
-            (value, normalized[end..].trim().to_owned())
+            Ok((value, normalized[end..].trim().to_owned(), true))
         }
     };
+    // Prose before the object may hold a brace, such as a quoted `{name}`. Then the object starts
+    // at a later brace that parses into a reading, never a fragment nested in a broken one. An
+    // unreadable reply names the first brace's fault.
+    let reading = |value: &serde_json::Value| {
+        value.as_object().is_some_and(|o| {
+            READING
+                .iter()
+                .filter(|key| !LEGACY.contains(key))
+                .any(|key| o.contains_key(*key))
+        })
+    };
+    let mut starts = text.match_indices('{').map(|(i, _)| i);
+    let mut start = starts.next().unwrap_or(0);
+    let (value, rest, normalized) = match parse(&text[start..]) {
+        Ok(read) => read,
+        Err(error) => starts
+            .find_map(|i| {
+                parse(&text[i..])
+                    .ok()
+                    .filter(|read| reading(&read.0))
+                    .map(|read| (i, read))
+            })
+            .map(|(i, read)| {
+                start = i;
+                read
+            })
+            .ok_or(error)?,
+    };
+    if normalized {
+        changes.push("Removed trailing JSON collection comma outside strings; raw retained".into());
+    }
     // Prose may hold braces, such as a TOML inline table; only a second JSON object is refused.
     if rest
         .find('{')

@@ -1,5 +1,6 @@
 //! Confirmation provenance controls: declared identity is not authentication or permission.
 use super::readiness_tests::{app, parts};
+use super::tests::cited;
 use super::*;
 
 #[test]
@@ -8,7 +9,7 @@ fn first_review_frame_names_the_current_read_requirement() {
     struct Host(bool);
     impl BoardHost for Host {
         fn reshape(&self, request: BoardRequest, _: &AtomicBool) -> Result<Guess, String> {
-            Guess::decode(
+            cited(
                 &serde_json::json!({"parts": {
                     "who":"I", "outcome":"keep a repair log",
                     "why": if self.0 { "Long TEST review. ".repeat(100) } else { "I forget repairs".into() },
@@ -594,7 +595,7 @@ fn the_review_cursor_follows_the_typed_word_whether_or_not_who_is_named() {
             if self.0 {
                 parts["who"] = "I".into();
             }
-            Guess::decode(
+            cited(
                 &serde_json::json!({ "parts": parts }).to_string(),
                 &request,
                 &mut vec![],
