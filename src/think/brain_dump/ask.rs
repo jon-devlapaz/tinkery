@@ -88,8 +88,8 @@ pub(crate) fn aim(
     Ok(json!({"garden": garden, "goal": checked["goal"], "rungs": kept, "model": host.model()}))
 }
 
-/// Keep `mark` on a goal shown for `garden`: "still" or "not", or "aim" with the `picked` text
-/// (the goal itself or a rung). `shown` is the answer's JSON. Appends one line to
+/// Keep `mark` on a goal shown for `garden`: "still", "not" or "wrong", or "aim" with the `picked`
+/// text (the goal itself or a rung) and, if given, its `check`. `shown` is the answer's JSON. Appends one line to
 /// `records/asks.jsonl` and returns it.
 pub(crate) fn mark(
     wiki: &ProjectWiki,
@@ -198,7 +198,10 @@ pub(crate) fn last(
                 );
             }
             Some("aim") => {
-                if let Some(kept) = kept.as_mut().filter(|k| k["goal"] == line["goal"]) {
+                if let Some(kept) = kept
+                    .as_mut()
+                    .filter(|k| k["mark"] == "still" && k["goal"] == line["goal"])
+                {
                     kept["pick"] = json!({"aim": line["picked"], "check": line["check"]});
                 }
             }

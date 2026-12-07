@@ -170,7 +170,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
     assert asks.stat().st_mode & 0o777 == 0o600, oct(asks.stat().st_mode)
     assert tree(project) == {k: v for k, v in before.items() if k.startswith(str(project))}, 'a mark writes nothing to the garden'
 
-    # A mark keeps nothing unless it is still or not, on a goal whose quotes are exact now.
+    # A mark keeps nothing unless it is still, not, wrong or aim, on a goal whose quotes are exact now.
     for word, bad, garden, why in [
         ('maybe', shown, 'TEST kitchen', 'A mark is still, not, wrong or aim'),
         ('still', {'goal': None}, 'TEST kitchen', 'Only a goal can be marked'),
@@ -253,12 +253,15 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
     sent = len(calls())
     kept = last()
     assert kept['mark'] == 'not' and kept['goal'] == shown['goal'] and kept['quotes'] == quotes, kept
-    assert kept['pick'] == {'aim': 'The week’s recipes gather themselves.', 'check': None}, kept
+    assert kept['pick'] is None, 'a pick shows only on a goal you still want'
     code, error = mark('wrong', shown)
     assert code == 0, error
     assert last()['mark'] == 'wrong' and last()['pick'] is None, last()
+    code, error = mark('still', shown)
+    assert code == 0, error
     code, error = mark('aim', {**shown, 'picked': 'Every recipe in one place.', 'check': '  I find all seven on Sunday. '})
     assert code == 0, error
+    assert last()['mark'] == 'still', last()
     assert last()['pick'] == {'aim': 'Every recipe in one place.', 'check': 'I find all seven on Sunday.'}, last()
     assert last('TEST garage') == {'goal': None}, last('TEST garage')
     marks_before = asks.read_text()
@@ -267,4 +270,4 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
     assert last() == {'goal': None}, 'a quote that is no longer a thought hides the kept answer'
     assert len(calls()) == sent and asks.read_text() == marks_before, 'reading back sends and writes nothing'
 
-print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 20, 'marks': 5}))
+print(json.dumps({'journey': 'think ask', 'provider': 'stub', 'requests': 20, 'marks': 6}))
