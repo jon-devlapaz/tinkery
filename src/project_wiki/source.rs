@@ -317,7 +317,10 @@ pub(super) fn read(page: &str) -> Value {
 
 /// Run `command`, killing it past `limit`. Its output goes to unnamed files, never pipes, so a long
 /// answer cannot stall it.
-fn finish(mut command: Command, limit: Duration) -> Result<std::process::Output, String> {
+pub(super) fn finish(
+    mut command: Command,
+    limit: Duration,
+) -> Result<std::process::Output, String> {
     use std::io::{Read, Seek};
     let mut out = tempfile::tempfile().map_err(|e| e.to_string())?;
     let mut err = tempfile::tempfile().map_err(|e| e.to_string())?;

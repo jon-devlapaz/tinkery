@@ -18,6 +18,7 @@ use std::{
 };
 
 pub mod command;
+mod research;
 pub(crate) mod source;
 mod storage;
 #[cfg(test)]
@@ -361,7 +362,7 @@ impl ProjectWiki {
     /// words and first-saved stamp stay. Refuses goals, a page not listed by that exact name, and
     /// a target that already keeps these words from another save.
     /// A thought's fetched text moves with it: the target gets a copy, and the source garden keeps
-    /// its own for any other thought with the same link.
+    /// its own for any other thought with the same link. Its research moves with it too.
     pub(crate) fn move_page(&self, from: &str, page: &str, to: &str) -> Result<(), String> {
         if from == to {
             return Err("The page is already in that garden. Nothing moved.".into());
@@ -384,13 +385,39 @@ impl ProjectWiki {
                 Err(e) => return Err(format!("Cannot read the fetched text: {e}. Nothing moved.")),
             }
         }
+        // A run still going would keep its answer in the garden the thought left.
+        if storage::read_page(&source, &research::marker(page))
+            .is_ok_and(|m| research::live(&m).is_some())
+        {
+            return Err(
+                "This thought is being researched. Move it when the research ends. Nothing moved."
+                    .into(),
+            );
+        }
+        // A thought's research goes with it: copied first, so a failed move loses nothing.
+        let research = research::filename(page);
+        let carried = match storage::read_page(&source, &research) {
+            Ok(text) => match storage::publish(&target, &research, &text) {
+                Ok(_) => true,
+                // The target keeps other research for these words; the source keeps its own.
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
+                Err(e) => return Err(format!("Cannot move the research: {e}. Nothing moved.")),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(format!("Cannot read the research: {e}. Nothing moved.")),
+        };
         storage::relink(&source, &target, page).map_err(|e| match e.kind() {
             std::io::ErrorKind::AlreadyExists => format!(
                 "{} already keeps these words from another save. Nothing moved.",
                 crate::shown_line(to)
             ),
             _ => format!("Cannot move the page: {e}"),
-        })
+        })?;
+        if carried && matches!(entry, WikiEntry::Thought(_)) {
+            // The target keeps its copy; the source copy only names a page that left.
+            let _ = storage::withdraw(&source, &research);
+        }
+        Ok(())
     }
 
     /// The fetched text for `link` in `garden`, if a fetch has kept one. Reading writes nothing.
@@ -444,6 +471,98 @@ impl ProjectWiki {
             Err(e) => Err(format!("Cannot keep the fetched text: {e}")),
             Ok(_) => Ok(source::read(&text)),
         }
+    }
+
+    /// The research kept for the thought `page`, if any, and whether a run is going. Reading writes
+    /// nothing.
+    pub(crate) fn research(
+        &self,
+        garden: &str,
+        page: &str,
+    ) -> Result<Option<serde_json::Value>, String> {
+        let Some(directory) = self.thinks(garden, false)? else {
+            return Ok(None);
+        };
+        let optional = |name: &str| match storage::read_page(&directory, name) {
+            Ok(text) => Ok(Some(text)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("Cannot read the research: {e}")),
+        };
+        let kept = optional(&research::filename(page))?.map(|text| research::read(&text));
+        let running = optional(&research::marker(page))?.and_then(|m| research::live(&m));
+        Ok(match (kept, running) {
+            (Some(mut kept), Some(_)) => {
+                kept["running"] = true.into();
+                Some(kept)
+            }
+            (None, Some(started)) => Some(serde_json::json!({"running": true, "started": started})),
+            (kept, None) => kept,
+        })
+    }
+
+    /// Run the operator's research prompt on the thought `page` through `claude`, and keep the
+    /// answer beside the thought, replacing an earlier one. A failed run keeps its reason.
+    pub(crate) fn run_research(
+        &self,
+        garden: &str,
+        page: &str,
+        claude: &str,
+    ) -> Result<serde_json::Value, String> {
+        let directory = self.existing(garden)?;
+        let words = match self.movable(&directory, page)? {
+            (_, WikiEntry::Thought(words)) => words,
+            _ => return Err("Only a thought is researched. Nothing was sent.".into()),
+        };
+        let started = format!(
+            "{}Z",
+            crate::calendar::utc(std::time::SystemTime::now(), ':').0
+        );
+        let marker = research::marker(page);
+        let busy = "This thought is already being researched. Nothing was sent.";
+        match storage::publish(&directory, &marker, &research::marking(&started)) {
+            Ok(true) => {}
+            Ok(false) => return Err(busy.into()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let old = storage::read_page(&directory, &marker).unwrap_or_default();
+                if research::live(&old).is_some() {
+                    return Err(busy.into());
+                }
+                // A run that died left its marker. It no longer holds the thought, unless another
+                // start has already replaced it.
+                if storage::read_page(&directory, &marker).ok().as_deref() != Some(old.as_str()) {
+                    return Err(busy.into());
+                }
+                storage::withdraw(&directory, &marker)
+                    .and_then(|()| {
+                        storage::publish(&directory, &marker, &research::marking(&started))
+                    })
+                    .map_err(|e| format!("Cannot start the research: {e}. Nothing was sent."))
+                    .and_then(|created| {
+                        if created {
+                            Ok(())
+                        } else {
+                            Err(busy.to_owned())
+                        }
+                    })?;
+            }
+            Err(e) => return Err(format!("Cannot start the research: {e}. Nothing was sent.")),
+        }
+        let mut text = research::run(claude, &words, &started);
+        let name = research::filename(page);
+        // A failed run never replaces an answer already kept; it is noted beside it.
+        if research::read(&text)["failed"].is_string()
+            && let Ok(old) = storage::read_page(&directory, &name)
+            && research::read(&old)["failed"].is_null()
+        {
+            text = research::after_failure(&old, &text);
+        }
+        let kept = match storage::withdraw(&directory, &name) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => storage::publish(&directory, &name, &text),
+        }
+        .map_err(|e| format!("Cannot keep the research: {e}"));
+        let _ = storage::withdraw(&directory, &marker);
+        kept.map(|_| research::read(&text))
     }
 
     /// Turn a thought into a decision, or a decision back into a thought. Only the heading changes:
