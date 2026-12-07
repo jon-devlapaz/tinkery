@@ -385,14 +385,23 @@ impl ProjectWiki {
                 Err(e) => return Err(format!("Cannot read the fetched text: {e}. Nothing moved.")),
             }
         }
+        // A run still going would keep its answer in the garden the thought left.
+        if storage::read_page(&source, &research::marker(page))
+            .is_ok_and(|m| research::live(&m).is_some())
+        {
+            return Err(
+                "This thought is being researched. Move it when the research ends. Nothing moved."
+                    .into(),
+            );
+        }
         // A thought's research goes with it: copied first, so a failed move loses nothing.
         let research = research::filename(page);
         let carried = match storage::read_page(&source, &research) {
             Ok(text) => match storage::publish(&target, &research, &text) {
-                Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
-                    return Err(format!("Cannot move the research: {e}. Nothing moved."));
-                }
-                _ => true,
+                Ok(_) => true,
+                // The target keeps other research for these words; the source keeps its own.
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
+                Err(e) => return Err(format!("Cannot move the research: {e}. Nothing moved.")),
             },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
             Err(e) => return Err(format!("Cannot read the research: {e}. Nothing moved.")),
@@ -518,7 +527,11 @@ impl ProjectWiki {
                 if research::live(&old).is_some() {
                     return Err(busy.into());
                 }
-                // A run that died left its marker. It no longer holds the thought.
+                // A run that died left its marker. It no longer holds the thought, unless another
+                // start has already replaced it.
+                if storage::read_page(&directory, &marker).ok().as_deref() != Some(old.as_str()) {
+                    return Err(busy.into());
+                }
                 storage::withdraw(&directory, &marker)
                     .and_then(|()| {
                         storage::publish(&directory, &marker, &research::marking(&started))
@@ -534,8 +547,15 @@ impl ProjectWiki {
             }
             Err(e) => return Err(format!("Cannot start the research: {e}. Nothing was sent.")),
         }
-        let text = research::run(claude, &words, &started);
+        let mut text = research::run(claude, &words, &started);
         let name = research::filename(page);
+        // A failed run never replaces an answer already kept; it is noted beside it.
+        if research::read(&text)["failed"].is_string()
+            && let Ok(old) = storage::read_page(&directory, &name)
+            && research::read(&old)["failed"].is_null()
+        {
+            text = research::after_failure(&old, &text);
+        }
         let kept = match storage::withdraw(&directory, &name) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
             _ => storage::publish(&directory, &name, &text),

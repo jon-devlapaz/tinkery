@@ -7,7 +7,8 @@
 //! listings, Ask and Think never read it as a thought. Claude Code gets web search, web fetch and
 //! Monid's tools, and nothing else: no file, shell or other tools, no settings, no other MCP server,
 //! and an empty folder to start in. The thought and the prompt leave the Mac, to Anthropic, the
-//! web pages searched and Monid. A run stops after ten minutes. A failed run keeps the reason.
+//! web pages searched and Monid. A run stops after ten minutes. A failed run keeps the reason,
+//! and never replaces an answer already kept: the failure is noted beside it.
 //! While a run is going, a marker says so, and a second run of the same thought refuses.
 //!
 //! Refuses: a page that is not a thought in that garden, and a thought already being researched.
@@ -95,11 +96,15 @@ pub(super) fn run(claude: &str, words: &str, started: &str) -> String {
                     command.env(name, value);
                 }
             }
+            // The request comes right after `-p`: options such as `--tools` take every word that
+            // follows them, so a request at the end would be read as tool names.
             command
                 .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
                 .current_dir(empty.path())
+                .stdin(std::process::Stdio::null())
+                .arg("-p")
+                .arg(request(words))
                 .args([
-                    "-p",
                     "--output-format",
                     "json",
                     "--no-session-persistence",
@@ -119,8 +124,7 @@ pub(super) fn run(claude: &str, words: &str, started: &str) -> String {
                     "WebSearch,WebFetch",
                     "--allowedTools",
                     "WebSearch,WebFetch,mcp__monid",
-                ])
-                .arg(request(words));
+                ]);
             super::source::finish(command, LIMIT).map_err(|e| {
                 if e.starts_with("The fetch took longer") {
                     format!(
@@ -194,13 +198,35 @@ pub(super) fn run(claude: &str, words: &str, started: &str) -> String {
     format!("{}\n\n{text}", lines.join("\n"))
 }
 
+/// The kept answer `kept` with a later failed run `failed` noted in its header. An answer is never
+/// replaced by a failure; a later successful run replaces both.
+pub(super) fn after_failure(kept: &str, failed: &str) -> String {
+    let field = |page: &str, key: &str| {
+        page.split_once("\n\n")
+            .map_or(page, |(head, _)| head)
+            .lines()
+            .find_map(|l| l.strip_prefix(key))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let (head, text) = kept.split_once("\n\n").unwrap_or((kept, ""));
+    let mut lines: Vec<String> = head
+        .lines()
+        .filter(|l| !l.starts_with("Retried: ") && !l.starts_with("Retry failed: "))
+        .map(str::to_owned)
+        .collect();
+    lines.push(format!("Retried: {}", field(failed, "Finished: ")));
+    lines.push(format!("Retry failed: {}", field(failed, "Failed: ")));
+    format!("{}\n\n{text}", lines.join("\n"))
+}
+
 /// The research file's fields as JSON.
 pub(super) fn read(page: &str) -> Value {
     let (head, text) = page.split_once("\n\n").unwrap_or((page, ""));
     let mut fields = serde_json::Map::new();
     for line in head.lines().skip(1) {
         if let Some((key, value)) = line.split_once(": ") {
-            fields.insert(key.to_lowercase(), json!(value));
+            fields.insert(key.to_lowercase().replace(' ', "_"), json!(value));
         }
     }
     let field = |key: &str| fields.get(key).cloned().unwrap_or(Value::Null);
@@ -211,6 +237,8 @@ pub(super) fn read(page: &str) -> Value {
         "model": field("model"),
         "cut": fields.get("cut").and_then(Value::as_str) == Some("yes"),
         "failed": field("failed"),
+        "retried": field("retried"),
+        "retry_failed": field("retry_failed"),
         "text": text,
     })
 }

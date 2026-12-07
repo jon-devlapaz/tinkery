@@ -30,17 +30,42 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-research-') as directory:
     log = root / 'calls'
     hold = root / 'hold'
 
-    # Fake Claude Code: logs its arguments, folder and environment, then answers by the thought.
+    # Fake Claude Code: reads its arguments the way Claude Code's parser does, where an option with
+    # `<values...>` takes every word after it. It logs what it understood, then answers by the thought.
     claude = root / 'TEST-claude'
     claude.write_text(f'''#!/usr/bin/env python3
 import json, os, pathlib, sys, time
-args = sys.argv[1:]
+VARIADIC = {{'--add-dir', '--allowedTools', '--allowed-tools', '--betas', '--disallowedTools',
+            '--disallowed-tools', '--file', '--mcp-config', '--tools'}}
+SINGLE = {{'--output-format', '--setting-sources', '--permission-mode', '--permission-prompts', '--max-turns'}}
+FLAGS = {{'-p', '--no-session-persistence', '--strict-mcp-config', '--disable-slash-commands'}}
+args, options, positional, i = sys.argv[1:], {{}}, [], 0
+while i < len(args):
+    a = args[i]
+    if a in FLAGS:
+        options[a], i = True, i + 1
+    elif a in SINGLE:
+        options[a], i = args[i + 1], i + 2
+    elif a in VARIADIC:
+        i += 1
+        options[a] = []
+        while i < len(args) and not args[i].startswith('-'):
+            options[a].append(args[i])
+            i += 1
+    elif a.startswith('-'):
+        sys.exit('TEST unknown option ' + a)
+    else:
+        positional, i = positional + [a], i + 1
 with open({str(log)!r}, 'a') as f:
-    f.write(json.dumps({{'args': args, 'cwd': os.getcwd(), 'files': os.listdir('.'), 'env': sorted(os.environ)}}) + '\\n')
-asked = args[-1]
+    f.write(json.dumps({{'options': options, 'positional': positional, 'stdin': sys.stdin.read(),
+                        'cwd': os.getcwd(), 'files': os.listdir('.'), 'env': sorted(os.environ)}}) + '\\n')
+if len(positional) != 1:
+    print('Error: Input must be provided either through stdin or as a prompt argument when using --print', file=sys.stderr)
+    sys.exit(1)
+asked = positional[0]
 while pathlib.Path({str(hold)!r}).exists() and 'TEST hold' in asked:
     time.sleep(0.05)
-if 'TEST garbage' in asked:
+if 'TEST garbage' in asked or pathlib.Path({str(root / 'fail-next')!r}).exists():
     print('TEST login expired', file=sys.stderr)
     sys.exit(1)
 if 'TEST turns' in asked:
@@ -82,18 +107,20 @@ print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
     code, kept, error = garden('research', str(project), 'TEST walks', saved['page'], *fake)
     assert code == 0, error
     [call] = calls()
-    args = call['args']
-    asked = args[-1]
+    options = call['options']
+    [asked] = call['positional']
     assert asked.startswith(PROMPT + '\n\n'), asked
     assert f'<thought>\n{words}\n</thought>' in asked, asked
-    assert args[args.index('--tools') + 1] == 'WebSearch,WebFetch', args
-    assert args[args.index('--allowedTools') + 1] == 'WebSearch,WebFetch,mcp__monid', args
-    servers = json.loads(args[args.index('--mcp-config') + 1])['mcpServers']
+    assert call['stdin'] == '', 'the request is the prompt argument, and standard input is empty'
+    assert options['--tools'] == ['WebSearch,WebFetch'], options
+    assert options['--allowedTools'] == ['WebSearch,WebFetch,mcp__monid'], options
+    [config] = options['--mcp-config']
+    servers = json.loads(config)['mcpServers']
     assert list(servers) == ['monid'] and servers['monid']['url'] == 'https://mcp.monid.ai/v1', servers
-    for flag in ('--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands'):
-        assert flag in args, (flag, args)
-    assert args[args.index('--setting-sources') + 1] == '', args
-    assert args[args.index('--permission-mode') + 1] == 'dontAsk', args
+    for flag in ('-p', '--strict-mcp-config', '--no-session-persistence', '--disable-slash-commands'):
+        assert options.get(flag) is True, (flag, options)
+    assert options['--setting-sources'] == '', options
+    assert options['--permission-mode'] == 'dontAsk', options
     assert call['files'] == [] and not call['cwd'].startswith(str(project)), call
     assert 'TEST_SECRET' not in call['env'], 'only the named environment reaches Claude Code'
     assert kept['text'].startswith('## Conclusions') and kept['failed'] is None, kept
@@ -120,6 +147,9 @@ print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
         time.sleep(0.05)
     page, _ = page_of('TEST walks', held['page'])
     assert page['research']['running'] is True and page['research']['started'], page
+    garden('save', str(project), 'TEST elsewhere', words=b'TEST start')
+    code, _, error = garden('move', str(project), 'TEST walks', held['page'], 'TEST elsewhere')
+    assert code == 1 and 'being researched' in error, 'a running answer would land in the old garden'
     time.sleep(1.1)  # A later second, so the second run's marker differs from the first.
     code, _, error = garden('research', str(project), 'TEST walks', held['page'], *fake)
     assert code == 1 and 'already being researched' in error, error
@@ -138,6 +168,15 @@ print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
     code, again, error = garden('research', str(project), 'TEST walks', held['page'], *fake)
     assert code == 0 and again['failed'] is None, error
 
+    # A failed run never replaces an answer already kept: the failure is noted beside it.
+    (root / 'fail-next').touch()
+    code, retry, error = garden('research', str(project), 'TEST walks', held['page'], *fake)
+    (root / 'fail-next').unlink()
+    assert code == 0 and retry['text'] == again['text'] and retry['failed'] is None, (retry, error)
+    assert retry['retry_failed'].endswith('TEST login expired') and retry['retried'], retry
+    code, fresh, _ = garden('research', str(project), 'TEST walks', held['page'], *fake)
+    assert fresh['retry_failed'] is None and fresh['text'], 'a later answer replaces both'
+
     # Failures keep the reason and no text. Running again replaces the failure.
     code, broken, _ = garden('save', str(project), 'TEST walks', words=b'TEST garbage answer')
     code, failed, error = garden('research', str(project), 'TEST walks', broken['page'], *fake)
@@ -150,7 +189,6 @@ print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
     assert gone['failed'].startswith('Cannot run Claude Code:'), gone
 
     # Move carries the research with its thought.
-    garden('save', str(project), 'TEST elsewhere', words=b'TEST start')
     code, _, error = garden('move', str(project), 'TEST walks', saved['page'], 'TEST elsewhere')
     assert code == 0, error
     page, _ = page_of('TEST elsewhere', saved['page'])
