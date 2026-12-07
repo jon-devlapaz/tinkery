@@ -167,6 +167,8 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-ask-') as directory:
     assert lines[0]['garden'] == 'TEST kitchen' and lines[0]['model'] == 'test/replay', lines
     assert lines[0]['project'] == str(project.resolve()) and lines[0]['at'].endswith('Z'), lines
     assert len(calls()) == 17, 'marking calls no model'
+    assert asks.stat().st_mode & 0o777 == 0o600, oct(asks.stat().st_mode)
+    assert tree(project) == {k: v for k, v in before.items() if k.startswith(str(project))}, 'a mark writes nothing to the garden'
 
     # A mark keeps nothing unless it is still or not, on a goal whose quotes are exact now.
     for word, bad, garden, why in [

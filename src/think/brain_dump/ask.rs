@@ -12,7 +12,7 @@
 
 use crate::project_wiki::{ProjectWiki, WikiEntry};
 use serde_json::{Value, json};
-use std::{io::Write, path::Path};
+use std::{io::Write, os::unix::fs::OpenOptionsExt, path::Path};
 
 const PROMPT: &str = include_str!("prompts/garden_ask.txt");
 
@@ -84,7 +84,10 @@ pub(crate) fn mark(
     };
     std::fs::create_dir_all(records).map_err(cannot)?;
     crate::regular_file::open(
-        std::fs::OpenOptions::new().create(true).append(true),
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600),
         libc::O_NOFOLLOW,
         &records.join("asks.jsonl"),
         "asks.jsonl is not a regular file",
