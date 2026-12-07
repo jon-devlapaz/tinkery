@@ -155,8 +155,9 @@ print(json.dumps({{'author_name': 'TEST poster', 'html': '<blockquote class="twi
     # Move carries the fetched text with its thought, also into a garden that already keeps it.
     garden('save', str(project), 'TEST elsewhere', words=b'TEST start')
     code, there, _ = garden('save', str(project), 'TEST elsewhere', words=b'same video https://youtube.com/shorts/AbCdEfGhIjK')
-    code, _, error = garden('fetch', str(project), 'TEST elsewhere', there['page'], *fakes)
-    assert code == 0, error
+    time.sleep(1.1)  # A later second, so the two kept texts differ in bytes.
+    code, other_kept, error = garden('fetch', str(project), 'TEST elsewhere', there['page'], *fakes)
+    assert code == 0 and other_kept['fetched'] != kept['fetched'], (error, other_kept)
     code, _, error = garden('move', str(project), 'TEST walks', saved['page'], 'TEST elsewhere')
     assert code == 0, error
     moved = [p for p in read('TEST elsewhere')['pages'] if p['page'] == saved['page']]
