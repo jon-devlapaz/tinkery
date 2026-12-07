@@ -214,6 +214,11 @@ connections. The engine keeps a quote only when it is an exact, non-blank span o
 the page it names, and refuses the whole reply otherwise, so a paraphrase never reads as the
 person's words. It writes nothing; the person decides what to keep.
 
+Real use is the eval (operator, 2026-12-07). Under a shown goal the person can mark "Still want
+this" or "Not now"; `think mark` appends that mark, the goal, its quotes, the model and the time to
+the Think records' `asks.jsonl`. Prompt changes are judged against those marks, not against a
+guess. A mark is checked like a reply, so no mark can stand on words the garden does not hold.
+
 ## Confirmation attribution (#185)
 
 The operator accepted option (c) in [#185](https://github.com/jon-devlapaz/tinkery/issues/185#issuecomment-6237481270):
