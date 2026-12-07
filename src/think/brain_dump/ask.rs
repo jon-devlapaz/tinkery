@@ -3,7 +3,7 @@
 //!
 //! Promises: at most one request, and nothing is written to the garden. Every quote returned is
 //! an exact, non-blank span of a thought in that garden, on the page it names. A mark on a shown
-//! goal ("still" or "not") is one appended line in the Think records' `asks.jsonl`, and only when
+//! goal ("still", "not", or "aim" with the aim picked) is one appended line in the Think records' `asks.jsonl`, and only when
 //! its goal and quotes pass the same check against the garden as it is now.
 //! Aim higher is one more request on a goal Ask showed, checked again first: up to three higher
 //! aims, each kept only with a "shows it worked" check. The shown goal and its quotes never change.
@@ -11,7 +11,7 @@
 //! Refuses: a garden with no thoughts (nothing is sent), a launch allowance already spent, a reply
 //! that is not one JSON object with a `goal`, a goal that is not text or has no quote, and any quote that is not an exact span of the thought
 //! on the page it names. A refused reply shows nothing of what the model said. A mark that is not
-//! still or not, or whose goal or quotes fail the check, keeps nothing.
+//! still, not or aim (an aim mark must name what was picked), or whose goal or quotes fail the check, keeps nothing.
 
 use crate::project_wiki::{ProjectWiki, WikiEntry};
 use serde_json::{Value, json};
