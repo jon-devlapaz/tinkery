@@ -92,15 +92,9 @@ impl Fetchers {
     /// Whether each fetcher answers `--version` within a few seconds. Sends nothing anywhere.
     pub(crate) fn ready(&self) -> Value {
         let answers = |program: &str| {
-            Command::new(program)
-                .arg("--version")
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .ok()
-                .and_then(|child| finish(child, Duration::from_secs(5)).ok())
-                .is_some_and(|out| out.status.success())
+            let mut command = Command::new(program);
+            command.arg("--version").stdin(Stdio::null());
+            finish(command, Duration::from_secs(5)).is_ok_and(|out| out.status.success())
         };
         json!({"youtube": answers(&self.yt_dlp), "x": answers(&self.curl)})
     }
@@ -145,7 +139,8 @@ impl Fetchers {
     fn youtube(&self, link: &Link) -> Result<Fetched, String> {
         let folder =
             tempfile::tempdir().map_err(|e| format!("Cannot make a folder for captions: {e}"))?;
-        let child = Command::new(&self.yt_dlp)
+        let mut child = Command::new(&self.yt_dlp);
+        child
             .args([
                 "--ignore-config",
                 "--no-cookies",
@@ -164,12 +159,8 @@ impl Fetchers {
             .arg("-P")
             .arg(folder.path())
             .args(["-o", "%(id)s.%(ext)s", "--", &link.url])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Cannot run yt-dlp: {e}"))?;
-        let out = finish(child, FETCH_LIMIT)?;
+            .stdin(Stdio::null());
+        let out = finish(child, FETCH_LIMIT).map_err(|e| format!("Cannot run yt-dlp: {e}"))?;
         if !out.status.success() {
             let said = String::from_utf8_lossy(&out.stderr);
             let last = said
@@ -186,15 +177,24 @@ impl Fetchers {
             .lines()
             .find_map(|l| serde_json::from_str(l).ok())
             .ok_or("yt-dlp gave no title.")?;
-        let uploaded = info["subtitles"]
-            .as_object()
-            .is_some_and(|subs| subs.keys().any(|k| k.starts_with("en")));
-        let captions = std::fs::read_dir(folder.path())
+        // Files are `ID.LANG.vtt`. A language listed in `subtitles` was uploaded; others are automatic.
+        let uploaded_in = |path: &std::path::PathBuf| {
+            let lang = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .and_then(|s| s.split_once('.'))
+                .map(|(_, l)| l);
+            lang.is_some_and(|l| info["subtitles"].get(l).is_some())
+        };
+        let mut files: Vec<_> = std::fs::read_dir(folder.path())
             .map_err(|e| e.to_string())?
             .flatten()
             .map(|e| e.path())
             .filter(|p| p.extension().is_some_and(|x| x == "vtt"))
-            .min();
+            .collect();
+        files.sort_by_key(|p| (!uploaded_in(p), p.clone()));
+        let captions = files.into_iter().next();
+        let uploaded = captions.as_ref().is_some_and(uploaded_in);
         let text = match &captions {
             Some(path) => vtt_text(
                 &crate::regular_file::read_text(path, "The captions are not a regular file.")
@@ -221,8 +221,11 @@ impl Fetchers {
     }
 
     fn x(&self, link: &Link) -> Result<Fetched, String> {
-        let child = Command::new(&self.curl)
+        let mut child = Command::new(&self.curl);
+        child
             .args([
+                // `-q` first: no ~/.curlrc, so no proxy, cookie or header from it.
+                "-q",
                 "--silent",
                 "--show-error",
                 "--fail",
@@ -240,12 +243,8 @@ impl Fetchers {
                 "dnt=true",
             ])
             .arg("https://publish.twitter.com/oembed")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Cannot run curl: {e}"))?;
-        let out = finish(child, FETCH_LIMIT)?;
+            .stdin(Stdio::null());
+        let out = finish(child, FETCH_LIMIT).map_err(|e| format!("Cannot run curl: {e}"))?;
         if !out.status.success() {
             return Err(
                 "X did not give this post. It may be private, deleted or unavailable.".into(),
@@ -304,24 +303,48 @@ pub(super) fn read(page: &str) -> Value {
     })
 }
 
-/// Wait for `child`, killing it past `limit`.
-fn finish(mut child: std::process::Child, limit: Duration) -> Result<std::process::Output, String> {
+/// Run `command`, killing it past `limit`. Its output goes to unnamed files, never pipes, so a long
+/// answer cannot stall it.
+fn finish(mut command: Command, limit: Duration) -> Result<std::process::Output, String> {
+    use std::io::{Read, Seek};
+    let mut out = tempfile::tempfile().map_err(|e| e.to_string())?;
+    let mut err = tempfile::tempfile().map_err(|e| e.to_string())?;
+    let mut child = command
+        .stdout(out.try_clone().map_err(|e| e.to_string())?)
+        .stderr(err.try_clone().map_err(|e| e.to_string())?)
+        .spawn()
+        .map_err(|e| e.to_string())?;
     let started = Instant::now();
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(_)) => return child.wait_with_output().map_err(|e| e.to_string()),
+            Ok(Some(status)) => break status,
             Ok(None) if started.elapsed() < limit => std::thread::sleep(Duration::from_millis(50)),
-            Ok(None) => {
+            waited => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!(
-                    "The fetch took longer than {} seconds and was stopped.",
-                    limit.as_secs()
-                ));
+                return Err(match waited {
+                    Err(e) => e.to_string(),
+                    _ => format!(
+                        "The fetch took longer than {} seconds and was stopped.",
+                        limit.as_secs()
+                    ),
+                });
             }
-            Err(e) => return Err(e.to_string()),
         }
-    }
+    };
+    let read = |file: &mut std::fs::File| -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::new();
+        file.rewind().map_err(|e| e.to_string())?;
+        file.take(32 * 1024 * 1024)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        Ok(bytes)
+    };
+    Ok(std::process::Output {
+        status,
+        stdout: read(&mut out)?,
+        stderr: read(&mut err)?,
+    })
 }
 
 /// Caption text from WebVTT: cue text only, tags removed, rolling repeats dropped.

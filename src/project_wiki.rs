@@ -373,11 +373,13 @@ impl ProjectWiki {
             && let Some(link) = source::Link::find(words)
         {
             match storage::read_page(&source, &link.filename()) {
-                Ok(text) => {
-                    storage::publish(&target, &link.filename(), &text).map_err(|e| {
-                        format!("Cannot move the fetched text: {e}. Nothing moved.")
-                    })?;
-                }
+                Ok(text) => match storage::publish(&target, &link.filename(), &text) {
+                    // A text the target already keeps for this link is enough.
+                    Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+                        return Err(format!("Cannot move the fetched text: {e}. Nothing moved."));
+                    }
+                    _ => {}
+                },
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(e) => return Err(format!("Cannot read the fetched text: {e}. Nothing moved.")),
             }
@@ -434,9 +436,14 @@ impl ProjectWiki {
             crate::calendar::utc(std::time::SystemTime::now(), ':').0
         );
         let text = fetchers.fetch(&link, &at);
-        storage::publish(&directory, &link.filename(), &text)
-            .map_err(|e| format!("Cannot keep the fetched text: {e}"))?;
-        Ok(source::read(&text))
+        match storage::publish(&directory, &link.filename(), &text) {
+            // A fetch of the same link that finished first is kept, and answered.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => self
+                .source(garden, &link)?
+                .ok_or_else(|| "The fetched text vanished.".into()),
+            Err(e) => Err(format!("Cannot keep the fetched text: {e}")),
+            Ok(_) => Ok(source::read(&text)),
+        }
     }
 
     /// Turn a thought into a decision, or a decision back into a thought. Only the heading changes:

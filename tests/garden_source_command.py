@@ -35,8 +35,19 @@ with open({str(log)!r}, 'a') as f:
     f.write(json.dumps(['yt-dlp', *args]) + '\\n')
 folder = pathlib.Path(args[args.index('-P') + 1])
 url = args[-1]
-(folder / (url[-11:] + '.en.vtt')).write_text('WEBVTT\\n\\n00:00.000 --> 00:01.000\\nwe <c>start</c> here\\n\\n00:01.000 --> 00:02.000\\nwe start here\\nand go on &amp; on\\n')
-print(json.dumps({{'title': 'TEST talk\\non two lines', 'channel': 'TEST channel', 'subtitles': {{}}}}))
+cue = 'WEBVTT\\n\\n00:00.000 --> 00:01.000\\n{{}}\\n'
+subtitles = {{}}
+if url.endswith('BoThTrAcKsX'):
+    # Uploaded English and automatic English-original: the uploaded track wins and is named so.
+    (folder / (url[-11:] + '.en-orig.vtt')).write_text(cue.format('automatic words'))
+    (folder / (url[-11:] + '.en.vtt')).write_text(cue.format('uploaded words'))
+    subtitles = {{'en': [{{'ext': 'vtt'}}]}}
+else:
+    (folder / (url[-11:] + '.en.vtt')).write_text('WEBVTT\\n\\n00:00.000 --> 00:01.000\\nwe <c>start</c> here\\n\\n00:01.000 --> 00:02.000\\nwe start here\\nand go on &amp; on\\n')
+if url.endswith('BiGiNfOlInE'):
+    # A long info line, far past a pipe's buffer, must not stall the fetch.
+    subtitles = {{'xx-' + str(i): [{{'url': 'TEST' * 200}}] for i in range(400)}}
+print(json.dumps({{'title': 'TEST talk\\non two lines', 'channel': 'TEST channel', 'subtitles': subtitles}}))
 ''')
     # Fake curl: logs its arguments, then answers like X's oEmbed, or fails when asked to.
     curl = root / 'TEST-curl'
@@ -129,8 +140,23 @@ print(json.dumps({{'author_name': 'TEST poster', 'html': '<blockquote class="twi
     code, retried, _ = garden('fetch', str(project), 'TEST walks', down['page'], *fakes)
     assert retried['failed'] is None and retried['text'].startswith('first & best'), retried
 
-    # Move carries the fetched text with its thought.
+    # Uploaded captions win over automatic ones, and the label names the track kept.
+    code, both, _ = garden('save', str(project), 'TEST walks', words=b'https://youtu.be/BoThTrAcKsX')
+    code, picked, error = garden('fetch', str(project), 'TEST walks', both['page'], *fakes)
+    assert picked['text'] == 'uploaded words' and picked['captions'] == 'uploaded', picked
+
+    # A long answer from yt-dlp does not stall the fetch.
+    import time
+    code, big, _ = garden('save', str(project), 'TEST walks', words=b'https://youtu.be/BiGiNfOlInE')
+    started = time.monotonic()
+    code, fetched_big, error = garden('fetch', str(project), 'TEST walks', big['page'], *fakes)
+    assert code == 0 and fetched_big['failed'] is None and time.monotonic() - started < 15, (fetched_big, error)
+
+    # Move carries the fetched text with its thought, also into a garden that already keeps it.
     garden('save', str(project), 'TEST elsewhere', words=b'TEST start')
+    code, there, _ = garden('save', str(project), 'TEST elsewhere', words=b'same video https://youtube.com/shorts/AbCdEfGhIjK')
+    code, _, error = garden('fetch', str(project), 'TEST elsewhere', there['page'], *fakes)
+    assert code == 0, error
     code, _, error = garden('move', str(project), 'TEST walks', saved['page'], 'TEST elsewhere')
     assert code == 0, error
     moved = [p for p in read('TEST elsewhere')['pages'] if p['page'] == saved['page']]
