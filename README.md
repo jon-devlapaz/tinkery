@@ -51,6 +51,10 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   words from standard input as a thought. A repeated save keeps the first page. Reads write nothing.
   `garden move DIR FROM PAGE TO` moves a thought or decision to another existing garden, and
   `garden retype DIR GARDEN PAGE decision|thought` turns it. Words and first-saved time never change.
+- **Sources, X and YouTube:** `tinkery garden fetch DIR GARDEN PAGE` fetches the text behind the first
+  X or YouTube link in a thought: captions through `yt-dlp`, or one post through X's official oEmbed.
+  The text is kept beside the thought, marked as not your words, and moves with it. The thought never
+  changes. Only the link leaves the Mac, and no model is called. `garden fetchers` says which fetchers answer.
 - **Think on a thought, without a screen:** `tinkery --operator human think step DIR GARDEN PAGE ACTION`
   runs one action on one kept thought and prints where Think is as JSON. `read` sends the thought's
   exact words, `answer QUESTION` sends the answer on standard input, and each makes one reading with

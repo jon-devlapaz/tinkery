@@ -18,6 +18,7 @@ use std::{
 };
 
 pub mod command;
+pub(crate) mod source;
 mod storage;
 #[cfg(test)]
 mod tests;
@@ -359,13 +360,28 @@ impl ProjectWiki {
     /// Move a thought or decision page to another existing garden. The same file moves, so its
     /// words and first-saved stamp stay. Refuses goals, a page not listed by that exact name, and
     /// a target that already keeps these words from another save.
+    /// A thought's fetched text moves with it: the target gets a copy, and the source garden keeps
+    /// its own for any other thought with the same link.
     pub(crate) fn move_page(&self, from: &str, page: &str, to: &str) -> Result<(), String> {
         if from == to {
             return Err("The page is already in that garden. Nothing moved.".into());
         }
         let source = self.existing(from)?;
-        self.movable(&source, page)?;
+        let (_, entry) = self.movable(&source, page)?;
         let target = self.existing(to)?;
+        if let WikiEntry::Thought(words) = &entry
+            && let Some(link) = source::Link::find(words)
+        {
+            match storage::read_page(&source, &link.filename()) {
+                Ok(text) => {
+                    storage::publish(&target, &link.filename(), &text).map_err(|e| {
+                        format!("Cannot move the fetched text: {e}. Nothing moved.")
+                    })?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("Cannot read the fetched text: {e}. Nothing moved.")),
+            }
+        }
         storage::relink(&source, &target, page).map_err(|e| match e.kind() {
             std::io::ErrorKind::AlreadyExists => format!(
                 "{} already keeps these words from another save. Nothing moved.",
@@ -373,6 +389,54 @@ impl ProjectWiki {
             ),
             _ => format!("Cannot move the page: {e}"),
         })
+    }
+
+    /// The fetched text for `link` in `garden`, if a fetch has kept one. Reading writes nothing.
+    pub(crate) fn source(
+        &self,
+        garden: &str,
+        link: &source::Link,
+    ) -> Result<Option<serde_json::Value>, String> {
+        let Some(directory) = self.thinks(garden, false)? else {
+            return Ok(None);
+        };
+        match storage::read_page(&directory, &link.filename()) {
+            Ok(text) => Ok(Some(source::read(&text))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("Cannot read the fetched text: {e}")),
+        }
+    }
+
+    /// Fetch the X or YouTube link in the thought `page` and keep its text beside it. A text already
+    /// kept for that video or post is answered as it is; a failed one is fetched once more.
+    pub(crate) fn fetch_source(
+        &self,
+        garden: &str,
+        page: &str,
+        fetchers: &source::Fetchers,
+    ) -> Result<serde_json::Value, String> {
+        let directory = self.existing(garden)?;
+        let words = match self.movable(&directory, page)? {
+            (_, WikiEntry::Thought(words)) => words,
+            _ => return Err("Only a thought's link is fetched. Nothing was fetched.".into()),
+        };
+        let link = source::Link::find(&words)
+            .ok_or("This thought has no X or YouTube link. Nothing was fetched.")?;
+        if let Some(kept) = self.source(garden, &link)? {
+            if kept["failed"].is_null() {
+                return Ok(kept);
+            }
+            storage::withdraw(&directory, &link.filename())
+                .map_err(|e| format!("Cannot replace the failed fetch: {e}"))?;
+        }
+        let at = format!(
+            "{}Z",
+            crate::calendar::utc(std::time::SystemTime::now(), ':').0
+        );
+        let text = fetchers.fetch(&link, &at);
+        storage::publish(&directory, &link.filename(), &text)
+            .map_err(|e| format!("Cannot keep the fetched text: {e}"))?;
+        Ok(source::read(&text))
     }
 
     /// Turn a thought into a decision, or a decision back into a thought. Only the heading changes:
