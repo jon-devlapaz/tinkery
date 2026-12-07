@@ -218,6 +218,9 @@ Real use is the eval (operator, 2026-12-07). Under a shown goal the person can m
 this" or "Not now"; `think mark` appends that mark, the goal, its quotes, the model and the time to
 the Think records' `asks.jsonl`. Prompt changes are judged against those marks, not against a
 guess. A mark is checked like a reply, so no mark can stand on words the garden does not hold.
+A third mark, "Not what I meant" (`wrong`), keeps a misreading apart from a goal that is read
+right but not wanted now (operator, 2026-12-07). `think last` shows the kept answer again on
+return, so a goal never has to be bought twice; it hides once its quotes stop being exact.
 
 Aim higher (operator, 2026-12-07; spec in [tinkery-web](https://github.com/jon-devlapaz/tinkery-web/blob/main/docs/specs/aim-higher.md)) is an opt-in
 request after "Still want this". It goes past the person's words on purpose, so it never sits
