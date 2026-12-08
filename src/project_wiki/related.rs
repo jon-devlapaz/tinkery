@@ -3,9 +3,12 @@
 //! Promises: reads the garden and writes nothing. Each page's words, its addenda and its fetched
 //! title go only to an embedding model served on this Mac's loopback address (Ollama's
 //! `nomic-embed-text` by default); any other address refuses before anything is sent. No cloud model
-//! is called. Each page links to at most its two closest pages, and only above a fixed similarity.
-//! Two pages that are each among the other's two closest join one group, so a group is relative to
-//! its garden: a garden on one subject still splits into its threads. Similarity is a guess, never a fact.
+//! is called. Similarity is a guess, never a fact.
+//!
+//! A link means two pages are about the same specific thing. Both must hold: each page is among
+//! the other's two closest, and their similarity clears the bar. The bar is the higher of a fixed
+//! floor and the garden's usual pair plus one spread, so a garden on one subject links only the
+//! pairs that stand out from it. Pages that linked pages join form one group.
 //!
 //! Refuses: an address that is not loopback, and a model that does not answer or answers in a
 //! form it cannot read.
@@ -15,8 +18,8 @@ use std::{io::Write, process::Command, time::Duration};
 
 pub(super) const MODEL: &str = "nomic-embed-text";
 pub(super) const OLLAMA: &str = "http://127.0.0.1:11434";
-/// A link needs at least this cosine similarity.
-const LINE: f64 = 0.62;
+/// A link always needs at least this cosine similarity: below it, unrelated short notes still match.
+const FLOOR: f64 = 0.80;
 const PER_PAGE: usize = 2;
 const TEXT: usize = 2000;
 
@@ -121,26 +124,31 @@ pub(super) fn related(curl: &str, url: &str, pages: &[(String, String)]) -> Resu
             .sum::<f64>()
     };
 
-    let mut lines: Vec<(usize, usize, f64)> = Vec::new();
-    let mut closest: Vec<Vec<usize>> = Vec::new();
-    for a in 0..pages.len() {
-        let mut near: Vec<(usize, f64)> = (0..pages.len())
-            .filter(|&b| b != a)
-            .map(|b| (b, cosine(a, b)))
-            .filter(|&(_, score)| score >= LINE)
-            .collect();
-        near.sort_by(|x, y| y.1.total_cmp(&x.1));
-        near.truncate(PER_PAGE);
-        closest.push(near.iter().map(|&(b, _)| b).collect());
-        for (b, score) in near {
-            let pair = (a.min(b), a.max(b));
-            if !lines.iter().any(|&(x, y, _)| (x, y) == pair) {
-                lines.push((pair.0, pair.1, score));
-            }
-        }
-    }
-    // Groups: pages joined where each is among the other's closest, two or more to a group.
-    let mut group: Vec<usize> = (0..pages.len()).collect();
+    let n = pages.len();
+    let pairs: Vec<f64> = (0..n)
+        .flat_map(|a| (a + 1..n).map(move |b| (a, b)))
+        .map(|(a, b)| cosine(a, b))
+        .collect();
+    let mean = pairs.iter().sum::<f64>() / pairs.len() as f64;
+    let spread =
+        (pairs.iter().map(|s| (s - mean).powi(2)).sum::<f64>() / pairs.len() as f64).sqrt();
+    let bar = FLOOR.max(mean + spread);
+    let closest: Vec<Vec<usize>> = (0..n)
+        .map(|a| {
+            let mut near: Vec<usize> = (0..n).filter(|&b| b != a).collect();
+            near.sort_by(|&x, &y| cosine(a, y).total_cmp(&cosine(a, x)));
+            near.truncate(PER_PAGE);
+            near
+        })
+        .collect();
+    let lines: Vec<(usize, usize, f64)> = (0..n)
+        .flat_map(|a| (a + 1..n).map(move |b| (a, b)))
+        .filter(|&(a, b)| closest[a].contains(&b) && closest[b].contains(&a))
+        .map(|(a, b)| (a, b, cosine(a, b)))
+        .filter(|&(_, _, score)| score >= bar)
+        .collect();
+    // Groups: pages that lines join, two or more to a group.
+    let mut group: Vec<usize> = (0..n).collect();
     fn root(group: &mut [usize], mut i: usize) -> usize {
         while group[i] != i {
             group[i] = group[group[i]];
@@ -149,27 +157,27 @@ pub(super) fn related(curl: &str, url: &str, pages: &[(String, String)]) -> Resu
         i
     }
     for &(a, b, _) in &lines {
-        if closest[a].contains(&b) && closest[b].contains(&a) {
-            let (ra, rb) = (root(&mut group, a), root(&mut group, b));
-            group[ra] = rb;
-        }
+        let (ra, rb) = (root(&mut group, a), root(&mut group, b));
+        group[ra] = rb;
     }
-    let mut groups: Vec<Vec<String>> = Vec::new();
-    let mut seen: Vec<usize> = Vec::new();
-    for i in 0..pages.len() {
+    let mut groups: Vec<(usize, Vec<String>)> = Vec::new();
+    for (i, (name, _)) in pages.iter().enumerate() {
         let r = root(&mut group, i);
-        let members: Vec<String> = (0..pages.len())
-            .filter(|&j| root(&mut group.clone(), j) == r)
-            .map(|j| pages[j].0.clone())
-            .collect();
-        if members.len() >= 2 && !seen.contains(&r) {
-            seen.push(r);
-            groups.push(members);
+        match groups.iter_mut().find(|(key, _)| *key == r) {
+            Some((_, members)) => members.push(name.clone()),
+            None => groups.push((r, vec![name.clone()])),
         }
     }
+    let groups: Vec<Vec<String>> = groups
+        .into_iter()
+        .map(|(_, members)| members)
+        .filter(|members| members.len() >= 2)
+        .collect();
     let lines: Vec<Value> = lines
         .into_iter()
         .map(|(a, b, score)| json!({"a": pages[a].0, "b": pages[b].0, "score": (score * 1000.0).round() / 1000.0}))
         .collect();
-    Ok(json!({"model": MODEL, "lines": lines, "groups": groups}))
+    Ok(
+        json!({"model": MODEL, "bar": (bar * 1000.0).round() / 1000.0, "lines": lines, "groups": groups}),
+    )
 }
