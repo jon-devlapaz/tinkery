@@ -62,7 +62,8 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   changes. Only the link leaves the Mac, and no model is called. `garden fetchers` says which fetchers answer.
 - **Research a thought:** `tinkery garden research DIR GARDEN PAGE` sends one thought and your fixed
   research prompt to Claude Code's Opus. It gets web search, web fetch and Monid's free endpoints
-  only: no files, shell or settings. The answer names any tool call it refused. The answer is kept beside the thought, marked as not your words, and moves with
+  only: no files, shell or settings. The answer names every model the run used, each tool it
+  asked for with how often, and any tool call it refused. The answer is kept beside the thought, marked as not your words, and moves with
   it. A run stops after ten minutes and keeps the reason when it fails. Each run spends model calls.
 - **Related by meaning:** `tinkery garden related DIR GARDEN` sends a garden's pages, their addenda and
   fetched titles only to an embedding model on this Mac (Ollama's `nomic-embed-text` at

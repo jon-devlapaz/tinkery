@@ -71,6 +71,17 @@ if 'TEST garbage' in asked or pathlib.Path({str(root / 'fail-next')!r}).exists()
 if 'TEST turns' in asked:
     print(json.dumps({{'type': 'result', 'subtype': 'error_max_turns', 'is_error': True}}))
     sys.exit(1)
+# Each tool call goes through the PreToolUse hooks first, as Claude Code runs them.
+import re, subprocess
+hooks = json.loads(options.get('--settings', '{{}}')).get('hooks', {{}}).get('PreToolUse', [])
+for tool, given in [('WebSearch', {{'query': 'TEST'}}), ('WebSearch', {{'query': 'TEST 2'}}),
+                    ('mcp__monid__monid_run', {{'provider': 'sft', 'endpoint': '/free/x/search'}}),
+                    ('mcp__monid__monid_run', {{'provider': 'TEST', 'endpoint': '/apify/scrape'}})]:
+    for group in hooks:
+        if re.fullmatch(group['matcher'], tool):
+            for hook in group['hooks']:
+                subprocess.run(hook['command'], shell=True, input=json.dumps({{'tool_name': tool, 'tool_input': given}}),
+                               capture_output=True, text=True)
 print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
     'result': '## Conclusions\\n\\nTEST cities are walkable.\\n\\n[TEST source](https://example.com)',
     'modelUsage': {{'TEST-helper': {{'outputTokens': 5}}, 'TEST-model': {{'outputTokens': 900}}}},
@@ -124,7 +135,8 @@ print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
     assert options['--permission-mode'] == 'dontAsk', options
     assert options['--model'] == 'opus', options
     # Monid runs only free endpoints: the guard Claude Code runs before each Monid call refuses the rest.
-    [guard] = json.loads(options['--settings'])['hooks']['PreToolUse']
+    guard, logger = json.loads(options['--settings'])['hooks']['PreToolUse']
+    assert logger['matcher'] == '.*', 'every tool call is noted, none refused'
     assert guard['matcher'] == 'mcp__monid__.*', guard
     [hook] = guard['hooks']
     for tool, given, allowed in [
@@ -150,7 +162,10 @@ print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
     assert 'TEST_SECRET' not in call['env'], 'only the named environment reaches Claude Code'
     assert kept['text'].startswith('## Conclusions') and kept['failed'] is None, kept
     assert kept['denied'] == 'mcp__monid__TEST_run', 'each refused tool is named once'
-    assert kept['model'] == 'TEST-model' and kept['cut'] is False and kept['running'] is False, kept
+    assert kept['model'] == 'TEST-model, TEST-helper', 'every model, the one that wrote most first'
+    assert kept['tools'] == ('WebSearch (2), mcp__monid__monid_run /free/x/search (1), '
+                             'mcp__monid__monid_run /apify/scrape (1)'), kept['tools']
+    assert kept['cut'] is False and kept['running'] is False, kept
     side = sorted(p.name for p in thinks.iterdir())
     research_name = 'research-' + saved['page'].split('-', 1)[1]
     assert side == sorted([saved['page'], research_name]), side
