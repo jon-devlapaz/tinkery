@@ -20,6 +20,7 @@ use std::{
 };
 
 pub mod command;
+mod related;
 mod research;
 pub(crate) mod source;
 pub(crate) use research::Job;
@@ -606,6 +607,41 @@ impl ProjectWiki {
             Err(e) => Err(format!("Cannot keep the fetched text: {e}")),
             Ok(_) => Ok(source::read(&text)),
         }
+    }
+
+    /// Which pages of `garden` are close in meaning, by the embedding model at `url` on this Mac,
+    /// reached through `curl`. Writes nothing; see [`related`].
+    pub(crate) fn related(
+        &self,
+        garden: &str,
+        curl: &str,
+        url: &str,
+    ) -> Result<serde_json::Value, String> {
+        let mut pages = Vec::new();
+        for (_, entry) in self.dated(garden)?.items {
+            let page = entry.filename();
+            let mut text = match &entry {
+                WikiEntry::Thought(words) | WikiEntry::Decision(words) => words.clone(),
+                WikiEntry::Goal { goal, .. } => goal.clone(),
+            };
+            for (_, words) in self.addenda(garden, &page).unwrap_or_default() {
+                text.push('\n');
+                text.push_str(&words);
+            }
+            if let WikiEntry::Thought(words) = &entry
+                && let Some(link) = source::Link::find(words)
+                && let Some(title) = self
+                    .source(garden, &link)
+                    .ok()
+                    .flatten()
+                    .and_then(|kept| kept["title"].as_str().map(str::to_owned))
+            {
+                text.push('\n');
+                text.push_str(&title);
+            }
+            pages.push((page, text));
+        }
+        related::related(curl, url, &pages)
     }
 
     /// What `job` kept for the thought `page`, if any, and whether a run is going. Reading writes
