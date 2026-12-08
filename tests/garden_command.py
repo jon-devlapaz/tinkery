@@ -23,6 +23,8 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-garden-') as directory:
     project.mkdir()
     env = subprocess.environment(home=root / 'home')
     subprocess.run(['git', 'init', '-q'], cwd=project, env=env, check=True)
+    for key, value in (('user.email', 'TEST@example.com'), ('user.name', 'TEST')):
+        subprocess.run(['git', 'config', key, value], cwd=project, env=env, check=True)
 
     def garden(*args, words=b''):
         done = subprocess.run([str(BINARY), 'garden', *args], input=words, env=env,
@@ -94,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-garden-') as directory:
 
     # A move keeps the very same bytes, stamp included, and the page leaves its old garden.
     code, answer, _ = garden('move', str(project), 'TEST ideas', name, 'TEST later')
-    assert code == 0 and answer == {'from': 'TEST ideas', 'to': 'TEST later', 'page': name}, answer
+    assert code == 0 and answer == {'from': 'TEST ideas', 'to': 'TEST later', 'page': name, 'commit_failed': None}, answer
     moved = project / 'tink-wiki/gardens/TEST later/thinks' / name
     assert moved.read_bytes() == on_disk and not page.exists()
 
@@ -128,7 +130,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-garden-') as directory:
     # An addendum keeps its exact bytes beside the thought; the thought never changes.
     note = 'Later: λ\r\n  more  \n'.encode()
     code, answer, error = garden('add', str(project), 'TEST later', name, words=note)
-    assert code == 0 and answer == {'garden': 'TEST later', 'page': name}, (answer, error)
+    assert code == 0 and answer == {'garden': 'TEST later', 'page': name, 'commit_failed': None}, (answer, error)
     assert moved.read_bytes() == on_disk
     code, answer, _ = garden('read', str(project), 'TEST later')
     added = next(p for p in answer['pages'] if p['page'] == name)['addenda']

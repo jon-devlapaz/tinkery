@@ -208,6 +208,68 @@ impl ProjectWiki {
             .map_err(|e| e.to_string())
     }
 
+    /// Commit what changed under `tink-wiki` in the project's main checkout, as one commit named
+    /// `why`, then start `git push` and leave it running. Only `tink-wiki` is committed, never a
+    /// running marker, and never anything else staged. Nothing changed commits nothing. Answers why
+    /// the commit failed; the change itself stays on disk either way. A failed push is retried by
+    /// the next commit's push.
+    pub(crate) fn commit(&self, why: &str) -> Option<String> {
+        let git = |args: &[&str]| {
+            let mut command = Command::new("git");
+            command
+                .args(args)
+                .current_dir(&self.project)
+                .env_remove("GIT_DIR")
+                .env_remove("GIT_WORK_TREE")
+                .env_remove("GIT_COMMON_DIR")
+                .env_remove("GIT_INDEX_FILE");
+            command
+        };
+        // Two Tinkery commands can commit at once; the second waits for Git's index lock.
+        let ran = |args: &[&str]| {
+            let mut tries = 0;
+            loop {
+                let out = git(args)
+                    .output()
+                    .map_err(|e| format!("Cannot run git: {e}"))?;
+                let said = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+                if said.contains("index.lock") && tries < 30 {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(100));
+                    continue;
+                }
+                return Ok::<_, String>((out.status.code(), said));
+            }
+        };
+        let wiki = GARDENS[0];
+        let step = || -> Result<(), String> {
+            let fail = |name: &str, said: String| {
+                format!("git {name} failed: {}", said.lines().last().unwrap_or(""))
+            };
+            match ran(&["add", "-A", "--", wiki, ":(exclude,glob)**/*.running"])? {
+                (Some(0), _) => {}
+                (_, said) => return Err(fail("add", said)),
+            }
+            match ran(&["diff", "--cached", "--quiet", "--", wiki])? {
+                (Some(0), _) => return Ok(()),
+                (Some(1), _) => {}
+                (_, said) => return Err(fail("diff", said)),
+            }
+            match ran(&["commit", "--quiet", "-m", why, "--", wiki])? {
+                (Some(0), _) => {}
+                (_, said) => return Err(fail("commit", said)),
+            }
+            // The push is not waited for: it can be slow, and the next one carries this commit too.
+            let mut push = git(&["push", "--quiet"]);
+            push.stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            let _ = process::spawn(&mut push);
+            Ok(())
+        };
+        step().err()
+    }
+
     /// Make the empty wiki on the operator's own keystroke. An existing wiki stays as it is.
     pub(crate) fn create(&self) -> Result<(), String> {
         storage::descend(&self.open_project()?, &GARDENS, true)

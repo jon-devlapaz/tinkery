@@ -19,6 +19,9 @@
 //! and the text fetched from its link to Claude Code with no tools, and `read` attaches the summary
 //! the same way. `related` sends a garden's pages only to an embedding model on this Mac's loopback
 //! address and answers which are close in meaning; see [`super::related`]. It writes nothing.
+//! Each command that writes to the garden then commits what changed under `tink-wiki`, and only
+//! that, and starts a push it does not wait for; see [`ProjectWiki::commit`]. A commit that fails
+//! leaves the change on disk and names why in `commit_failed`.
 
 use super::{ProjectWiki, WikiEntry};
 use crate::repo::Repo;
@@ -79,12 +82,40 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         let repo = Repo::enclosing(&start).ok_or("This folder is not inside a Git project.")?;
         ProjectWiki::from_repo(&repo)
     };
-    match args
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
+    let asked: Vec<&str> = args.iter().map(String::as_str).collect();
+    let answer = answer(&asked, words, &wiki, &fetchers, &claude, &ollama)?;
+    // Each command that writes to the garden commits it, so the checkout is left clean.
+    let why = match asked.as_slice() {
+        ["save", _, garden] => format!("Gardens: keep a thought in {garden}"),
+        ["move", _, from, page, to] => format!("Gardens: move {page} from {from} to {to}"),
+        ["retype", _, garden, page, kind] => format!("Gardens: {page} in {garden} is a {kind}"),
+        ["add", _, garden, page] => format!("Gardens: an addendum to {page} in {garden}"),
+        ["forget", _, garden, page] => format!("Gardens: forget {page} in {garden}"),
+        ["restore", _, garden, page] => format!("Gardens: restore {page} in {garden}"),
+        ["forget-garden", _, garden] => format!("Gardens: forget the garden {garden}"),
+        ["fetch", _, garden, page] => format!("Gardens: fetched text for {page} in {garden}"),
+        ["research", _, garden, page] => format!("Gardens: research on {page} in {garden}"),
+        ["summarize", _, garden, page] => format!("Gardens: a summary of {page} in {garden}"),
+        _ => return Ok(answer),
+    };
+    let failed = wiki(asked[1])?.commit(&why);
+    let mut answer = answer;
+    if let Some(fields) = answer.as_object_mut() {
+        fields.insert("commit_failed".into(), json!(failed));
+    }
+    Ok(answer)
+}
+
+/// Answer one parsed `garden` command.
+fn answer(
+    asked: &[&str],
+    words: &mut dyn Read,
+    wiki: &dyn Fn(&str) -> Result<ProjectWiki, String>,
+    fetchers: &super::source::Fetchers,
+    claude: &str,
+    ollama: &str,
+) -> Result<Value, String> {
+    match asked {
         ["list", directory] => {
             let wiki = wiki(directory)?;
             let listing = wiki.gardens()?;
@@ -177,16 +208,14 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
             let kept = wiki(directory)?.forget_garden(garden)?;
             Ok(json!({"garden": garden, "kept_as": kept}))
         }
-        ["fetch", directory, garden, page] => {
-            wiki(directory)?.fetch_source(garden, page, &fetchers)
-        }
+        ["fetch", directory, garden, page] => wiki(directory)?.fetch_source(garden, page, fetchers),
         ["fetchers"] => Ok(fetchers.ready()),
         ["research", directory, garden, page] => {
-            wiki(directory)?.run_research(super::Job::Research, garden, page, &claude)
+            wiki(directory)?.run_research(super::Job::Research, garden, page, claude)
         }
-        ["related", directory, garden] => wiki(directory)?.related(garden, &fetchers.curl, &ollama),
+        ["related", directory, garden] => wiki(directory)?.related(garden, &fetchers.curl, ollama),
         ["summarize", directory, garden, page] => {
-            wiki(directory)?.run_research(super::Job::Summary, garden, page, &claude)
+            wiki(directory)?.run_research(super::Job::Summary, garden, page, claude)
         }
         _ => Err(USAGE.into()),
     }
