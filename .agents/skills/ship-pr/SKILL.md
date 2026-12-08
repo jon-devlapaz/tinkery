@@ -43,6 +43,9 @@ The reviewer did not write the change. Never set `agent-review` on a PR you wrot
 Work from the diff in a separate checkout and change no code.
 
 1. Run [merge-risk](../merge-risk/SKILL.md) against the PR and the Tink or request it serves.
+   Alignment is poor, and blocks, when "Why" does not quote the operator's request or Tink
+   exactly, or when the diff does more than that quote asks or leaves undone a part the PR claims.
+   A PR can do a named part of the quote when "Why" says where each other part went.
 2. Post its output as one PR comment.
 3. Set the `agent-review` status on the PR head, with `target_url` set to that comment:
    `success` when merge risk matches the PR's tier and nothing blocks, else `failure` with the reason.
