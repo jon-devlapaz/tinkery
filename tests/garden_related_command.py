@@ -27,7 +27,7 @@ import json, pathlib, sys
 args = sys.argv[1:]
 body = json.loads(pathlib.Path(args[args.index('--data-binary') + 1][1:]).read_text())
 with open({str(log)!r}, 'a') as f:
-    f.write(json.dumps({{'url': args[-1], 'body': body}}) + '\\n')
+    f.write(json.dumps({{'url': args[-1], 'body': body, 'args': args}}) + '\\n')
 if pathlib.Path({str(root / 'down')!r}).exists():
     print('curl: (7) Failed to connect', file=sys.stderr)
     sys.exit(7)
@@ -61,6 +61,7 @@ print(json.dumps({{'embeddings': [vec(t) for t in body['input']]}}))
     [call] = [json.loads(l) for l in log.read_text().splitlines()]
     assert call['url'] == 'http://127.0.0.1:11434/api/embed', call
     assert call['body']['model'] == 'nomic-embed-text'
+    assert call['args'][call['args'].index('--noproxy') + 1] == '*', 'a proxy variable cannot carry the text off this Mac'
     assert any('TESTrent again' in t for t in call['body']['input']), 'addenda count toward meaning'
     assert sorted(p.relative_to(project) for p in project.rglob('*')) == before, 'related writes nothing'
 

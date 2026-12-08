@@ -61,6 +61,8 @@ pub(super) fn related(curl: &str, url: &str, pages: &[(String, String)]) -> Resu
     command
         .args([
             "-q",
+            "--noproxy",
+            "*",
             "--silent",
             "--show-error",
             "--fail",
