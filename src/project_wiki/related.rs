@@ -25,8 +25,16 @@ pub(super) fn related(curl: &str, url: &str, pages: &[(String, String)]) -> Resu
     let rest = url
         .strip_prefix("http://")
         .ok_or("Tinkery uses only a model on this Mac. Nothing was sent.")?;
-    let host = rest.split(['/', ':']).next().unwrap_or_default();
-    if !matches!(host, "127.0.0.1" | "localhost" | "[::1]") {
+    let authority = rest.split('/').next().unwrap_or_default();
+    let (host, port) = match authority.strip_prefix("[::1]") {
+        Some(port) => ("[::1]", port),
+        None => authority.split_at(authority.find(':').unwrap_or(authority.len())),
+    };
+    let port_ok = port.is_empty()
+        || port
+            .strip_prefix(':')
+            .is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    if !matches!(host, "127.0.0.1" | "localhost" | "[::1]") || !port_ok {
         return Err("Tinkery uses only a model on this Mac. Nothing was sent.".into());
     }
     if pages.len() < 2 {

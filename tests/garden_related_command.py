@@ -65,10 +65,15 @@ print(json.dumps({{'embeddings': [vec(t) for t in body['input']]}}))
     assert sorted(p.relative_to(project) for p in project.rglob('*')) == before, 'related writes nothing'
 
     # Only a model on this Mac: any other address refuses before anything is sent.
-    for url in ['https://api.example.com', 'http://example.com:11434', 'http://10.0.0.2:11434']:
+    for url in ['https://api.example.com', 'http://example.com:11434', 'http://10.0.0.2:11434',
+                'http://127.0.0.1:80@example.com', 'http://localhost@example.com:11434',
+                'http://localhost.example.com:11434', 'http://[::1].example.com', 'http://127.0.0.1:11434?x']:
         code, _, error = garden('related', str(project), 'TEST pets', '--ollama', url, *fake)
         assert code == 1 and 'only a model on this Mac' in error, (url, error)
     assert len(log.read_text().splitlines()) == 1, 'a refused address sends nothing'
+    code, _, error = garden('related', str(project), 'TEST pets', '--ollama', 'http://[::1]:11434', *fake)
+    assert code == 0, ('the IPv6 loopback is this Mac too', error)
+    assert json.loads(log.read_text().splitlines()[-1])['url'] == 'http://[::1]:11434/api/embed'
 
     # A model that does not answer says so plainly.
     (root / 'down').touch()
