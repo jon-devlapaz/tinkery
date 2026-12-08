@@ -534,6 +534,13 @@ fn file(place: &Place, conversation: &Conversation, session: &Path, goal: &str) 
         .wiki
         .file_goal(place.garden, session, goal, &originals, &readings)
         .err()
+        .or_else(|| {
+            // The goal is kept either way; a failed commit leaves it uncommitted on disk.
+            place
+                .wiki
+                .commit(&format!("Gardens: a confirmed goal in {}", place.garden));
+            None
+        })
 }
 
 fn view(

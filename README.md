@@ -56,6 +56,11 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   `garden forget DIR GARDEN PAGE` moves a thought or decision into the garden's `forgotten` folder,
   and `garden restore` brings it back. `garden forget-garden DIR GARDEN` moves a whole garden into
   `tink-wiki/forgotten`. Nothing is deleted.
+  In a project whose Git config sets `tinkery.autocommit` to true, each of these commands, and
+  `fetch`, `research` and `summarize`, then commits what changed under
+  `tink-wiki`, and nothing else, and starts `git push` without waiting for it. It pushes only when
+  every unpushed commit touches `tink-wiki` alone, and never asks for a password.
+  A failed commit keeps the change on disk and says why in `commit_failed`.
 - **Sources, X and YouTube:** `tinkery garden fetch DIR GARDEN PAGE` fetches the text behind the first
   X or YouTube link in a thought: captions through `yt-dlp`, or one post through X's official oEmbed.
   The text is kept beside the thought, marked as not your words, and moves with it. The thought never
