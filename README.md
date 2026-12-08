@@ -64,6 +64,10 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   research prompt to Claude Code's Opus. It gets web search, web fetch and Monid's free endpoints
   only: no files, shell or settings. The answer names any tool call it refused. The answer is kept beside the thought, marked as not your words, and moves with
   it. A run stops after ten minutes and keeps the reason when it fails. Each run spends model calls.
+- **Related by meaning:** `tinkery garden related DIR GARDEN` sends a garden's pages, their addenda and
+  fetched titles only to an embedding model on this Mac (Ollama's `nomic-embed-text` at
+  `127.0.0.1:11434`) and answers which pages are close in meaning, and in which groups. Any other
+  address refuses before anything is sent. It writes nothing, and no cloud model is called.
 - **Summarize a thought:** `tinkery garden summarize DIR GARDEN PAGE` sends one thought and the text
   fetched from its link to Claude Code's Sonnet with no tools, no MCP server and no settings. The
   summary is kept beside the thought, marked as not your words, and moves with it. A run stops after

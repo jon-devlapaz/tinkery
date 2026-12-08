@@ -17,7 +17,8 @@
 //! one thought and the operator's research prompt to Claude Code; see [`super::research`]. `read`
 //! attaches to each thought its research, if one is kept or running. `summarize` sends one thought
 //! and the text fetched from its link to Claude Code with no tools, and `read` attaches the summary
-//! the same way.
+//! the same way. `related` sends a garden's pages only to an embedding model on this Mac's loopback
+//! address and answers which are close in meaning; see [`super::related`]. It writes nothing.
 
 use super::{ProjectWiki, WikiEntry};
 use crate::repo::Repo;
@@ -34,7 +35,8 @@ pub const USAGE: &str = concat!(
     "tinkery garden fetch DIR GARDEN PAGE [--yt-dlp PROGRAM] [--curl PROGRAM] | ",
     "tinkery garden fetchers [--yt-dlp PROGRAM] [--curl PROGRAM] | ",
     "tinkery garden research DIR GARDEN PAGE [--claude PROGRAM] | ",
-    "tinkery garden summarize DIR GARDEN PAGE [--claude PROGRAM]"
+    "tinkery garden summarize DIR GARDEN PAGE [--claude PROGRAM] | ",
+    "tinkery garden related DIR GARDEN [--ollama URL] [--curl PROGRAM]"
 );
 
 /// Run one `garden` command. `words` is read only by `save` and `add`.
@@ -45,6 +47,7 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         curl: "curl".into(),
     };
     let mut claude = "claude".to_owned();
+    let mut ollama = super::related::OLLAMA.to_owned();
     let mut rest = Vec::new();
     let mut given = args.iter();
     while let Some(arg) = given.next() {
@@ -52,13 +55,18 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
             "--yt-dlp" => fetchers.yt_dlp = given.next().ok_or(USAGE)?.clone(),
             "--curl" => fetchers.curl = given.next().ok_or(USAGE)?.clone(),
             "--claude" => claude = given.next().ok_or(USAGE)?.clone(),
+            "--ollama" => ollama = given.next().ok_or(USAGE)?.clone(),
             _ => rest.push(arg.clone()),
         }
     }
-    let fetching = args.iter().any(|a| a == "--yt-dlp" || a == "--curl");
+    let fetching = args.iter().any(|a| a == "--yt-dlp");
+    let curling = args.iter().any(|a| a == "--curl");
+    let local = args.iter().any(|a| a == "--ollama");
     let researching = args.iter().any(|a| a == "--claude");
     let first = rest.first().map(String::as_str);
     if fetching && !matches!(first, Some("fetch" | "fetchers"))
+        || curling && !matches!(first, Some("fetch" | "fetchers" | "related"))
+        || local && first != Some("related")
         || researching && !matches!(first, Some("research" | "summarize"))
     {
         return Err(USAGE.into());
@@ -176,6 +184,7 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         ["research", directory, garden, page] => {
             wiki(directory)?.run_research(super::Job::Research, garden, page, &claude)
         }
+        ["related", directory, garden] => wiki(directory)?.related(garden, &fetchers.curl, &ollama),
         ["summarize", directory, garden, page] => {
             wiki(directory)?.run_research(super::Job::Summary, garden, page, &claude)
         }
