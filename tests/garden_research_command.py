@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-research-') as directory:
 import json, os, pathlib, sys, time
 VARIADIC = {{'--add-dir', '--allowedTools', '--allowed-tools', '--betas', '--disallowedTools',
             '--disallowed-tools', '--file', '--mcp-config', '--tools'}}
-SINGLE = {{'--output-format', '--setting-sources', '--permission-mode', '--permission-prompts', '--max-turns'}}
+SINGLE = {{'--model', '--settings', '--output-format', '--setting-sources', '--permission-mode', '--permission-prompts', '--max-turns'}}
 FLAGS = {{'-p', '--no-session-persistence', '--strict-mcp-config', '--disable-slash-commands'}}
 args, options, positional, i = sys.argv[1:], {{}}, [], 0
 while i < len(args):
@@ -73,7 +73,8 @@ if 'TEST turns' in asked:
     sys.exit(1)
 print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
     'result': '## Conclusions\\n\\nTEST cities are walkable.\\n\\n[TEST source](https://example.com)',
-    'modelUsage': {{'TEST-model': {{'inputTokens': 1}}}}}}))
+    'modelUsage': {{'TEST-model': {{'inputTokens': 1}}}},
+    'permission_denials': [{{'tool_name': 'mcp__monid__TEST_run', 'tool_input': {{}}}}] * 2}}))
 ''')
     claude.chmod(0o755)
     fake = ['--claude', str(claude)]
@@ -121,9 +122,28 @@ print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
         assert options.get(flag) is True, (flag, options)
     assert options['--setting-sources'] == '', options
     assert options['--permission-mode'] == 'dontAsk', options
+    assert options['--model'] == 'opus', options
+    # Monid runs only free endpoints: the guard Claude Code runs before each Monid call refuses the rest.
+    [guard] = json.loads(options['--settings'])['hooks']['PreToolUse']
+    assert guard['matcher'] == 'mcp__monid__.*', guard
+    [hook] = guard['hooks']
+    for tool, given, allowed in [
+        ('mcp__monid__monid_run', {'provider': 'TEST', 'endpoint': '/free/reddit/search'}, True),
+        ('mcp__monid__monid_discover', {'query': 'TEST'}, True),
+        ('mcp__monid__monid_run', {'provider': 'TEST', 'endpoint': '/apify/scrape'}, False),
+        ('mcp__monid__monid_run', {'endpoint': '/free/../paid'}, False),
+        ('mcp__monid__monid_run', {'endpoint': ['/free/reddit/search']}, False),
+        ('mcp__monid__monid_stop_run', {'runId': 'TEST'}, False),
+        ('mcp__monid__TEST_unknown', {}, False),
+    ]:
+        ran = subprocess.run(hook['command'], shell=True, input=json.dumps({'tool_name': tool, 'tool_input': given}),
+                             capture_output=True, text=True, env=env)
+        assert ran.returncode == (0 if allowed else 2), (tool, given, ran.returncode, ran.stderr)
+        assert allowed or '/free/' in ran.stderr, ran.stderr
     assert call['files'] == [] and not call['cwd'].startswith(str(project)), call
     assert 'TEST_SECRET' not in call['env'], 'only the named environment reaches Claude Code'
     assert kept['text'].startswith('## Conclusions') and kept['failed'] is None, kept
+    assert kept['denied'] == 'mcp__monid__TEST_run', 'each refused tool is named once'
     assert kept['model'] == 'TEST-model' and kept['cut'] is False and kept['running'] is False, kept
     side = sorted(p.name for p in thinks.iterdir())
     research_name = 'research-' + saved['page'].split('-', 1)[1]

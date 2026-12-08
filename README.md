@@ -56,8 +56,8 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   The text is kept beside the thought, marked as not your words, and moves with it. The thought never
   changes. Only the link leaves the Mac, and no model is called. `garden fetchers` says which fetchers answer.
 - **Research a thought:** `tinkery garden research DIR GARDEN PAGE` sends one thought and your fixed
-  research prompt to Claude Code. It gets web search, web fetch and Monid's tools only: no files,
-  shell or settings. The answer is kept beside the thought, marked as not your words, and moves with
+  research prompt to Claude Code's Opus. It gets web search, web fetch and Monid's free endpoints
+  only: no files, shell or settings. The answer names any tool call it refused. The answer is kept beside the thought, marked as not your words, and moves with
   it. A run stops after ten minutes and keeps the reason when it fails. Each run spends model calls.
 - **Think on a thought, without a screen:** `tinkery --operator human think step DIR GARDEN PAGE ACTION`
   runs one action on one kept thought and prints where Think is as JSON. `read` sends the thought's
