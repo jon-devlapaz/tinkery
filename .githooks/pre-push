@@ -1,8 +1,9 @@
 #!/bin/sh
 # Opt in once per checkout: git config core.hooksPath .githooks
-# Runs the fast static checks before a push. CI still runs the full gate:
+# Runs the static checks before a push: format, Clippy and the documentation links. CI still runs the full gate:
 # python3 scripts/full-check.py (see AGENTS.md).
 set -eu
 cd "$(git rev-parse --show-toplevel)"
 cargo +stable fmt --all -- --check
 python3 tests/test_documentation.py
+cargo +stable clippy --workspace --all-targets --locked -- -D warnings

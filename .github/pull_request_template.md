@@ -4,6 +4,7 @@ Closes #
 <!-- The intent, in one or two sentences. -->
 
 ### Why
+<!-- Quote the operator's request or the Tink exactly, in quotation marks. -->
 
 ### Verified by
 <!-- Commands and results. Keep stub results apart from operator dogfood.
