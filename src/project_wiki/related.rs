@@ -6,9 +6,10 @@
 //! is called. Similarity is a guess, never a fact.
 //!
 //! A link means two pages are about the same specific thing. Both must hold: each page is among
-//! the other's two closest, and their similarity clears the bar. The bar is the higher of a fixed
-//! floor and the garden's usual pair plus one spread, so a garden on one subject links only the
-//! pairs that stand out from it. Pages that linked pages join form one group.
+//! the other's two closest, and their similarity clears the bar. The bar is the average similarity
+//! of all the garden's pairs plus one standard deviation, held between a floor and a ceiling: a
+//! garden on one subject links only the pairs that stand out, and a small garden never asks more
+//! than the ceiling. Pages that linked pages join form one group.
 //!
 //! Refuses: an address that is not loopback, and a model that does not answer or answers in a
 //! form it cannot read.
@@ -20,6 +21,8 @@ pub(super) const MODEL: &str = "nomic-embed-text";
 pub(super) const OLLAMA: &str = "http://127.0.0.1:11434";
 /// A link always needs at least this cosine similarity: below it, unrelated short notes still match.
 const FLOOR: f64 = 0.80;
+/// A link never needs more than this, however alike the garden's pages are.
+const CEILING: f64 = 0.85;
 const PER_PAGE: usize = 2;
 const TEXT: usize = 2000;
 
@@ -132,7 +135,7 @@ pub(super) fn related(curl: &str, url: &str, pages: &[(String, String)]) -> Resu
     let mean = pairs.iter().sum::<f64>() / pairs.len() as f64;
     let spread =
         (pairs.iter().map(|s| (s - mean).powi(2)).sum::<f64>() / pairs.len() as f64).sqrt();
-    let bar = FLOOR.max(mean + spread);
+    let bar = (mean + spread).clamp(FLOOR, CEILING);
     let closest: Vec<Vec<usize>> = (0..n)
         .map(|a| {
             let mut near: Vec<usize> = (0..n).filter(|&b| b != a).collect();
@@ -145,7 +148,7 @@ pub(super) fn related(curl: &str, url: &str, pages: &[(String, String)]) -> Resu
         .flat_map(|a| (a + 1..n).map(move |b| (a, b)))
         .filter(|&(a, b)| closest[a].contains(&b) && closest[b].contains(&a))
         .map(|(a, b)| (a, b, cosine(a, b)))
-        .filter(|&(_, _, score)| score >= bar)
+        .filter(|&(_, _, score)| score >= bar - 1e-9)
         .collect();
     // Groups: pages that lines join, two or more to a group.
     let mut group: Vec<usize> = (0..n).collect();

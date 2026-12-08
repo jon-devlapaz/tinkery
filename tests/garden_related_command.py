@@ -72,13 +72,24 @@ print(json.dumps({{'embeddings': [vec(t) for t in body['input']]}}))
     code, answer, error = garden('related', str(project), 'TEST sky', *fake)
     assert code == 0 and answer['lines'] == [] and answer['groups'] == [], ('each other\'s closest, yet too far apart', answer)
     topic = [garden('save', str(project), 'TEST topic', words=w.encode())[1]['page']
-             for w in ['TESTvec[1,0.3,0]', 'TESTvec[1,0.3,0.05]', 'TESTvec[1,0,0.3]', 'TESTvec[1,0.05,0.3]']]
+             for w in ['TESTvec[1,0.5,0]', 'TESTvec[1,0.5,0.05]', 'TESTvec[1,0,0.5]', 'TESTvec[1,0.05,0.5]']]
     code, answer, error = garden('related', str(project), 'TEST topic', *fake)
     assert code == 0, error
     pairs = {frozenset((l['a'], l['b'])) for l in answer['lines']}
     assert pairs == {frozenset(topic[:2]), frozenset(topic[2:])}, ('one subject links only the pairs that stand out', answer)
     assert sorted(map(sorted, answer['groups'])) == sorted([sorted(topic[:2]), sorted(topic[2:])]), answer
-    assert answer['bar'] > 0.9, answer
+    assert answer['bar'] == 0.85, ('a one-subject garden asks no more than the ceiling', answer)
+    # A small garden: a page close to both others links to both, and equal pages always link.
+    hub = [garden('save', str(project), 'TEST hub', words=f'TESTvec{v}'.encode())[1]['page']
+           for v in ['[1,1,3]', '[1,0,1.5]', '[0,1,1.5]']]
+    code, answer, error = garden('related', str(project), 'TEST hub', *fake)
+    assert {frozenset((l['a'], l['b'])) for l in answer['lines']} == {frozenset(hub[:2]), frozenset((hub[0], hub[2]))}, \
+        ('a few close pages are not lost to the garden\'s spread', answer)
+    same = [garden('save', str(project), 'TEST same', words=f'TESTvec{v}'.encode())[1]['page']
+            for v in ['[0.9,0.1,0.42]', '[0.9,0.42,0.1]']]
+    code, answer, error = garden('related', str(project), 'TEST same', *fake)
+    assert len(answer['lines']) == 1, ('two pages above the floor link', answer)
+
     near = [garden('save', str(project), 'TEST near', words=f'TESTvec{v}'.encode())[1]['page']
             for v in ['[3,0,2]', '[2,1,2]', '[0,0,2]', '[3,0,1]', '[3,0,3]', '[0,3,2]']]
     code, answer, error = garden('related', str(project), 'TEST near', *fake)
