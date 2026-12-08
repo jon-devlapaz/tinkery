@@ -37,9 +37,14 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-commit-') as directory:
         assert done.returncode == 0, done.stderr.decode()
         return json.loads(done.stdout)
 
+    # A project that has not opted in commits nothing.
+    garden('save', str(project), 'TEST walks', words=b'TEST first, not committed\n')
+    assert subprocess.run(['git', 'rev-parse', '--verify', '-q', 'HEAD'], cwd=project, env=env).returncode != 0
+    git('config', 'tinkery.autocommit', 'true')
+
     # Without a remote or a first commit, the keep still lands and commits.
     saved = garden('save', str(project), 'TEST walks', words=b'TEST are cities walkable?\n')
-    assert saved['commit_failed'] is None, saved
+    assert 'commit_failed' not in saved, saved
     assert git('log', '-1', '--format=%s') == 'Gardens: keep a thought in TEST walks\n'
     committed = git('show', '--name-only', '--format=', 'HEAD').split('\n')[:-1]
     assert committed and all(p.startswith('tink-wiki/') for p in committed), committed
@@ -51,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-commit-') as directory:
     git('push', '-q', '-u', 'origin', 'main')
     page = saved['page']
     note = garden('add', str(project), 'TEST walks', page, words=b'TEST later words\n')
-    assert note['commit_failed'] is None, note
+    assert 'commit_failed' not in note, note
     head = git('rev-parse', 'HEAD').strip()
     for _ in range(100):
         if git('rev-parse', 'main', cwd=remote).strip() == head:
@@ -63,7 +68,15 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-commit-') as directory:
     # A read writes nothing and commits nothing; a repeated save commits nothing new.
     garden('read', str(project), 'TEST walks')
     again = garden('save', str(project), 'TEST walks', words=b'TEST are cities walkable?\n')
-    assert again['commit_failed'] is None and git('rev-parse', 'HEAD').strip() == head
+    assert 'commit_failed' not in again and git('rev-parse', 'HEAD').strip() == head
+
+    # Unpushed work outside the garden keeps the push from running: only garden commits leave.
+    git('commit', '-q', '-m', 'TEST unpushed code work')
+    pushed = git('rev-parse', 'main', cwd=remote).strip()
+    garden('save', str(project), 'TEST walks', words=b'TEST kept while code waits\n')
+    time.sleep(1)
+    assert git('rev-parse', 'main', cwd=remote).strip() == pushed, 'the code commit did not leave'
+    assert git('log', '-1', '--format=%s') == 'Gardens: keep a thought in TEST walks\n', 'the garden still commits'
 
     # A running marker is never committed.
     marker = project / 'tink-wiki/gardens/TEST walks/thinks' / ('research-' + page.split('-', 1)[1].replace('.md', '.running'))

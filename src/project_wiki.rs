@@ -208,11 +208,13 @@ impl ProjectWiki {
             .map_err(|e| e.to_string())
     }
 
-    /// Commit what changed under `tink-wiki` in the project's main checkout, as one commit named
-    /// `why`, then start `git push` and leave it running. Only `tink-wiki` is committed, never a
-    /// running marker, and never anything else staged. Nothing changed commits nothing. Answers why
-    /// the commit failed; the change itself stays on disk either way. A failed push is retried by
-    /// the next commit's push.
+    /// In a project whose Git config sets `tinkery.autocommit` to true, and only there, commit what
+    /// changed under `tink-wiki` in the main checkout as one commit named `why`, then start
+    /// `git push` and leave it running. Only `tink-wiki` is committed, never a running marker, and
+    /// never anything else staged. Nothing changed commits nothing. The push runs only when every
+    /// unpushed commit on the branch touches `tink-wiki` alone, and never asks for a password or
+    /// key. Answers why the commit failed; the change stays on disk either way. A failed push is
+    /// retried by the next commit's push.
     pub(crate) fn commit(&self, why: &str) -> Option<String> {
         let git = |args: &[&str]| {
             let mut command = Command::new("git");
@@ -242,6 +244,16 @@ impl ProjectWiki {
             }
         };
         let wiki = GARDENS[0];
+        let said = |args: &[&str]| {
+            git(args)
+                .output()
+                .ok()
+                .filter(|out| out.status.success())
+                .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        };
+        if said(&["config", "--bool", "tinkery.autocommit"]).as_deref() != Some("true") {
+            return None;
+        }
         let step = || -> Result<(), String> {
             let fail = |name: &str, said: String| {
                 format!("git {name} failed: {}", said.lines().last().unwrap_or(""))
@@ -259,8 +271,25 @@ impl ProjectWiki {
                 (Some(0), _) => {}
                 (_, said) => return Err(fail("commit", said)),
             }
+            // Only garden commits leave: any other unpushed work keeps the push from running.
+            let unpushed = said(&["log", "@{upstream}..HEAD", "--name-only", "--format="]);
+            let garden_only = unpushed.is_some_and(|paths| {
+                paths
+                    .lines()
+                    .filter(|p| !p.is_empty())
+                    .all(|p| p.starts_with("tink-wiki/"))
+            });
+            if !garden_only {
+                return Ok(());
+            }
             // The push is not waited for: it can be slow, and the next one carries this commit too.
             let mut push = git(&["push", "--quiet"]);
+            push.env("GIT_TERMINAL_PROMPT", "0");
+            if std::env::var_os("GIT_SSH_COMMAND").is_none()
+                && said(&["config", "core.sshCommand"]).is_none()
+            {
+                push.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+            }
             push.stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null());

@@ -19,9 +19,10 @@
 //! and the text fetched from its link to Claude Code with no tools, and `read` attaches the summary
 //! the same way. `related` sends a garden's pages only to an embedding model on this Mac's loopback
 //! address and answers which are close in meaning; see [`super::related`]. It writes nothing.
-//! Each command that writes to the garden then commits what changed under `tink-wiki`, and only
-//! that, and starts a push it does not wait for; see [`ProjectWiki::commit`]. A commit that fails
-//! leaves the change on disk and names why in `commit_failed`.
+//! In a project that opts in, each command that writes to the garden then commits what changed
+//! under `tink-wiki`, and only that, and starts a push it does not wait for; see
+//! [`ProjectWiki::commit`]. A commit that fails leaves the change on disk and names why in
+//! `commit_failed`.
 
 use super::{ProjectWiki, WikiEntry};
 use crate::repo::Repo;
@@ -98,9 +99,8 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         ["summarize", _, garden, page] => format!("Gardens: a summary of {page} in {garden}"),
         _ => return Ok(answer),
     };
-    let failed = wiki(asked[1])?.commit(&why);
     let mut answer = answer;
-    if let Some(fields) = answer.as_object_mut() {
+    if let (Some(failed), Some(fields)) = (wiki(asked[1])?.commit(&why), answer.as_object_mut()) {
         fields.insert("commit_failed".into(), json!(failed));
     }
     Ok(answer)
