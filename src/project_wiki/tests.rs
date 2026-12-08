@@ -517,6 +517,36 @@ fn a_forgotten_page_leaves_its_garden_whole_and_comes_back_the_same() {
             .unwrap_err()
             .contains("no garden named")
     );
+
+    // The same words kept again after a forget can be forgotten again; the earlier copy stays aside.
+    wiki.forget("here", &name).unwrap();
+    wiki.file_thought("here", words).unwrap();
+    wiki.add_note("here", &name, "a second note").unwrap();
+    let again = page_bytes(&root, "here", &thought);
+    // A restore over a page kept again refuses before anything moves.
+    assert!(
+        wiki.restore("here", &name)
+            .unwrap_err()
+            .contains("from another save")
+    );
+    assert_eq!(
+        wiki.addenda("here", &name).unwrap().len(),
+        1,
+        "nothing moved"
+    );
+    wiki.forget("here", &name).unwrap();
+    assert_eq!(fs::read(forgotten.join(&name)).unwrap(), again);
+    let earlier = fs::read_dir(&forgotten)
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".earlier")
+        })
+        .count();
+    assert_eq!(earlier, 1, "nothing is deleted");
 }
 
 #[test]

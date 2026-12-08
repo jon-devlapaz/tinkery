@@ -207,3 +207,14 @@ pub(super) fn rename(from: &File, name: &str, to: &File, new: &str) -> io::Resul
     to.sync_all()?;
     from.sync_all()
 }
+
+/// Whether `to` holds no `name`, or holds the very file `from` holds as `name`.
+pub(super) fn same_file(from: &File, to: &File, name: &str) -> io::Result<bool> {
+    let target = match fs::statat(to, name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(target) => target,
+        Err(Errno::NOENT) => return Ok(true),
+        Err(error) => return Err(error.into()),
+    };
+    let source = fs::statat(from, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    Ok((source.st_dev, source.st_ino) == (target.st_dev, target.st_ino))
+}

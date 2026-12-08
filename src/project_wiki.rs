@@ -397,7 +397,7 @@ impl ProjectWiki {
                 Err(e) => return Err(format!("Cannot read the fetched text: {e}. Nothing moved.")),
             }
         }
-        self.transfer(&source, &target, page, crate::shown_line(to))
+        self.transfer(&source, &target, page, crate::shown_line(to), false)
     }
 
     /// Forget the thought or decision `page`: it leaves the garden, with its research and addenda,
@@ -408,7 +408,7 @@ impl ProjectWiki {
         let target = self
             .folder(garden, FORGOTTEN, true)?
             .ok_or("The garden is unavailable.")?;
-        self.transfer(&source, &target, page, "Its forgotten pages".into())
+        self.transfer(&source, &target, page, "Its forgotten pages".into(), true)
     }
 
     /// Bring a forgotten page back into its garden, with its research and addenda.
@@ -418,7 +418,7 @@ impl ProjectWiki {
             .folder(garden, FORGOTTEN, false)?
             .ok_or("That page is not forgotten in this garden. Nothing changed.")?;
         self.movable(&source, page)?;
-        self.transfer(&source, &target, page, crate::shown_line(garden))
+        self.transfer(&source, &target, page, crate::shown_line(garden), false)
     }
 
     /// Forget a whole garden: its folder moves, as it is, into `tink-wiki/forgotten` under its name
@@ -487,13 +487,16 @@ impl ProjectWiki {
 
     /// Move `page` from `source` to `target`, and its research and addenda with it. Each is copied
     /// first, so a failure loses nothing; the source keeps them while another page there shares its
-    /// words. A target that keeps a different page with this identity refuses.
+    /// words. A target that keeps a different page with this identity refuses before anything moves,
+    /// unless `aside`: then that earlier page is renamed beside it, kept but no longer listed, so the
+    /// same words can be forgotten twice.
     fn transfer(
         &self,
         source: &File,
         target: &File,
         page: &str,
         there: String,
+        aside: bool,
     ) -> Result<(), String> {
         // A run still going would keep its answer where the page left.
         for (job, doing) in [(Job::Research, "researched"), (Job::Summary, "summarized")] {
@@ -504,6 +507,19 @@ impl ProjectWiki {
                     "This thought is being {doing}. Try again when that ends. Nothing moved."
                 ));
             }
+        }
+        if !storage::same_file(source, target, page).map_err(|e| e.to_string())? {
+            if !aside {
+                return Err(format!(
+                    "{there} already keeps these words from another save. Nothing moved."
+                ));
+            }
+            let at = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| e.to_string())?
+                .as_nanos();
+            storage::rename(target, page, target, &format!("{page}.{at}.earlier"))
+                .map_err(|e| format!("Cannot set the earlier page aside: {e}. Nothing moved."))?;
         }
         let mut beside = storage::starting(source, &notes(page)).map_err(|e| e.to_string())?;
         beside.push(research::filename(Job::Research, page));
