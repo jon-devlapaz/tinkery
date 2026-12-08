@@ -36,16 +36,19 @@ const TEXT_LIMIT: usize = 128 * 1024;
 const MONID: &str = r#"{"mcpServers":{"monid":{"type":"http","url":"https://mcp.monid.ai/v1"}}}"#;
 /// Refuses, before it runs, every Monid call but a free endpoint (`/free/...`) or a lookup that
 /// names no endpoint (discover, inspect, balance, a run's state). Fails closed: a Monid tool it does
-/// not know is refused.
+/// not know is refused, and so is a call the guard cannot read or a guard that cannot run.
 const GUARD: &str = r#"import json, re, sys
-call = json.load(sys.stdin)
-given = call.get("tool_input") or {}
-endpoint = given.get("endpoint") if isinstance(given, dict) else None
-name = call.get("tool_name", "")
-if isinstance(endpoint, str):
-    ok = re.fullmatch(r"/?free(/[a-z0-9_-]+)+", endpoint) is not None
-else:
-    ok = endpoint is None and re.search(r"(discover|inspect|balance|get_run|list_runs)$", name) is not None
+try:
+    call = json.load(sys.stdin)
+    given = call.get("tool_input") or {}
+    endpoint = given.get("endpoint") if isinstance(given, dict) else None
+    name = call.get("tool_name", "")
+    if isinstance(endpoint, str):
+        ok = re.fullmatch(r"/?free(/[a-z0-9_-]+)+", endpoint) is not None
+    else:
+        ok = endpoint is None and re.search(r"(discover|inspect|balance|get_run|list_runs)$", name) is not None
+except Exception:
+    ok = False
 if not ok:
     print("Tinkery runs only Monid endpoints under /free/.", file=sys.stderr)
     sys.exit(2)
@@ -128,7 +131,8 @@ pub(super) fn run(claude: &str, words: &str, started: &str) -> String {
                     "--settings",
                     &json!({"hooks": {"PreToolUse": [{"matcher": "mcp__monid__.*", "hooks": [{
                         "type": "command",
-                        "command": format!("python3 -c '{GUARD}'"),
+                        // Claude Code refuses a call only on exit 2, so any other ending refuses too.
+                        "command": format!("python3 -c '{GUARD}' || exit 2"),
                     }]}]}})
                     .to_string(),
                     "--output-format",
@@ -192,9 +196,15 @@ pub(super) fn run(claude: &str, words: &str, started: &str) -> String {
                 _ => format!("Claude Code stopped: {}", one_line(&text)),
             });
         }
+        // The model that wrote most of the answer; a small helper model can also show in usage.
         let model = reply["modelUsage"]
             .as_object()
-            .and_then(|usage| usage.keys().next().cloned())
+            .and_then(|usage| {
+                usage
+                    .iter()
+                    .max_by_key(|(_, u)| u["outputTokens"].as_u64().unwrap_or(0))
+                    .map(|(name, _)| name.clone())
+            })
             .unwrap_or_default();
         // Each tool Claude Code refused, once, so the operator can see what the run was kept from.
         let mut denied: Vec<String> = reply["permission_denials"]

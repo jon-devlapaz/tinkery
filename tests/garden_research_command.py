@@ -73,7 +73,7 @@ if 'TEST turns' in asked:
     sys.exit(1)
 print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
     'result': '## Conclusions\\n\\nTEST cities are walkable.\\n\\n[TEST source](https://example.com)',
-    'modelUsage': {{'TEST-model': {{'inputTokens': 1}}}},
+    'modelUsage': {{'TEST-helper': {{'outputTokens': 5}}, 'TEST-model': {{'outputTokens': 900}}}},
     'permission_denials': [{{'tool_name': 'mcp__monid__TEST_run', 'tool_input': {{}}}}] * 2}}))
 ''')
     claude.chmod(0o755)
@@ -140,6 +140,12 @@ print(json.dumps({{'type': 'result', 'subtype': 'success', 'is_error': False,
                              capture_output=True, text=True, env=env)
         assert ran.returncode == (0 if allowed else 2), (tool, given, ran.returncode, ran.stderr)
         assert allowed or '/free/' in ran.stderr, ran.stderr
+    # A call the guard cannot read, or a guard that cannot start, refuses too.
+    ran = subprocess.run(hook['command'], shell=True, input='TEST not json', capture_output=True, text=True, env=env)
+    assert ran.returncode == 2, (ran.returncode, ran.stderr)
+    ran = subprocess.run(hook['command'], shell=True, input='{}', capture_output=True, text=True,
+                         env={**env, 'PATH': str(root / 'TEST-empty-path')})
+    assert ran.returncode == 2, ('no python3 on PATH', ran.returncode, ran.stderr)
     assert call['files'] == [] and not call['cwd'].startswith(str(project)), call
     assert 'TEST_SECRET' not in call['env'], 'only the named environment reaches Claude Code'
     assert kept['text'].startswith('## Conclusions') and kept['failed'] is None, kept
