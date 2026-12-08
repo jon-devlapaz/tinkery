@@ -51,6 +51,11 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   words from standard input as a thought. A repeated save keeps the first page. Reads write nothing.
   `garden move DIR FROM PAGE TO` moves a thought or decision to another existing garden, and
   `garden retype DIR GARDEN PAGE decision|thought` turns it. Words and first-saved time never change.
+  `garden add DIR GARDEN PAGE` keeps the words from standard input as an addendum beside a thought
+  or decision. The page never changes, and its addenda move and turn with it.
+  `garden forget DIR GARDEN PAGE` moves a thought or decision into the garden's `forgotten` folder,
+  and `garden restore` brings it back. `garden forget-garden DIR GARDEN` moves a whole garden into
+  `tink-wiki/forgotten`. Nothing is deleted.
 - **Sources, X and YouTube:** `tinkery garden fetch DIR GARDEN PAGE` fetches the text behind the first
   X or YouTube link in a thought: captions through `yt-dlp`, or one post through X's official oEmbed.
   The text is kept beside the thought, marked as not your words, and moves with it. The thought never
@@ -59,6 +64,10 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   research prompt to Claude Code's Opus. It gets web search, web fetch and Monid's free endpoints
   only: no files, shell or settings. The answer names any tool call it refused. The answer is kept beside the thought, marked as not your words, and moves with
   it. A run stops after ten minutes and keeps the reason when it fails. Each run spends model calls.
+- **Summarize a thought:** `tinkery garden summarize DIR GARDEN PAGE` sends one thought and the text
+  fetched from its link to Claude Code's Sonnet with no tools, no MCP server and no settings. The
+  summary is kept beside the thought, marked as not your words, and moves with it. A run stops after
+  three minutes. Each run spends model calls.
 - **Think on a thought, without a screen:** `tinkery --operator human think step DIR GARDEN PAGE ACTION`
   runs one action on one kept thought and prints where Think is as JSON. `read` sends the thought's
   exact words, `answer QUESTION` sends the answer on standard input, and each makes one reading with
