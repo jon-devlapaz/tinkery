@@ -1,4 +1,4 @@
-"""`tinkery garden`: list, read, save, move and retype thoughts as JSON, for a surface other than the terminal.
+"""`tinkery garden`: list, read, save, move, retype, add to, forget and restore thoughts as JSON, for a surface other than the terminal.
 Uses the real binary in a temporary TEST project. No provider and no model calls."""
 import json
 import re
@@ -124,5 +124,33 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-garden-') as directory:
         assert error.startswith('Tinkery refused: ') and error.count('\n') == 1, error
     assert {p: (project / p).read_bytes() for p in pages()} == before
     assert not (project / 'tink-wiki/gardens/TEST nowhere').exists()
+
+    # An addendum keeps its exact bytes beside the thought; the thought never changes.
+    note = 'Later: λ\r\n  more  \n'.encode()
+    code, answer, error = garden('add', str(project), 'TEST later', name, words=note)
+    assert code == 0 and answer == {'garden': 'TEST later', 'page': name}, (answer, error)
+    assert moved.read_bytes() == on_disk
+    code, answer, _ = garden('read', str(project), 'TEST later')
+    added = next(p for p in answer['pages'] if p['page'] == name)['addenda']
+    assert [a['words'].encode() for a in added] == [note], added
+    assert re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', added[0]['saved']), added
+
+    # Forget moves the thought and its addendum aside; restore brings back the same bytes.
+    code, answer, _ = garden('forget', str(project), 'TEST later', name)
+    assert code == 0 and not moved.exists(), answer
+    assert (project / 'tink-wiki/gardens/TEST later/forgotten' / name).read_bytes() == on_disk
+    code, answer, _ = garden('read', str(project), 'TEST later')
+    assert name not in [p['page'] for p in answer['pages']], answer
+    code, answer, _ = garden('restore', str(project), 'TEST later', name)
+    assert code == 0 and moved.read_bytes() == on_disk, answer
+    code, answer, _ = garden('read', str(project), 'TEST later')
+    assert [len(p['addenda']) for p in answer['pages'] if p['page'] == name] == [1], answer
+
+    # Forgetting a garden moves its folder whole; it is no longer listed.
+    code, answer, _ = garden('forget-garden', str(project), 'TEST later')
+    assert code == 0 and answer['kept_as'].endswith(' TEST later'), answer
+    assert (project / 'tink-wiki/forgotten' / answer['kept_as'] / 'thinks' / name).read_bytes() == on_disk
+    code, answer, _ = garden('list', str(project))
+    assert 'TEST later' not in answer['gardens'], answer
 
 print(json.dumps({'case': 'garden command', 'live_calls': 0}))

@@ -419,3 +419,157 @@ fn turning_a_thought_into_a_decision_changes_only_the_heading() {
     assert_eq!(page_bytes(&root, "garden", &thought), thought_now);
     assert_eq!(page_bytes(&root, "garden", &decision), turned);
 }
+
+#[test]
+fn an_addendum_never_changes_its_page_and_moves_and_turns_with_it() {
+    let (root, wiki) = initialized();
+    let words = "A thought to add to";
+    let thought = WikiEntry::Thought(words.into());
+    let name = thought.filename();
+    wiki.file_thought("here", words).unwrap();
+    wiki.file_thought("there", "other").unwrap();
+    let before = page_bytes(&root, "here", &thought);
+    let first = "  First addendum λ\r\n";
+    wiki.add_note("here", &name, first).unwrap();
+    wiki.add_note("here", &name, "Second").unwrap();
+    assert_eq!(
+        page_bytes(&root, "here", &thought),
+        before,
+        "the page never changes"
+    );
+    let read = |g: &str, page: &str| {
+        wiki.addenda(g, page)
+            .unwrap()
+            .into_iter()
+            .map(|(at, words)| (at.is_some(), words))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        read("here", &name),
+        [(true, first.into()), (true, "Second".into())]
+    );
+    assert_eq!(
+        wiki.entries("here").unwrap().items.len(),
+        1,
+        "an addendum is no page"
+    );
+
+    for (page, reason) in [
+        ("thought-0.md", "not in this garden"),
+        ("../x.md", "not in this garden"),
+    ] {
+        let error = wiki.add_note("here", page, "x").unwrap_err();
+        assert!(error.contains(reason), "{error}");
+    }
+    assert!(
+        wiki.add_note("here", &name, "")
+            .unwrap_err()
+            .contains("1 to 131072")
+    );
+
+    let decision = wiki.retype("here", &name, true).unwrap();
+    assert_eq!(read("here", &decision).len(), 2, "a turn keeps them");
+    wiki.move_page("here", &decision, "there").unwrap();
+    assert!(read("here", &decision).is_empty());
+    assert_eq!(read("there", &decision).len(), 2, "a move carries them");
+}
+
+#[test]
+fn a_forgotten_page_leaves_its_garden_whole_and_comes_back_the_same() {
+    let (root, wiki) = initialized();
+    let words = "Forget me";
+    let thought = WikiEntry::Thought(words.into());
+    let name = thought.filename();
+    wiki.file_thought("here", words).unwrap();
+    wiki.file_thought("here", "Stay").unwrap();
+    wiki.add_note("here", &name, "a note").unwrap();
+    let before = page_bytes(&root, "here", &thought);
+
+    wiki.forget("here", &name).unwrap();
+    assert_eq!(
+        wiki.entries("here").unwrap().items,
+        [WikiEntry::Thought("Stay".into())]
+    );
+    assert!(wiki.addenda("here", &name).unwrap().is_empty());
+    let forgotten = root.path().join("tink-wiki/gardens/here/forgotten");
+    assert!(forgotten.join(&name).is_file(), "nothing is deleted");
+    assert_eq!(wiki.gardens().unwrap().items, ["here"]);
+    assert!(
+        wiki.forget("here", &name)
+            .unwrap_err()
+            .contains("not in this garden")
+    );
+
+    wiki.restore("here", &name).unwrap();
+    assert_eq!(
+        page_bytes(&root, "here", &thought),
+        before,
+        "same bytes, same stamp"
+    );
+    assert_eq!(wiki.addenda("here", &name).unwrap().len(), 1);
+    assert!(
+        wiki.restore("here", &name)
+            .unwrap_err()
+            .contains("not in this garden")
+    );
+    assert!(
+        wiki.restore("nowhere", &name)
+            .unwrap_err()
+            .contains("no garden named")
+    );
+
+    // The same words kept again after a forget can be forgotten again; the earlier copy stays aside.
+    wiki.forget("here", &name).unwrap();
+    wiki.file_thought("here", words).unwrap();
+    wiki.add_note("here", &name, "a second note").unwrap();
+    let again = page_bytes(&root, "here", &thought);
+    // A restore over a page kept again refuses before anything moves.
+    assert!(
+        wiki.restore("here", &name)
+            .unwrap_err()
+            .contains("from another save")
+    );
+    assert_eq!(
+        wiki.addenda("here", &name).unwrap().len(),
+        1,
+        "nothing moved"
+    );
+    wiki.forget("here", &name).unwrap();
+    assert_eq!(fs::read(forgotten.join(&name)).unwrap(), again);
+    let earlier = fs::read_dir(&forgotten)
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .ends_with(".earlier")
+        })
+        .count();
+    assert_eq!(earlier, 1, "nothing is deleted");
+}
+
+#[test]
+fn a_forgotten_garden_moves_whole_and_is_no_longer_listed() {
+    let (root, wiki) = initialized();
+    wiki.file_thought("gone", "one").unwrap();
+    wiki.file_thought("kept", "two").unwrap();
+    assert!(
+        wiki.forget_garden("nowhere")
+            .unwrap_err()
+            .contains("no garden named")
+    );
+    let kept_as = wiki.forget_garden("gone").unwrap();
+    assert!(kept_as.ends_with(" gone"), "{kept_as}");
+    assert_eq!(wiki.gardens().unwrap().items, ["kept"]);
+    let moved = root
+        .path()
+        .join("tink-wiki/forgotten")
+        .join(&kept_as)
+        .join("thinks");
+    assert_eq!(
+        fs::read_dir(moved).unwrap().count(),
+        1,
+        "nothing is deleted"
+    );
+}

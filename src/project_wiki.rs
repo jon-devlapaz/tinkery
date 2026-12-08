@@ -4,7 +4,9 @@
 //! Pages are added, and a thought or decision can move to another existing garden or turn between
 //! thought and decision. Neither changes its words or its first-saved stamp, and goals never move.
 //! An interrupted move or turn can show a page twice until it is repeated; it never loses one.
-//! The one other removal is Think undoing a page its own save just created.
+//! A thought or decision can be forgotten and restored, and a garden forgotten: each moves to a
+//! `forgotten` folder, and nothing is deleted. An addendum is kept beside a page and never changes it.
+//! The one removal is Think undoing a page its own save just created.
 
 use crate::{process, repo::Repo};
 use serde::{Deserialize, Serialize};
@@ -20,6 +22,7 @@ use std::{
 pub mod command;
 mod research;
 pub(crate) mod source;
+pub(crate) use research::Job;
 mod storage;
 #[cfg(test)]
 mod tests;
@@ -29,6 +32,15 @@ const THOUGHT: &str = "# Thought\n\n";
 const DECISION: &str = "# Decision\n\n";
 const SAVED: &str = "<!-- tinkery-saved ";
 const GOAL: &str = "# Confirmed goal\n\n";
+const ADDENDUM: &str = "# Addendum\n\n";
+const FORGOTTEN: &str = "forgotten";
+
+/// The name every addendum of `page` starts with. It is keyed by the page's words, so a thought
+/// turned into a decision keeps its addenda.
+fn notes(page: &str) -> String {
+    let hash = page.split_once('-').map_or(page, |(_, hash)| hash);
+    format!("addendum-{}-", hash.trim_end_matches(".md"))
+}
 
 /// One project's wiki, shared by its Git worktrees. Opening it creates no files.
 #[derive(Clone, Debug)]
@@ -362,7 +374,7 @@ impl ProjectWiki {
     /// words and first-saved stamp stay. Refuses goals, a page not listed by that exact name, and
     /// a target that already keeps these words from another save.
     /// A thought's fetched text moves with it: the target gets a copy, and the source garden keeps
-    /// its own for any other thought with the same link. Its research moves with it too.
+    /// its own for any other thought with the same link. Its research and addenda move with it too.
     pub(crate) fn move_page(&self, from: &str, page: &str, to: &str) -> Result<(), String> {
         if from == to {
             return Err("The page is already in that garden. Nothing moved.".into());
@@ -385,37 +397,160 @@ impl ProjectWiki {
                 Err(e) => return Err(format!("Cannot read the fetched text: {e}. Nothing moved.")),
             }
         }
-        // A run still going would keep its answer in the garden the thought left.
-        if storage::read_page(&source, &research::marker(page))
-            .is_ok_and(|m| research::live(&m).is_some())
-        {
-            return Err(
-                "This thought is being researched. Move it when the research ends. Nothing moved."
-                    .into(),
-            );
-        }
-        // A thought's research goes with it: copied first, so a failed move loses nothing.
-        let research = research::filename(page);
-        let carried = match storage::read_page(&source, &research) {
-            Ok(text) => match storage::publish(&target, &research, &text) {
-                Ok(_) => true,
-                // The target keeps other research for these words; the source keeps its own.
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
-                Err(e) => return Err(format!("Cannot move the research: {e}. Nothing moved.")),
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-            Err(e) => return Err(format!("Cannot read the research: {e}. Nothing moved.")),
+        self.transfer(&source, &target, page, crate::shown_line(to), false)
+    }
+
+    /// Forget the thought or decision `page`: it leaves the garden, with its research and addenda,
+    /// for the garden's hidden `forgotten` folder. Nothing is deleted, and `restore` brings it back.
+    pub(crate) fn forget(&self, garden: &str, page: &str) -> Result<(), String> {
+        let source = self.existing(garden)?;
+        self.movable(&source, page)?;
+        let target = self
+            .folder(garden, FORGOTTEN, true)?
+            .ok_or("The garden is unavailable.")?;
+        self.transfer(&source, &target, page, "Its forgotten pages".into(), true)
+    }
+
+    /// Bring a forgotten page back into its garden, with its research and addenda.
+    pub(crate) fn restore(&self, garden: &str, page: &str) -> Result<(), String> {
+        let target = self.existing(garden)?;
+        let source = self
+            .folder(garden, FORGOTTEN, false)?
+            .ok_or("That page is not forgotten in this garden. Nothing changed.")?;
+        self.movable(&source, page)?;
+        self.transfer(&source, &target, page, crate::shown_line(garden), false)
+    }
+
+    /// Forget a whole garden: its folder moves, as it is, into `tink-wiki/forgotten` under its name
+    /// and the time. Nothing is deleted. Answers the name it is kept under there.
+    pub(crate) fn forget_garden(&self, garden: &str) -> Result<String, String> {
+        self.existing(garden)?;
+        let wiki = storage::descend(&self.open_project()?, &GARDENS[..1], false)
+            .map_err(|e| e.to_string())?
+            .ok_or("The garden is unavailable.")?;
+        let gardens = storage::descend(&wiki, &GARDENS[1..], false)
+            .map_err(|e| e.to_string())?
+            .ok_or("The garden is unavailable.")?;
+        let forgotten = storage::descend(&wiki, &[FORGOTTEN], true)
+            .map_err(|e| e.to_string())?
+            .ok_or("The garden is unavailable.")?;
+        let (stamp, nanos) = crate::calendar::utc(std::time::SystemTime::now(), '-');
+        let kept = format!("{stamp}.{nanos:09} {garden}");
+        storage::rename(&gardens, garden, &forgotten, &kept)
+            .map_err(|e| format!("Cannot forget the garden: {e}. Nothing changed."))?;
+        Ok(kept)
+    }
+
+    /// Keep `words` as an addendum to the thought or decision `page`. The page never changes; each
+    /// addendum is its own file beside it, with the time it was kept, and moves with the page.
+    pub(crate) fn add_note(&self, garden: &str, page: &str, words: &str) -> Result<(), String> {
+        crate::thought::validate_words(words)?;
+        let directory = self.existing(garden)?;
+        self.movable(&directory, page)?;
+        let now = std::time::SystemTime::now();
+        let (stamp, nanos) = crate::calendar::utc(now, ':');
+        let at = now
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?;
+        let name = format!(
+            "{}{:011}{:09}.md",
+            notes(page),
+            at.as_secs(),
+            at.subsec_nanos()
+        );
+        let text = format!("{ADDENDUM}{SAVED}{stamp}.{nanos:09}+00:00 -->\n\n{words}");
+        storage::publish(&directory, &name, &text)
+            .map(|_| ())
+            .map_err(|e| format!("Cannot keep the addendum: {e}. Nothing was kept."))
+    }
+
+    /// The addenda kept for `page`, oldest first, each with when it was kept. Reading writes nothing.
+    pub(crate) fn addenda(
+        &self,
+        garden: &str,
+        page: &str,
+    ) -> Result<Vec<(Option<time::OffsetDateTime>, String)>, String> {
+        let Some(directory) = self.thinks(garden, false)? else {
+            return Ok(Vec::new());
         };
-        storage::relink(&source, &target, page).map_err(|e| match e.kind() {
-            std::io::ErrorKind::AlreadyExists => format!(
-                "{} already keeps these words from another save. Nothing moved.",
-                crate::shown_line(to)
-            ),
+        let names = storage::starting(&directory, &notes(page)).map_err(|e| e.to_string())?;
+        let mut found = Vec::new();
+        for name in names {
+            let text = storage::read_page(&directory, &name).map_err(|e| e.to_string())?;
+            let (saved, body) = undated(&text);
+            if let Some(words) = body.strip_prefix(ADDENDUM) {
+                found.push((saved.and_then(crate::calendar::parse), words.to_owned()));
+            }
+        }
+        Ok(found)
+    }
+
+    /// Move `page` from `source` to `target`, and its research and addenda with it. Each is copied
+    /// first, so a failure loses nothing; the source keeps them while another page there shares its
+    /// words. A target that keeps a different page with this identity refuses before anything moves,
+    /// unless `aside`: then that earlier page is renamed beside it, kept but no longer listed, so the
+    /// same words can be forgotten twice.
+    fn transfer(
+        &self,
+        source: &File,
+        target: &File,
+        page: &str,
+        there: String,
+        aside: bool,
+    ) -> Result<(), String> {
+        // A run still going would keep its answer where the page left.
+        for (job, doing) in [(Job::Research, "researched"), (Job::Summary, "summarized")] {
+            if storage::read_page(source, &research::marker(job, page))
+                .is_ok_and(|m| research::live(&m).is_some())
+            {
+                return Err(format!(
+                    "This thought is being {doing}. Try again when that ends. Nothing moved."
+                ));
+            }
+        }
+        if !storage::same_file(source, target, page).map_err(|e| e.to_string())? {
+            if !aside {
+                return Err(format!(
+                    "{there} already keeps these words from another save. Nothing moved."
+                ));
+            }
+            let at = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| e.to_string())?
+                .as_nanos();
+            storage::rename(target, page, target, &format!("{page}.{at}.earlier"))
+                .map_err(|e| format!("Cannot set the earlier page aside: {e}. Nothing moved."))?;
+        }
+        let mut beside = storage::starting(source, &notes(page)).map_err(|e| e.to_string())?;
+        beside.push(research::filename(Job::Research, page));
+        beside.push(research::filename(Job::Summary, page));
+        let mut carried = Vec::new();
+        for name in beside {
+            match storage::read_page(source, &name) {
+                Ok(text) => match storage::publish(target, &name, &text) {
+                    Ok(_) => carried.push(name),
+                    // The target keeps its own for these words; the source keeps this one.
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(e) => return Err(format!("Cannot move {name}: {e}. Nothing moved.")),
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("Cannot read {name}: {e}. Nothing moved.")),
+            }
+        }
+        storage::relink(source, target, page).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => {
+                format!("{there} already keeps these words from another save. Nothing moved.")
+            }
             _ => format!("Cannot move the page: {e}"),
         })?;
-        if carried && matches!(entry, WikiEntry::Thought(_)) {
-            // The target keeps its copy; the source copy only names a page that left.
-            let _ = storage::withdraw(&source, &research);
+        // The same words kept as both a thought and a decision share what is kept beside them.
+        let hash = notes(page);
+        let shared = storage::names(source, false)
+            .is_ok_and(|listed| listed.items.iter().any(|name| notes(name) == hash));
+        if !shared {
+            for name in carried {
+                let _ = storage::withdraw(source, &name);
+            }
         }
         Ok(())
     }
@@ -473,10 +608,11 @@ impl ProjectWiki {
         }
     }
 
-    /// The research kept for the thought `page`, if any, and whether a run is going. Reading writes
+    /// What `job` kept for the thought `page`, if any, and whether a run is going. Reading writes
     /// nothing.
     pub(crate) fn research(
         &self,
+        job: Job,
         garden: &str,
         page: &str,
     ) -> Result<Option<serde_json::Value>, String> {
@@ -488,8 +624,8 @@ impl ProjectWiki {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(format!("Cannot read the research: {e}")),
         };
-        let kept = optional(&research::filename(page))?.map(|text| research::read(&text));
-        let running = optional(&research::marker(page))?.and_then(|m| research::live(&m));
+        let kept = optional(&research::filename(job, page))?.map(|text| research::read(&text));
+        let running = optional(&research::marker(job, page))?.and_then(|m| research::live(&m));
         Ok(match (kept, running) {
             (Some(mut kept), Some(_)) => {
                 kept["running"] = true.into();
@@ -500,10 +636,12 @@ impl ProjectWiki {
         })
     }
 
-    /// Run the operator's research prompt on the thought `page` through `claude`, and keep the
-    /// answer beside the thought, replacing an earlier one. A failed run keeps its reason.
+    /// Run `job` on the thought `page` through `claude`: the operator's research prompt, or a
+    /// summary of the thought and its fetched text. Keep the answer beside the thought, replacing an
+    /// earlier one. A failed run keeps its reason.
     pub(crate) fn run_research(
         &self,
+        job: Job,
         garden: &str,
         page: &str,
         claude: &str,
@@ -511,14 +649,31 @@ impl ProjectWiki {
         let directory = self.existing(garden)?;
         let words = match self.movable(&directory, page)? {
             (_, WikiEntry::Thought(words)) => words,
+            _ if job == Job::Summary => {
+                return Err("Only a thought is summarized. Nothing was sent.".into());
+            }
             _ => return Err("Only a thought is researched. Nothing was sent.".into()),
+        };
+        let asked = match job {
+            Job::Research => research::request(&words),
+            Job::Summary => {
+                // An unreadable or failed fetch leaves the summary to the thought alone.
+                let fetched = source::Link::find(&words)
+                    .and_then(|link| self.source(garden, &link).ok().flatten())
+                    .and_then(|kept| kept["text"].as_str().map(str::to_owned))
+                    .filter(|text| !text.trim().is_empty());
+                research::summary_request(&words, fetched.as_deref())
+            }
         };
         let started = format!(
             "{}Z",
             crate::calendar::utc(std::time::SystemTime::now(), ':').0
         );
-        let marker = research::marker(page);
-        let busy = "This thought is already being researched. Nothing was sent.";
+        let marker = research::marker(job, page);
+        let busy = match job {
+            Job::Research => "This thought is already being researched. Nothing was sent.",
+            Job::Summary => "This thought is already being summarized. Nothing was sent.",
+        };
         match storage::publish(&directory, &marker, &research::marking(&started)) {
             Ok(true) => {}
             Ok(false) => return Err(busy.into()),
@@ -547,8 +702,8 @@ impl ProjectWiki {
             }
             Err(e) => return Err(format!("Cannot start the research: {e}. Nothing was sent.")),
         }
-        let mut text = research::run(claude, &words, &started);
-        let name = research::filename(page);
+        let mut text = research::run(job, claude, &asked, &started);
+        let name = research::filename(job, page);
         // A failed run never replaces an answer already kept; it is noted beside it.
         if research::read(&text)["failed"].is_string()
             && let Ok(old) = storage::read_page(&directory, &name)
@@ -632,6 +787,11 @@ impl ProjectWiki {
     }
 
     fn thinks(&self, garden: &str, create: bool) -> Result<Option<File>, String> {
+        self.folder(garden, "thinks", create)
+    }
+
+    /// The garden's folder `name`: `thinks` for its pages, or `forgotten`.
+    fn folder(&self, garden: &str, name: &str, create: bool) -> Result<Option<File>, String> {
         validate_garden(garden)?;
         let open = |directory: &File, components: &[&str]| {
             storage::descend(directory, components, create)
@@ -649,7 +809,7 @@ impl ProjectWiki {
                     .into(),
             );
         }
-        open(&selected, &["thinks"])
+        open(&selected, &[name])
     }
 
     fn file(&self, garden: &str, entry: &WikiEntry, page: &str) -> Result<bool, String> {

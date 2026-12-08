@@ -179,3 +179,42 @@ pub(super) fn relink(from: &File, to: &File, name: &str) -> io::Result<()> {
         _ => Ok(()),
     }
 }
+
+/// The regular names in `directory` that start with `prefix`, sorted. Hidden names never match.
+pub(super) fn starting(directory: &File, prefix: &str) -> io::Result<Vec<String>> {
+    let mut found = Vec::new();
+    for item in Dir::read_from(directory)? {
+        let item = item?;
+        if let Ok(name) = item.file_name().to_str()
+            && name.starts_with(prefix)
+            && !prefix.is_empty()
+        {
+            found.push(name.to_owned());
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// Rename `name` in `from` to `new` in `to`. Refuses a target that already exists.
+pub(super) fn rename(from: &File, name: &str, to: &File, new: &str) -> io::Result<()> {
+    match fs::statat(to, new, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(_) => return Err(io::Error::from(ErrorKind::AlreadyExists)),
+        Err(Errno::NOENT) => {}
+        Err(error) => return Err(error.into()),
+    }
+    fs::renameat(from, name, to, new)?;
+    to.sync_all()?;
+    from.sync_all()
+}
+
+/// Whether `to` holds no `name`, or holds the very file `from` holds as `name`.
+pub(super) fn same_file(from: &File, to: &File, name: &str) -> io::Result<bool> {
+    let target = match fs::statat(to, name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(target) => target,
+        Err(Errno::NOENT) => return Ok(true),
+        Err(error) => return Err(error.into()),
+    };
+    let source = fs::statat(from, name, AtFlags::SYMLINK_NOFOLLOW)?;
+    Ok((source.st_dev, source.st_ino) == (target.st_dev, target.st_ino))
+}

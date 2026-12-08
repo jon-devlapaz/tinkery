@@ -7,11 +7,17 @@
 //! Refuses: words that are not UTF-8, empty or over the thought limit, a bad garden name, a folder
 //! that is not a checkout of a Git project, moving or turning a goal, a page not listed by that
 //! exact name, a garden that does not exist yet, and a target that keeps the words from another save.
+//! `forget` and `restore` move a thought or decision to and from its garden's `forgotten` folder, and
+//! `forget-garden` moves a whole garden into `tink-wiki/forgotten`: none of them deletes anything.
+//! `add` keeps the exact bytes read from standard input as an addendum beside a thought or decision,
+//! which never changes the page; `read` lists each page's addenda, oldest first.
 //! `read` attaches to each thought with an X or YouTube link its fetched text, if one is kept.
 //! `fetch` is the only command that reaches the network, and only for the link in one thought; see
 //! [`super::source`]. `fetchers` says which fetchers answer, and sends nothing. `research` sends
 //! one thought and the operator's research prompt to Claude Code; see [`super::research`]. `read`
-//! attaches to each thought its research, if one is kept or running.
+//! attaches to each thought its research, if one is kept or running. `summarize` sends one thought
+//! and the text fetched from its link to Claude Code with no tools, and `read` attaches the summary
+//! the same way.
 
 use super::{ProjectWiki, WikiEntry};
 use crate::repo::Repo;
@@ -23,12 +29,15 @@ pub const USAGE: &str = concat!(
     "usage: tinkery garden list DIR | tinkery garden read DIR GARDEN | ",
     "tinkery garden save DIR GARDEN < WORDS | tinkery garden move DIR FROM PAGE TO | ",
     "tinkery garden retype DIR GARDEN PAGE decision|thought | ",
+    "tinkery garden add DIR GARDEN PAGE < WORDS | tinkery garden forget DIR GARDEN PAGE | ",
+    "tinkery garden restore DIR GARDEN PAGE | tinkery garden forget-garden DIR GARDEN | ",
     "tinkery garden fetch DIR GARDEN PAGE [--yt-dlp PROGRAM] [--curl PROGRAM] | ",
     "tinkery garden fetchers [--yt-dlp PROGRAM] [--curl PROGRAM] | ",
-    "tinkery garden research DIR GARDEN PAGE [--claude PROGRAM]"
+    "tinkery garden research DIR GARDEN PAGE [--claude PROGRAM] | ",
+    "tinkery garden summarize DIR GARDEN PAGE [--claude PROGRAM]"
 );
 
-/// Run one `garden` command. `words` is read only by `save`.
+/// Run one `garden` command. `words` is read only by `save` and `add`.
 pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
     // Fetcher programs may follow `fetch` or `fetchers`; tests pass fakes.
     let mut fetchers = super::source::Fetchers {
@@ -50,7 +59,7 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
     let researching = args.iter().any(|a| a == "--claude");
     let first = rest.first().map(String::as_str);
     if fetching && !matches!(first, Some("fetch" | "fetchers"))
-        || researching && first != Some("research")
+        || researching && !matches!(first, Some("research" | "summarize"))
     {
         return Err(USAGE.into());
     }
@@ -80,14 +89,25 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         ["read", directory, garden] => {
             let wiki = wiki(directory)?;
             let dated = wiki.dated(garden)?;
+            let stamp = |at: time::OffsetDateTime| {
+                format!(
+                    "{}Z",
+                    crate::calendar::utc(std::time::SystemTime::from(at), ':').0
+                )
+            };
             let pages = dated
                 .items
                 .into_iter()
                 .map(|(saved, entry)| {
                     let page = entry.filename();
-                    let saved = saved.map(|at| {
-                        format!("{}Z", crate::calendar::utc(std::time::SystemTime::from(at), ':').0)
-                    });
+                    let saved = saved.map(stamp);
+                    // Unreadable addenda show as none; the page still reads.
+                    let addenda: Vec<Value> = wiki
+                        .addenda(garden, &page)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(at, words)| json!({"saved": at.map(stamp), "words": words}))
+                        .collect();
                     match entry {
                         WikiEntry::Thought(words) => {
                             let source = super::source::Link::find(&words).map(|link| {
@@ -96,10 +116,11 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
                                 json!({"from": link.from, "link": link.url, "kept": kept})
                             });
                             // Unreadable research shows as none; the thought still reads.
-                            let research = wiki.research(garden, &page).ok().flatten();
-                            json!({"kind": "thought", "page": page, "saved": saved, "words": words, "source": source, "research": research})
+                            let research = wiki.research(super::Job::Research, garden, &page).ok().flatten();
+                            let summary = wiki.research(super::Job::Summary, garden, &page).ok().flatten();
+                            json!({"kind": "thought", "page": page, "saved": saved, "words": words, "source": source, "research": research, "summary": summary, "addenda": addenda})
                         }
-                        WikiEntry::Decision(words) => json!({"kind": "decision", "page": page, "saved": saved, "words": words}),
+                        WikiEntry::Decision(words) => json!({"kind": "decision", "page": page, "saved": saved, "words": words, "addenda": addenda}),
                         WikiEntry::Goal { session_id, goal } => {
                             json!({"kind": "goal", "page": page, "saved": saved, "goal": goal, "session_id": session_id})
                         }
@@ -109,14 +130,7 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
             Ok(json!({"garden": garden, "pages": pages, "unreadable": dated.unreadable}))
         }
         ["save", directory, garden] => {
-            let mut bytes = Vec::new();
-            // One byte past the thought limit is enough to refuse an oversized thought.
-            words
-                .take(128 * 1024 + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|e| format!("Cannot read the words: {e}. Nothing was saved."))?;
-            let words = String::from_utf8(bytes)
-                .map_err(|_| "The words are not UTF-8 text. Nothing was saved.")?;
+            let words = read_words(words)?;
             let created = wiki(directory)?.file_thought(garden, &words)?;
             Ok(json!({
                 "garden": garden,
@@ -138,13 +152,43 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
             let page = wiki(directory)?.retype(garden, page, *kind == "decision")?;
             Ok(json!({"garden": garden, "page": page, "kind": kind}))
         }
+        ["add", directory, garden, page] => {
+            let words = read_words(words)?;
+            wiki(directory)?.add_note(garden, page, &words)?;
+            Ok(json!({"garden": garden, "page": page}))
+        }
+        ["forget", directory, garden, page] => {
+            wiki(directory)?.forget(garden, page)?;
+            Ok(json!({"garden": garden, "page": page}))
+        }
+        ["restore", directory, garden, page] => {
+            wiki(directory)?.restore(garden, page)?;
+            Ok(json!({"garden": garden, "page": page}))
+        }
+        ["forget-garden", directory, garden] => {
+            let kept = wiki(directory)?.forget_garden(garden)?;
+            Ok(json!({"garden": garden, "kept_as": kept}))
+        }
         ["fetch", directory, garden, page] => {
             wiki(directory)?.fetch_source(garden, page, &fetchers)
         }
         ["fetchers"] => Ok(fetchers.ready()),
         ["research", directory, garden, page] => {
-            wiki(directory)?.run_research(garden, page, &claude)
+            wiki(directory)?.run_research(super::Job::Research, garden, page, &claude)
+        }
+        ["summarize", directory, garden, page] => {
+            wiki(directory)?.run_research(super::Job::Summary, garden, page, &claude)
         }
         _ => Err(USAGE.into()),
     }
+}
+
+/// The exact words on standard input. One byte past the thought limit is enough to refuse.
+fn read_words(words: &mut dyn Read) -> Result<String, String> {
+    let mut bytes = Vec::new();
+    words
+        .take(128 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Cannot read the words: {e}. Nothing was saved."))?;
+    String::from_utf8(bytes).map_err(|_| "The words are not UTF-8 text. Nothing was saved.".into())
 }
