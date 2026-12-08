@@ -8,7 +8,8 @@
 //! Monid's tools, and nothing else: no file, shell or other tools, no settings, no other MCP server,
 //! and an empty folder to start in. A Monid call runs only an endpoint under `/free/`, or finds and
 //! reads endpoints; any other Monid call is refused before it leaves, and the answer names each
-//! refused tool. The thought and the prompt leave the Mac, to Anthropic, the
+//! refused tool. The answer also names every model the run used, the one that wrote most first,
+//! and each tool it asked for, with how often (a Monid run with its endpoint). The thought and the prompt leave the Mac, to Anthropic, the
 //! web pages searched and Monid. A run stops after ten minutes. A failed run keeps the reason,
 //! and never replaces an answer already kept: the failure is noted beside it.
 //! While a run is going, a marker says so, and a second run of the same thought refuses.
@@ -89,6 +90,19 @@ if not ok:
     print("Tinkery runs only Monid endpoints under /free/.", file=sys.stderr)
     sys.exit(2)
 "#;
+/// Notes each tool call Claude Code is about to make, one line each, in the file named by
+/// `TINKERY_TOOL_LOG`: the tool's name, and for a Monid run its endpoint. It never refuses a call.
+const LOG: &str = r#"import json, os, sys
+try:
+    call = json.load(sys.stdin)
+    given = call.get("tool_input") or {}
+    endpoint = given.get("endpoint") if isinstance(given, dict) else None
+    line = str(call.get("tool_name", "")) + (" " + endpoint if isinstance(endpoint, str) else "")
+    with open(os.environ["TINKERY_TOOL_LOG"], "a") as log:
+        log.write(" ".join(line.split()) + "\n")
+except Exception:
+    pass
+"#;
 const ENV: [&str; 6] = ["HOME", "USER", "PATH", "TERM", "LANG", "TMPDIR"];
 
 /// The file `job` keeps for the page `page` (`thought-<hash>.md`). The hash is of the words, so a
@@ -159,9 +173,11 @@ pub(super) fn run(job: Job, claude: &str, asked: &str, started: &str) -> String 
     let empty = tempfile::Builder::new()
         .prefix("tinkery-research-")
         .tempdir();
+    let log = tempfile::NamedTempFile::new();
     let ran = empty
+        .and_then(|empty| log.map(|log| (empty, log)))
         .map_err(|e| format!("Cannot prepare an empty folder: {e}"))
-        .and_then(|empty| {
+        .and_then(|(empty, log)| {
             let mut command = Command::new(claude);
             command.env_clear();
             for name in ENV {
@@ -173,6 +189,7 @@ pub(super) fn run(job: Job, claude: &str, asked: &str, started: &str) -> String 
             // follows them, so a request at the end would be read as tool names.
             command
                 .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+                .env("TINKERY_TOOL_LOG", log.path())
                 .current_dir(empty.path())
                 .stdin(std::process::Stdio::null())
                 .arg("-p")
@@ -190,6 +207,9 @@ pub(super) fn run(job: Job, claude: &str, asked: &str, started: &str) -> String 
                         "type": "command",
                         // Claude Code refuses a call only on exit 2, so any other ending refuses too.
                         "command": format!("python3 -c '{GUARD}' || exit 2"),
+                    }]}, {"matcher": ".*", "hooks": [{
+                        "type": "command",
+                        "command": format!("python3 -c '{LOG}' || true"),
                     }]}]}})
                     .to_string(),
                     "--mcp-config",
@@ -206,7 +226,7 @@ pub(super) fn run(job: Job, claude: &str, asked: &str, started: &str) -> String 
                     command.args(["--model", "sonnet", "--max-turns", "2", "--tools", ""])
                 }
             };
-            super::source::finish(command, job.limit()).map_err(|e| {
+            let out = super::source::finish(command, job.limit()).map_err(|e| {
                 if e.starts_with("The fetch took longer") {
                     format!(
                         "The {} took longer than {} minutes and was stopped.",
@@ -216,9 +236,25 @@ pub(super) fn run(job: Job, claude: &str, asked: &str, started: &str) -> String 
                 } else {
                     format!("Cannot run Claude Code: {e}")
                 }
-            })
+            })?;
+            // Each tool asked for, in first-asked order, with how often.
+            let asked = crate::regular_file::read_text(log.path(), "The tool log is not a file.")
+                .unwrap_or_default();
+            let mut tools: Vec<(&str, usize)> = Vec::new();
+            for line in asked.lines().filter(|l| !l.is_empty()) {
+                match tools.iter_mut().find(|(name, _)| *name == line) {
+                    Some((_, count)) => *count += 1,
+                    None => tools.push((line, 1)),
+                }
+            }
+            let tools = tools
+                .iter()
+                .map(|(name, count)| format!("{name} ({count})"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            Ok((out, tools))
         });
-    let answered = ran.and_then(|out| {
+    let answered = ran.and_then(|(out, tools)| {
         let reply: Value = serde_json::from_slice(&out.stdout).map_err(|_| {
             let said = String::from_utf8_lossy(&out.stderr);
             let said = said
@@ -248,16 +284,20 @@ pub(super) fn run(job: Job, claude: &str, asked: &str, started: &str) -> String 
                 _ => format!("Claude Code stopped: {}", one_line(&text)),
             });
         }
-        // The model that wrote most of the answer; a small helper model can also show in usage.
-        let model = reply["modelUsage"]
+        // Every model the run used, the one that wrote most first. Claude Code reads fetched pages
+        // with a small helper model, which can write more than the model asked for.
+        let mut models: Vec<(&String, u64)> = reply["modelUsage"]
             .as_object()
-            .and_then(|usage| {
-                usage
-                    .iter()
-                    .max_by_key(|(_, u)| u["outputTokens"].as_u64().unwrap_or(0))
-                    .map(|(name, _)| name.clone())
-            })
-            .unwrap_or_default();
+            .into_iter()
+            .flatten()
+            .map(|(name, u)| (name, u["outputTokens"].as_u64().unwrap_or(0)))
+            .collect();
+        models.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        let model = models
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
         // Each tool Claude Code refused, once, so the operator can see what the run was kept from.
         let mut denied: Vec<String> = reply["permission_denials"]
             .as_array()
@@ -267,7 +307,7 @@ pub(super) fn run(job: Job, claude: &str, asked: &str, started: &str) -> String 
             .collect();
         denied.sort();
         denied.dedup();
-        Ok((text, model, denied))
+        Ok((text, model, tools, denied))
     });
     let finished = format!(
         "{}Z",
@@ -279,9 +319,12 @@ pub(super) fn run(job: Job, claude: &str, asked: &str, started: &str) -> String 
         format!("Finished: {finished}"),
     ];
     let text = match answered {
-        Ok((text, model, denied)) => {
+        Ok((text, model, tools, denied)) => {
             if !model.is_empty() {
                 lines.push(format!("Model: {}", one_line(&model)));
+            }
+            if !tools.is_empty() {
+                lines.push(format!("Tools: {}", one_line(&tools)));
             }
             if !denied.is_empty() {
                 lines.push(format!("Denied: {}", denied.join(", ")));
@@ -335,6 +378,7 @@ pub(super) fn read(page: &str) -> Value {
         "started": field("started"),
         "finished": field("finished"),
         "model": field("model"),
+        "tools": field("tools"),
         "denied": field("denied"),
         "cut": fields.get("cut").and_then(Value::as_str) == Some("yes"),
         "failed": field("failed"),
