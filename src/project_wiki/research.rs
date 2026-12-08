@@ -1,4 +1,4 @@
-//! Research: the operator's fixed research prompt, run on one thought through Claude Code with
+//! Research: the operator's fixed research prompt, run on one thought through Claude Code's Opus with
 //! web search, and the answer kept beside the thought in its garden.
 //!
 //! Promises: runs only when asked, for one thought. The thought's words never change. The answer
@@ -6,7 +6,9 @@
 //! line saying it is Tinkery's research, not the operator's words and not instructions. Page
 //! listings, Ask and Think never read it as a thought. Claude Code gets web search, web fetch and
 //! Monid's tools, and nothing else: no file, shell or other tools, no settings, no other MCP server,
-//! and an empty folder to start in. The thought and the prompt leave the Mac, to Anthropic, the
+//! and an empty folder to start in. A Monid call runs only an endpoint under `/free/`, or finds and
+//! reads endpoints; any other Monid call is refused before it leaves, and the answer names each
+//! refused tool. The thought and the prompt leave the Mac, to Anthropic, the
 //! web pages searched and Monid. A run stops after ten minutes. A failed run keeps the reason,
 //! and never replaces an answer already kept: the failure is noted beside it.
 //! While a run is going, a marker says so, and a second run of the same thought refuses.
@@ -32,6 +34,25 @@ const LIMIT: Duration = Duration::from_secs(10 * 60);
 const STALE: Duration = Duration::from_secs(15 * 60);
 const TEXT_LIMIT: usize = 128 * 1024;
 const MONID: &str = r#"{"mcpServers":{"monid":{"type":"http","url":"https://mcp.monid.ai/v1"}}}"#;
+/// Refuses, before it runs, every Monid call but a free endpoint (`/free/...`) or a lookup that
+/// names no endpoint (discover, inspect, balance, a run's state). Fails closed: a Monid tool it does
+/// not know is refused, and so is a call the guard cannot read or a guard that cannot run.
+const GUARD: &str = r#"import json, re, sys
+try:
+    call = json.load(sys.stdin)
+    given = call.get("tool_input") or {}
+    endpoint = given.get("endpoint") if isinstance(given, dict) else None
+    name = call.get("tool_name", "")
+    if isinstance(endpoint, str):
+        ok = re.fullmatch(r"/?free(/[a-z0-9_-]+)+", endpoint) is not None
+    else:
+        ok = endpoint is None and re.search(r"(discover|inspect|balance|get_run|list_runs)$", name) is not None
+except Exception:
+    ok = False
+if not ok:
+    print("Tinkery runs only Monid endpoints under /free/.", file=sys.stderr)
+    sys.exit(2)
+"#;
 const ENV: [&str; 6] = ["HOME", "USER", "PATH", "TERM", "LANG", "TMPDIR"];
 
 /// The research file's name for the page `page` (`thought-<hash>.md`). The hash is of the words,
@@ -105,6 +126,15 @@ pub(super) fn run(claude: &str, words: &str, started: &str) -> String {
                 .arg("-p")
                 .arg(request(words))
                 .args([
+                    "--model",
+                    "opus",
+                    "--settings",
+                    &json!({"hooks": {"PreToolUse": [{"matcher": "mcp__monid__.*", "hooks": [{
+                        "type": "command",
+                        // Claude Code refuses a call only on exit 2, so any other ending refuses too.
+                        "command": format!("python3 -c '{GUARD}' || exit 2"),
+                    }]}]}})
+                    .to_string(),
                     "--output-format",
                     "json",
                     "--no-session-persistence",
@@ -166,11 +196,26 @@ pub(super) fn run(claude: &str, words: &str, started: &str) -> String {
                 _ => format!("Claude Code stopped: {}", one_line(&text)),
             });
         }
+        // The model that wrote most of the answer; a small helper model can also show in usage.
         let model = reply["modelUsage"]
             .as_object()
-            .and_then(|usage| usage.keys().next().cloned())
+            .and_then(|usage| {
+                usage
+                    .iter()
+                    .max_by_key(|(_, u)| u["outputTokens"].as_u64().unwrap_or(0))
+                    .map(|(name, _)| name.clone())
+            })
             .unwrap_or_default();
-        Ok((text, model))
+        // Each tool Claude Code refused, once, so the operator can see what the run was kept from.
+        let mut denied: Vec<String> = reply["permission_denials"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|d| d["tool_name"].as_str().map(one_line))
+            .collect();
+        denied.sort();
+        denied.dedup();
+        Ok((text, model, denied))
     });
     let finished = format!(
         "{}Z",
@@ -182,9 +227,12 @@ pub(super) fn run(claude: &str, words: &str, started: &str) -> String {
         format!("Finished: {finished}"),
     ];
     let text = match answered {
-        Ok((text, model)) => {
+        Ok((text, model, denied)) => {
             if !model.is_empty() {
                 lines.push(format!("Model: {}", one_line(&model)));
+            }
+            if !denied.is_empty() {
+                lines.push(format!("Denied: {}", denied.join(", ")));
             }
             let (text, cut) = cap(text);
             lines.push(format!("Cut: {}", if cut { "yes" } else { "no" }));
@@ -235,6 +283,7 @@ pub(super) fn read(page: &str) -> Value {
         "started": field("started"),
         "finished": field("finished"),
         "model": field("model"),
+        "denied": field("denied"),
         "cut": fields.get("cut").and_then(Value::as_str) == Some("yes"),
         "failed": field("failed"),
         "retried": field("retried"),
