@@ -272,7 +272,25 @@ impl ProjectWiki {
                 (_, said) => return Err(fail("commit", said)),
             }
             // Only garden commits leave: any other unpushed work keeps the push from running.
-            let unpushed = said(&["log", "@{upstream}..HEAD", "--name-only", "--format="]);
+            // Where this branch pushes, as `remote/branch`; with none, nothing is pushed.
+            let Some(target) = said(&[
+                "rev-parse",
+                "--abbrev-ref",
+                "--symbolic-full-name",
+                "@{push}",
+            ]) else {
+                return Ok(());
+            };
+            let Some((remote, branch)) = target.split_once('/') else {
+                return Ok(());
+            };
+            let unpushed = said(&[
+                "log",
+                "--no-renames",
+                "@{push}..HEAD",
+                "--name-only",
+                "--format=",
+            ]);
             let garden_only = unpushed.is_some_and(|paths| {
                 paths
                     .lines()
@@ -283,7 +301,7 @@ impl ProjectWiki {
                 return Ok(());
             }
             // The push is not waited for: it can be slow, and the next one carries this commit too.
-            let mut push = git(&["push", "--quiet"]);
+            let mut push = git(&["push", "--quiet", remote, &format!("HEAD:{branch}")]);
             push.env("GIT_TERMINAL_PROMPT", "0");
             if std::env::var_os("GIT_SSH_COMMAND").is_none()
                 && said(&["config", "core.sshCommand"]).is_none()
