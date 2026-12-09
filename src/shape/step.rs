@@ -168,7 +168,7 @@ pub(super) const FIELDS: &[&str] = &[
 /// [`Drafting`] transport, where Think's records are, and the folder a step reads when nothing
 /// says where the goal was made.
 pub struct Agent {
-    drafting: Drafting,
+    pub(super) drafting: Drafting,
     folder: Option<PathBuf>,
     records: Option<PathBuf>,
 }

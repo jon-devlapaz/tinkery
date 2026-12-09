@@ -587,6 +587,8 @@ fn view(
         "saved": saved.map(|s| json!({
             "goal": s.goal,
             "garden": place.garden,
+            "page": s.filing_failed.is_none().then(|| crate::seed_me::session_id(&s.session, &s.goal).ok().map(|session_id|
+                WikiEntry::Goal { session_id, goal: s.goal.clone() }.filename())).flatten(),
             "filing_failed": s.filing_failed,
             "record_failed": s.record_failed,
         })),

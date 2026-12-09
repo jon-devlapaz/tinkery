@@ -128,6 +128,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("interactive mode needs a terminal; use --snapshot or --help".into());
     }
+    if let Some([command, args @ ..]) = options.seed.as_deref()
+        && command == "garden"
+    {
+        match launch::garden_shape(&launch, args, io::stdin()) {
+            Ok(value) => println!("{}", serde_json::to_string_pretty(&value)?),
+            Err(reason) => {
+                eprintln!("Tinkery refused: {reason}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
     let migration = launch.migrate(!snapshot)?;
     if let Some(seed) = &options.seed {
         return launch.seed_write(seed);
