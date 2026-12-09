@@ -35,6 +35,7 @@ mod typed_tests;
 #[cfg(test)]
 mod unknown_tests;
 
+pub(crate) mod distill;
 mod review_reply;
 mod teach_back;
 
@@ -171,6 +172,7 @@ pub struct Agent {
     pub(super) drafting: Drafting,
     folder: Option<PathBuf>,
     records: Option<PathBuf>,
+    distilled: bool,
 }
 
 impl Agent {
@@ -181,7 +183,15 @@ impl Agent {
             drafting,
             folder,
             records,
+            distilled: false,
         }
+    }
+
+    /// The same agent drafting with distilled Shape: a short prompt, and Tinkery writing every
+    /// word it already holds. Gates, ledger and confirmation are today's.
+    pub fn distilled(mut self, on: bool) -> Self {
+        self.distilled = on;
+        self
     }
 
     /// Model calls this run may still make.
@@ -851,8 +861,17 @@ fn look(
         keep: Some(crate::seed_me::files::keep_transcripts(session)),
         ..agent.drafting.call.clone()
     };
-    let contract = answering::contract().map_err(refused(answer_saved))?;
-    let instructions = format!("{}\n\nSeed reply guidance for Shape:\n{contract}", prompt());
+    let instructions = if agent.distilled {
+        input["line_ids"] = distill::lines(&goal)
+            .into_iter()
+            .map(|(id, line)| (id, Value::from(line)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        pi::assemble(distill::PROMPT)
+    } else {
+        let contract = answering::contract().map_err(refused(answer_saved))?;
+        format!("{}\n\nSeed reply guidance for Shape:\n{contract}", prompt())
+    };
     let reply = call
         .complete(
             &agent.drafting.budget,
@@ -868,6 +887,32 @@ fn look(
                 fail(Why::Model(error))
             }
         })?;
+    let reply = if agent.distilled {
+        let answers: Vec<(String, String)> = super::shaping::read(session)
+            .map_err(|e| fail(Why::Model(e)))?
+            .decided
+            .into_iter()
+            .filter(|d| d.authority == answering::Authority::User)
+            .map(|d| (d.title, d.answer))
+            .collect();
+        match distill::read(&reply, &goal, &answers).map_err(|e| rejected(fail(Why::Model(e))))? {
+            distill::Reply::Question(question) => question,
+            distill::Reply::Spec(spec) => {
+                // Written whole, then renamed, so a reader never sees half a spec.
+                let part = session.join(format!("{}.part", distill::SPEC));
+                std::fs::write(&part, spec)
+                    .and_then(|()| std::fs::rename(&part, session.join(distill::SPEC)))
+                    .map_err(|_| {
+                        fail(Why::Model(
+                            "The spec could not be saved. Nothing was drafted.".into(),
+                        ))
+                    })?;
+                return Ok(Done::Drafted);
+            }
+        }
+    } else {
+        reply
+    };
     match decode(&reply, &goal).map_err(|e| rejected(fail(Why::Model(e))))? {
         Next::Question(ask) => {
             answering::ask(session, expected, &ask, folder).map_err(reply_refused)?;

@@ -121,7 +121,18 @@ pub(crate) fn show_scoped(
         .collect::<Vec<_>>();
     let base = standing.retry.take();
     let shaping = shaping::from_standing(standing);
+    // A distilled Tink is a spec beside the ledger; once drafted, it is what Shape shows.
+    let spec = crate::regular_file::read_text(
+        &session.join(super::step::distill::SPEC),
+        "not a regular file",
+    )
+    .ok();
+    let confirmed = spec
+        .as_deref()
+        .is_some_and(|text| spec_confirmed(session) == Some(sha256(text)));
+    let contract = if confirmed { spec.clone() } else { contract };
     let scope = if let Some((agent, confirmation)) = setup
+        && spec.is_none()
         && matches!(shaping.stage, Shaped::Waiting | Shaped::Question { .. })
     {
         let reads = Steps::new(Some(agent), confirmation)
@@ -136,41 +147,52 @@ pub(crate) fn show_scoped(
     } else {
         None
     };
-    let now = match &shaping.stage {
-        Shaped::Question {
-            id,
-            title,
-            question,
-            found,
-            suggestion,
-            ..
-        } => serde_json::json!({
-            "stage": "question", "id": id, "label": title, "question": question.ask, "found": found,
-            "suggestion": suggestion, "options": question.options.iter().map(|(line, _)| line).collect::<Vec<_>>(),
-            "against": question.against, "hard_to_undo": question.hard(),
-        }),
-        Shaped::Review {
-            id,
-            title,
-            answer,
-            found,
-            ..
-        } => serde_json::json!({
-            "stage": "review", "id": id, "label": title, "answer": answer, "found": found,
-            "next": "A flagged answer needs the operator's reason; open Shape's screen.",
-        }),
-        Shaped::Waiting => serde_json::json!({"stage": "waiting", "next": "seed step DIR look"}),
-        Shaped::Drafted { revision, text } => serde_json::json!({
-            "stage": "draft", "revision": revision,
-            "revise": shaping.editable_draft().map(|_| REVISE_DRAFT),
-            "sha256": text.as_deref().map(sha256),
-            "text": text, "needs_check": shaping.checks.iter().find(|check| check.gap().is_some()).map(|check| check.statement()), "signoff": shaping.signoff,
-            "risks": shaping.review_lines(false).collect::<Vec<_>>(),
-        }),
-        Shaped::Ready { revision, ended } => {
-            serde_json::json!({"stage": "ready", "revision": revision, "ended": ended})
+    let now = match (&spec, &shaping.stage) {
+        (Some(_), _) if confirmed => {
+            serde_json::json!({"stage": "ready", "revision": "spec", "ended": false})
         }
-        other => serde_json::json!({"stage": "other", "what": format!("{other:?}")}),
+        (Some(text), _) => serde_json::json!({
+            "stage": "draft", "revision": "spec", "revise": null, "sha256": sha256(text), "text": text,
+            "needs_check": null, "signoff": null, "risks": [],
+        }),
+        (None, stage) => match stage {
+            Shaped::Question {
+                id,
+                title,
+                question,
+                found,
+                suggestion,
+                ..
+            } => serde_json::json!({
+                "stage": "question", "id": id, "label": title, "question": question.ask, "found": found,
+                "suggestion": suggestion, "options": question.options.iter().map(|(line, _)| line).collect::<Vec<_>>(),
+                "against": question.against, "hard_to_undo": question.hard(),
+            }),
+            Shaped::Review {
+                id,
+                title,
+                answer,
+                found,
+                ..
+            } => serde_json::json!({
+                "stage": "review", "id": id, "label": title, "answer": answer, "found": found,
+                "next": "A flagged answer needs the operator's reason; open Shape's screen.",
+            }),
+            Shaped::Waiting => {
+                serde_json::json!({"stage": "waiting", "next": "seed step DIR look"})
+            }
+            Shaped::Drafted { revision, text } => serde_json::json!({
+                "stage": "draft", "revision": revision,
+                "revise": shaping.editable_draft().map(|_| REVISE_DRAFT),
+                "sha256": text.as_deref().map(sha256),
+                "text": text, "needs_check": shaping.checks.iter().find(|check| check.gap().is_some()).map(|check| check.statement()), "signoff": shaping.signoff,
+                "risks": shaping.review_lines(false).collect::<Vec<_>>(),
+            }),
+            Shaped::Ready { revision, ended } => {
+                serde_json::json!({"stage": "ready", "revision": revision, "ended": ended})
+            }
+            other => serde_json::json!({"stage": "other", "what": format!("{other:?}")}),
+        },
     };
     let decided_without_you = shaping
         .decided
@@ -209,6 +231,37 @@ pub(crate) fn step_seen(
     action: Action,
     seen: Option<&str>,
 ) -> Result<Vec<String>, String> {
+    if let Ok(spec) = crate::regular_file::read_text(
+        &session.join(super::step::distill::SPEC),
+        "not a regular file",
+    ) {
+        let Action::Confirm(sha) = &action else {
+            return Err(
+                "This Tink is drafted; read it and confirm it. Nothing was changed.".into(),
+            );
+        };
+        if spec_confirmed(session).is_some() {
+            return Err("This Tink is already confirmed. Nothing was changed.".into());
+        }
+        if sha256(&spec) != *sha {
+            return Err(
+                "That SHA-256 is not the current draft's; read the draft again. Nothing was confirmed."
+                    .into(),
+            );
+        }
+        let source = format!(
+            "tinkery seed {} confirm {sha}",
+            if seen.is_some() { "garden" } else { "step" }
+        );
+        let record = serde_json::json!({"sha256": sha, "source": source,
+            "confirmed_at": format!("{}+00:00", crate::calendar::utc(std::time::SystemTime::now(), ':').0)});
+        std::fs::write(
+            session.join(super::step::distill::CONFIRMED),
+            format!("{record:#}\n"),
+        )
+        .map_err(|_| "The confirmation could not be saved. Nothing was confirmed.".to_owned())?;
+        return Ok(vec![format!("Confirmed the Tink with SHA-256 {sha}.")]);
+    }
     let (shaping, base) = shaping::read_with_base(session)?;
     let mut notes = Vec::new();
     let expected = shaping
@@ -341,6 +394,18 @@ pub(crate) fn step_seen(
 }
 
 /// The SHA-256 that names a draft's exact bytes, as `show` prints it and `Action::Confirm` names it.
+/// The SHA-256 the operator confirmed for this session's spec, if any.
+fn spec_confirmed(session: &Path) -> Option<String> {
+    let record = crate::regular_file::read(
+        &session.join(super::step::distill::CONFIRMED),
+        "not a regular file",
+    )
+    .ok()?;
+    serde_json::from_slice::<serde_json::Value>(&record).ok()?["sha256"]
+        .as_str()
+        .map(str::to_owned)
+}
+
 fn sha256(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
