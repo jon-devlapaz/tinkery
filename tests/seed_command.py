@@ -148,6 +148,7 @@ def journey(agent):
             assert 'typed confirm' not in confirmed_by[0], confirmed_by
             assert action in (Path(session) / 'ledger.json').read_text(), 'The ledger lacks the headless action'
         assert helper.status(Path(session))['handoff']['verified']
+        assert json.loads(run.ok('show', session, drafting=False))['contract'].encode() == (Path(session) / 'seed-contract.md').read_bytes()
         assert len(run.calls()) == 2, 'Confirming called a model'
         print(f'seed command journey passed: {"agent" if agent else "human"}, 6 commands, 2 stub calls, decided-without-you listed, verified seed')
 

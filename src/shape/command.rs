@@ -95,7 +95,23 @@ pub fn new_goal(
 /// default, so the operator can overrule any of them, and `gray`, as [`ledger::gray`] defines
 /// it. Read-only.
 pub fn show(session: &Path) -> Result<serde_json::Value, String> {
-    let standing = seed_me::ready::standing(session)?;
+    show_scoped(session, None)
+}
+
+/// Disclose the read scope and budget for this exact session version, without starting a step.
+pub(crate) fn show_scoped(
+    session: &Path,
+    setup: Option<(&Agent, &GoalConfirmation)>,
+) -> Result<serde_json::Value, String> {
+    let mut standing = seed_me::ready::standing(session)?;
+    let contract = matches!(standing.stand, seed_me::ready::Stand::Ready { .. })
+        .then(|| {
+            standing
+                .seed_bytes
+                .take()
+                .and_then(|b| String::from_utf8(b).ok())
+        })
+        .flatten();
     let gray = ledger::gray(&standing.json);
     let assumed = standing.json["assumed"]
         .as_array()
@@ -103,7 +119,23 @@ pub fn show(session: &Path) -> Result<serde_json::Value, String> {
         .flatten()
         .map(|a| serde_json::json!({"what": a["text"], "why": a["why"], "authority": "assumed"}))
         .collect::<Vec<_>>();
+    let base = standing.retry.take();
     let shaping = shaping::from_standing(standing);
+    let scope = if let Some((agent, confirmation)) = setup
+        && matches!(shaping.stage, Shaped::Waiting | Shaped::Question { .. })
+    {
+        let reads = Steps::new(Some(agent), confirmation)
+            .reads(session, shaping.goal.as_deref(), base.map(|b| b.checkout))?
+            .ok_or(NO_AGENT)?;
+        Some(scope(
+            agent,
+            &reads.folder,
+            shaping.version.ok_or(STALE)?,
+            session,
+        ))
+    } else {
+        None
+    };
     let now = match &shaping.stage {
         Shaped::Question {
             id,
@@ -151,7 +183,9 @@ pub fn show(session: &Path) -> Result<serde_json::Value, String> {
         .collect::<Vec<_>>();
     Ok(serde_json::json!({
         "goal": shaping.goal, "version": shaping.version, "open": shaping.open, "now": now,
-        "decided_without_you": decided_without_you, "gray": gray,
+        "decided_without_you": decided_without_you, "gray": gray, "contract": contract, "scope": scope,
+        "answers": shaping.decided.iter().filter(|d| d.authority == super::answering::Authority::User)
+            .map(|d| serde_json::json!({"label":d.title,"words":d.answer})).collect::<Vec<_>>(),
     }))
 }
 
@@ -163,6 +197,17 @@ pub fn step(
     agent: Option<&Agent>,
     confirmation: &GoalConfirmation,
     action: Action,
+) -> Result<Vec<String>, String> {
+    step_seen(session, agent, confirmation, action, None)
+}
+
+/// Bind a phone press to the ledger version and drafting scope that page displayed.
+pub(crate) fn step_seen(
+    session: &Path,
+    agent: Option<&Agent>,
+    confirmation: &GoalConfirmation,
+    action: Action,
+    seen: Option<&str>,
 ) -> Result<Vec<String>, String> {
     let (shaping, base) = shaping::read_with_base(session)?;
     let mut notes = Vec::new();
@@ -179,7 +224,7 @@ pub fn step(
     // Every step is a command: none claims typing at a terminal.
     let headless = confirmation
         .clone()
-        .headless(matches!(action, Action::Confirm(_)));
+        .headless(matches!(action, Action::Confirm(_)), seen.is_some());
     let steps = Steps::new(agent, &headless);
     let work = if let Action::Confirm(sha) = &action {
         let Shaped::Drafted {
@@ -198,18 +243,26 @@ pub fn step(
         Work::Confirm {
             revision,
             // The source names the real act: a command, not typed words.
-            words: format!("tinkery seed step confirm {sha}"),
+            words: format!(
+                "tinkery seed {} confirm {sha}",
+                if seen.is_some() { "garden" } else { "step" }
+            ),
             expected,
             seed,
         }
     } else {
-        if agent.is_none() {
-            return Err(NO_AGENT.into());
-        }
+        let agent = agent.ok_or(NO_AGENT)?;
         let goal = shaping.goal.as_deref().unwrap_or_default();
         let reads = steps
             .reads(session, Some(goal), base.map(|base| base.checkout))?
             .unwrap_or_else(|| PathBuf::new().into());
+        if let Some(seen) = seen
+            && Some(seen) != scope(agent, &reads.folder, expected, session)["token"].as_str()
+        {
+            return Err(
+                "The question or drafting setup changed. Read it again before answering.".into(),
+            );
+        }
         notes.push(format!(
             "A model step reads only this folder: {}",
             reads.folder.display()
@@ -290,4 +343,11 @@ pub fn step(
 /// The SHA-256 that names a draft's exact bytes, as `show` prints it and `Action::Confirm` names it.
 fn sha256(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
+fn scope(agent: &Agent, folder: &Path, version: u64, session: &Path) -> serde_json::Value {
+    let call = &agent.drafting.call;
+    let mut scope = serde_json::json!({"folder": folder, "model":call.model, "harness":call.harness.label(), "budget":agent.limit(), "version":version});
+    scope["token"] = sha256(&serde_json::json!([session, scope]).to_string()).into();
+    scope
 }

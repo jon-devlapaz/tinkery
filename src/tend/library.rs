@@ -47,7 +47,8 @@ pub(super) enum Action {
     History(PathBuf, String),
 }
 
-fn live<'a>(entry: &WikiEntry, ids: &'a Identities) -> Option<&'a Session> {
+/// A filed goal names private state only by its unique ledger identity and exact goal.
+pub(crate) fn filed_session<'a>(entry: &WikiEntry, ids: &'a Identities) -> Option<&'a Session> {
     let WikiEntry::Goal { session_id, goal } = entry else {
         return None;
     };
@@ -203,7 +204,7 @@ impl Library {
                             }
                         }
                         KeyCode::Char('s' | 'r') => {
-                            if let Some(session) = entry.and_then(|e| live(e, ids)) {
+                            if let Some(session) = entry.and_then(|e| filed_session(e, ids)) {
                                 if key.code == KeyCode::Char('r') {
                                     return Action::History(
                                         session.path.clone(),
@@ -280,7 +281,7 @@ impl Library {
                 if let Some(page) = reader
                     && let Some(entry) = rows.get(*selected)
                 {
-                    let session = live(entry, ids);
+                    let session = filed_session(entry, ids);
                     let keys = match entry {
                         WikiEntry::Thought(_) | WikiEntry::Decision(_) => {
                             "g open in Think   esc back"

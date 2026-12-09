@@ -12,6 +12,8 @@ const TYPED_CONFIRM: &str = "typed confirm at this terminal";
 const TEND_SAVE: &str = "pressed F2 to save the displayed Tend goal";
 const HEADLESS_CONFIRM: &str = "ran tinkery seed step confirm, and nobody typed at a terminal";
 const HEADLESS_STEP: &str = "ran a tinkery seed step command, and nobody typed at a terminal";
+const GARDEN_STEP: &str = "ran a tinkery seed garden command, and nobody typed at a terminal";
+const GARDEN_CONFIRM: &str = "ran tinkery seed garden confirm, and nobody typed at a terminal";
 const PHONE_CONFIRM: &str = "typed confirm on the phone page, under the whole goal";
 const UNVERIFIED: &str = "declaration is not verified identity";
 
@@ -234,7 +236,7 @@ impl GoalConfirmation {
 
     /// The same declaration, recorded as a headless `seed step` command: `confirm` names itself
     /// (#1055). Named context is kept unchanged; only a terminal declaration names a terminal action.
-    pub(crate) fn headless(self, confirming: bool) -> Self {
+    pub(crate) fn headless(self, confirming: bool, garden: bool) -> Self {
         match self {
             Self::Terminal {
                 declaration,
@@ -242,10 +244,11 @@ impl GoalConfirmation {
                 ..
             } => Self::Terminal {
                 declaration,
-                action: if confirming {
-                    HEADLESS_CONFIRM
-                } else {
-                    HEADLESS_STEP
+                action: match (confirming, garden) {
+                    (true, true) => GARDEN_CONFIRM,
+                    (false, true) => GARDEN_STEP,
+                    (true, false) => HEADLESS_CONFIRM,
+                    (false, false) => HEADLESS_STEP,
                 }
                 .into(),
                 identity,
@@ -287,6 +290,8 @@ impl GoalConfirmation {
                         TEND_SAVE,
                         HEADLESS_CONFIRM,
                         HEADLESS_STEP,
+                        GARDEN_STEP,
+                        GARDEN_CONFIRM,
                         PHONE_CONFIRM,
                     ]
                     .contains(&action.as_str())

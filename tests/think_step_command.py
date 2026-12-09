@@ -3,6 +3,7 @@ Uses the real binary, a TEST project, a TEST HOME and a clearly fake Pi. No prov
 import fcntl
 import hashlib
 import json
+import shutil
 from pathlib import Path
 import tempfile
 import time
@@ -194,7 +195,7 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-step-') as directory
     # One line ending after the word, as `echo confirm` sends, is accepted.
     code, saved, error = step('confirm', digest, stdin=b'confirm\n')
     assert code == 0, error
-    assert saved['saved'] == {'goal': goal, 'garden': 'TEST kitchen', 'filing_failed': None,
+    assert saved['saved'] == {'goal': goal, 'garden': 'TEST kitchen', 'page': pages('goal')[0]['page'], 'filing_failed': None,
                               'record_failed': None}, saved
     assert [p['goal'] for p in pages('goal')] == [goal]
     assert [p['words'] for p in pages('thought')] == [WORDS]
@@ -219,6 +220,27 @@ with tempfile.TemporaryDirectory(prefix='tinkery-TEST-think-step-') as directory
     assert len(pages('goal')) == 1
     code, _, error = step('answer', 'who', stdin=b'More.')
     assert code == 1 and 'already has a goal' in error, error
+
+    # Shape accepts the filed goal, not a path or a guessed directory name.
+    def shape(*action, stdin=b'', budget='1'):
+        command = [str(BINARY), '--operator', 'human', '--shape-pi', '--shape-budget', budget,
+                   '--model', 'test/replay', '--pi-command', str(pi), '--seed-session-root', str(root / 'sessions'),
+                   '--record-root', str(records), 'seed', 'garden', 'TEST kitchen', saved['saved']['page'], *action]
+        return subprocess.run(command, cwd=project, input=stdin, env=env, capture_output=True)
+
+    session = next((root / 'sessions').iterdir()).rename(root / 'sessions/renamed')
+    initial = json.loads(shape('show').stdout)
+    assert initial['goal'] == goal and initial['now']['stage'] == 'waiting'
+    assert Path(initial['scope']['folder']).resolve() == project.resolve()
+    token = initial['scope']['token']
+    duplicate = shutil.copytree(session, root / 'sessions/duplicate')
+    assert b'No unique private session' in shape('look', token).stderr
+    shutil.rmtree(duplicate)
+    assert b'setup changed' in shape('look', token, budget='2').stderr
+    asked = json.loads(shape('look', token).stdout)
+    assert asked['now']['stage'] == 'question'
+    assert b'question or drafting setup changed' in shape('answer', token, stdin=b'old').stderr
+    assert json.loads(shape('show').stdout) == asked and len(calls()) == 4
 
     # Discard forgets the waiting questions, and the goal stays in the garden.
     code, fresh, _ = step('discard')

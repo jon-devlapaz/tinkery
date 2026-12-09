@@ -10,6 +10,7 @@ mod garden;
 mod graph;
 pub(crate) mod history;
 mod library;
+pub(crate) use library::filed_session;
 mod linking;
 pub mod needs;
 mod page;

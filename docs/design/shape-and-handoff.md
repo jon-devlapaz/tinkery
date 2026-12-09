@@ -1089,6 +1089,12 @@ tinkery [options] seed step DIR look|delegate|answer WORDS|answer --relayed FILE
   the unobserved need does.
   An empty `gray` means only that no asked question was settled without the operator. A gray
   choice that Shape neither asked nor listed in a draft's `readings` is not detected. Read-only.
+- In the project checkout, `seed garden GARDEN PAGE show` finds the same unique session ID and
+  exact goal as Tend. It never treats a garden field as a private path. `contract` holds the
+  exact verified bytes as UTF-8 text only when ready. `answers` keeps the operator's answers.
+  The phone shows the model, harness, read folder and per-press budget before drafting.
+  `look TOKEN`, `answer TOKEN` (words on stdin) and `delegate TOKEN` bind that disclosure to
+  the session and ledger version. `confirm DRAFT_SHA256` needs the exact draft reviewed.
 - `step` takes one action from a fresh read, then prints `show`. `look`, `answer` and `delegate`
   need `--shape-pi` with a model and name the folder the model reads. `--shape-budget` bounds one
   command, not the session: each command is a new launch with a fresh allowance. `confirm` calls no
