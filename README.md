@@ -92,6 +92,8 @@ Copying a prompt authorizes none of them and starts no agent. Voice is local dic
   `tinkery think models` lists the saved model and the models Pi and Claude Code offer, calling
   no model. A step can name its own with `--shape-pi --harness H --model M`; that writes nothing to
   the saved setup. Each reading keeps the model that made it, and confirming needs no model.
+  `--shape-distilled` makes Shape draft with the distilled step, with the saved model or `--shape-pi`: a short prompt,
+  with Tinkery writing every word it already holds. Its gates and confirmation are unchanged.
 - **Ask this garden:** `tinkery --operator human think ask DIR GARDEN` sends that garden's thoughts,
   your exact words, in one model request with the saved model. It prints either no goal, or one goal
   guess with the exact thoughts that point to it. Tinkery refuses any quote that is not an exact span

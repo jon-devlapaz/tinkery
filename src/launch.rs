@@ -75,6 +75,11 @@ const OPTIONS: &[Opt] = &[
         Takes::Nothing,
     ),
     opt(
+        "--shape-distilled",
+        "--shape-distilled  Shape with the distilled step: a short prompt, Tinkery writes the rest",
+        Takes::Nothing,
+    ),
+    opt(
         "--harness",
         "--harness    pi|claude-code: who drafts (default: saved, else pi); Claude Code uses its own login",
         Takes::Value("--harness needs pi or claude-code"),
@@ -497,6 +502,7 @@ impl Launch {
             .value("--pi-command")
             .map(|p| launch_relative(p.into()))
             .transpose()?;
+        let shape_distilled = options.switches.contains(&"--shape-distilled");
         if !shape_pi
             && (["--harness", "--model", "--thinking", "--pi-command"]
                 .iter()
@@ -664,16 +670,19 @@ impl Launch {
             })
             .transpose()?;
         let shape_agent = drafting.clone().map(|drafting| {
-            Arc::new(Agent::new(
-                drafting,
-                sdlc_root
-                    .as_deref()
-                    .and_then(Repo::enclosing)
-                    .or_else(|| repo.clone())
-                    .map(|r| r.root().to_path_buf())
-                    .or_else(|| std::env::current_dir().ok()),
-                roots.records.clone().ok(),
-            ))
+            Arc::new(
+                Agent::new(
+                    drafting,
+                    sdlc_root
+                        .as_deref()
+                        .and_then(Repo::enclosing)
+                        .or_else(|| repo.clone())
+                        .map(|r| r.root().to_path_buf())
+                        .or_else(|| std::env::current_dir().ok()),
+                    roots.records.clone().ok(),
+                )
+                .distilled(shape_distilled),
+            )
         });
         let worker = match (worker_model, worker_responses) {
             (None, 0) => None,

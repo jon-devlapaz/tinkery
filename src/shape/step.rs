@@ -35,6 +35,7 @@ mod typed_tests;
 #[cfg(test)]
 mod unknown_tests;
 
+mod distill;
 mod review_reply;
 mod teach_back;
 
@@ -171,6 +172,7 @@ pub struct Agent {
     pub(super) drafting: Drafting,
     folder: Option<PathBuf>,
     records: Option<PathBuf>,
+    distilled: bool,
 }
 
 impl Agent {
@@ -181,7 +183,15 @@ impl Agent {
             drafting,
             folder,
             records,
+            distilled: false,
         }
+    }
+
+    /// The same agent drafting with distilled Shape: a short prompt, and Tinkery writing every
+    /// word it already holds. Gates, ledger and confirmation are today's.
+    pub fn distilled(mut self, on: bool) -> Self {
+        self.distilled = on;
+        self
     }
 
     /// Model calls this run may still make.
@@ -851,8 +861,17 @@ fn look(
         keep: Some(crate::seed_me::files::keep_transcripts(session)),
         ..agent.drafting.call.clone()
     };
-    let contract = answering::contract().map_err(refused(answer_saved))?;
-    let instructions = format!("{}\n\nSeed reply guidance for Shape:\n{contract}", prompt());
+    let instructions = if agent.distilled {
+        input["line_ids"] = distill::lines(&goal)
+            .into_iter()
+            .map(|(id, line)| (id, Value::from(line)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+        pi::assemble(distill::PROMPT)
+    } else {
+        let contract = answering::contract().map_err(refused(answer_saved))?;
+        format!("{}\n\nSeed reply guidance for Shape:\n{contract}", prompt())
+    };
     let reply = call
         .complete(
             &agent.drafting.budget,
@@ -868,6 +887,12 @@ fn look(
                 fail(Why::Model(error))
             }
         })?;
+    let reply = if agent.distilled {
+        distill::translate(&reply, &goal, ledger.pre_mortem().map(|p| p.words), folder)
+            .map_err(|e| rejected(fail(Why::Model(e))))?
+    } else {
+        reply
+    };
     match decode(&reply, &goal).map_err(|e| rejected(fail(Why::Model(e))))? {
         Next::Question(ask) => {
             answering::ask(session, expected, &ask, folder).map_err(reply_refused)?;

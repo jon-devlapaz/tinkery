@@ -411,6 +411,42 @@ def launcher_form():
         print('seed command launcher form passed: --home accepted by new, step and start; --sdlc-root names the folder read')
 
 
+DISTILLED = json.dumps({
+    'found': [{'fact': 'TEST refusal path is printed here', 'where': 'src/main.rs:12'}],
+    'checks': [
+        {'covers': 'D1', 'kind': 'cmd', 'cmd': 'python3 -m unittest tests/test_refusals.py', 'adds_test': 'tests/test_refusals.py',
+         'proves': 'a refusal prints no private text', 'failure_case': 'a refusal echoes the private words', 'catches_risk': True},
+        {'covers': 'M1', 'kind': 'judge', 'proves': 'read the saved words beside what was typed', 'failure_case': 'a word changed'},
+        {'covers': 'N1', 'kind': 'judge', 'proves': 'no agent process starts', 'failure_case': 'an agent starts'},
+    ],
+    'assumed': ['TEST default: plain text output'],
+    'summary': {'builds': 'TEST status line', 'not_built': 'TEST nothing else', 'first_slice': 'TEST the refusal test',
+                'unknowns': 'TEST none', 'affects': 'TEST the terminal'},
+})
+
+
+def distilled():
+    """--shape-distilled: a small reply becomes a draft through today's gates, and confirms and verifies."""
+    with tempfile.TemporaryDirectory(prefix='tinkery-TEST-seed-command-') as directory:
+        run = Run(directory, [DISTILLED])
+        run.drafting = [*run.drafting, '--shape-distilled']
+        session = run.ok('new', 'goal.txt', drafting=False).strip()
+        run.ok('step', session, 'look')
+        run.ok('step', session, 'answer', 'TEST sample: one fixture line')
+        draft = json.loads(run.ok('step', session, 'answer', 'A refusal leaks the words.'))
+        assert draft['now']['stage'] == 'draft', draft['now']
+        checks = json.loads(run.ok('checks', session, drafting=False))
+        statements = [c['statement'] for c in checks]
+        assert statements == ['Refusals never show private text.', 'Must: Keep my words.', 'Must not: Run agents.'], statements
+        seed = (Path(session) / 'seed-contract.md').read_text()
+        assert '- Risk: "A refusal leaks the words". Check: Refusals never show private text.' in seed, seed
+        assert len(run.calls()) == 1, run.calls()
+        run.ok('step', session, 'confirm', draft['now']['sha256'], drafting=False)
+        status = json.loads(run.ok('status', '--json', session, drafting=False))
+        assert status['handoff']['verified'] is True, status['handoff']
+        print('seed command distilled passed: 1 stub call, goal lines kept by code, confirmed and verified')
+
+
 if __name__ == '__main__':
     for agent in [False, True]:
         journey(agent)
@@ -422,3 +458,4 @@ if __name__ == '__main__':
     capped()
     refusals()
     launcher_form()
+    distilled()
