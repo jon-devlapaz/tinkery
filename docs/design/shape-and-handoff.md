@@ -512,12 +512,12 @@ with evidence and a suggestion, ending in an operator-confirmed seed.
   [the accepted design](shape-ledger.md) records the completed migration. Draft instructions
   and the seed-contract reference are bundled, with their pinned source recorded in code.
 - Each agent step needs an explicitly labelled key and budget (default zero).
-- `--shape-distilled` drafts with distilled Shape beside today's: a prompt of
-  about 300 words in which the model cites goal lines by id (D, M, N). Tinkery then writes the
-  operator's lines, the pre-mortem words, the reply schema and every prose field, and the reply
-  meets the same decoder, gates, ledger and confirmation. It never runs a check. A 2026-12-08
-  ablation (3 goals, 2 repeats, one model) drafted every Tink with half the responses and no
-  refusals; see `src/shape/step/distill.rs`.
+- `--shape-distilled` drafts a spec instead of a contract: a prompt of about 300 words, and a
+  finished reply saved as `tink.md` in the session. Tinkery copies the goal, its lines and the
+  operator's answers into it word for word; the model adds findings, a plan and open questions.
+  It writes no checks, runs nothing and has no tink-sdlc handoff: the spec goes to a builder
+  agent. Confirming records its SHA-256 in `tink-confirmation.json`; questions still use the
+  ledger. See `src/shape/step/distill.rs`.
 - Shape never reasks settled Think intent or ledger answers, including delegated pre-mortem
   choices, or changes the confirmed goal. Seed drafting treats these choices as settled, not unknown.
 - Failed reads, unknown stages and stale confirmations get honest reasons and one

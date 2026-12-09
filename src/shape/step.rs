@@ -35,7 +35,7 @@ mod typed_tests;
 #[cfg(test)]
 mod unknown_tests;
 
-mod distill;
+pub(crate) mod distill;
 mod review_reply;
 mod teach_back;
 
@@ -888,8 +888,28 @@ fn look(
             }
         })?;
     let reply = if agent.distilled {
-        distill::translate(&reply, &goal, ledger.pre_mortem().map(|p| p.words), folder)
-            .map_err(|e| rejected(fail(Why::Model(e))))?
+        let answers: Vec<(String, String)> = super::shaping::read(session)
+            .map_err(|e| fail(Why::Model(e)))?
+            .decided
+            .into_iter()
+            .filter(|d| d.authority == answering::Authority::User)
+            .map(|d| (d.title, d.answer))
+            .collect();
+        match distill::read(&reply, &goal, &answers).map_err(|e| rejected(fail(Why::Model(e))))? {
+            distill::Reply::Question(question) => question,
+            distill::Reply::Spec(spec) => {
+                // Written whole, then renamed, so a reader never sees half a spec.
+                let part = session.join(format!("{}.part", distill::SPEC));
+                std::fs::write(&part, spec)
+                    .and_then(|()| std::fs::rename(&part, session.join(distill::SPEC)))
+                    .map_err(|_| {
+                        fail(Why::Model(
+                            "The spec could not be saved. Nothing was drafted.".into(),
+                        ))
+                    })?;
+                return Ok(Done::Drafted);
+            }
+        }
     } else {
         reply
     };

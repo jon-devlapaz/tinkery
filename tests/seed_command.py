@@ -413,39 +413,39 @@ def launcher_form():
 
 DISTILLED = json.dumps({
     'found': [{'fact': 'TEST refusal path is printed here', 'where': 'src/main.rs:12'}],
-    'checks': [
-        {'covers': 'D1', 'kind': 'cmd', 'cmd': 'python3 -m unittest tests/test_refusals.py', 'adds_test': 'tests/test_refusals.py',
-         'proves': 'a refusal prints no private text', 'failure_case': 'a refusal echoes the private words', 'catches_risk': True},
-        {'covers': 'M1', 'kind': 'judge', 'proves': 'read the saved words beside what was typed', 'failure_case': 'a word changed'},
-        {'covers': 'N1', 'kind': 'judge', 'proves': 'no agent process starts', 'failure_case': 'an agent starts'},
-    ],
+    'plan': 'TEST: change the refusal text in src/main.rs, then the status line.',
+    'done_how': 'TEST: trigger a refusal and read it.',
     'assumed': ['TEST default: plain text output'],
-    'summary': {'builds': 'TEST status line', 'not_built': 'TEST nothing else', 'first_slice': 'TEST the refusal test',
-                'unknowns': 'TEST none', 'affects': 'TEST the terminal'},
+    'open': '',
 })
 
 
 def distilled():
-    """--shape-distilled: a small reply becomes a draft through today's gates, and confirms and verifies."""
+    """--shape-distilled: the finished reply becomes tink.md, keeping the operator's words, and confirms by SHA."""
     with tempfile.TemporaryDirectory(prefix='tinkery-TEST-seed-command-') as directory:
         run = Run(directory, [DISTILLED])
         run.drafting = [*run.drafting, '--shape-distilled']
         session = run.ok('new', 'goal.txt', drafting=False).strip()
         run.ok('step', session, 'look')
         run.ok('step', session, 'answer', 'TEST sample: one fixture line')
-        draft = json.loads(run.ok('step', session, 'answer', 'A refusal leaks the words.'))
-        assert draft['now']['stage'] == 'draft', draft['now']
-        checks = json.loads(run.ok('checks', session, drafting=False))
-        statements = [c['statement'] for c in checks]
-        assert statements == ['Refusals never show private text.', 'Must: Keep my words.', 'Must not: Run agents.'], statements
-        seed = (Path(session) / 'seed-contract.md').read_text()
-        assert '- Risk: "A refusal leaks the words". Check: Refusals never show private text.' in seed, seed
+        run.ok('step', session, 'answer', 'A refusal leaks the words.')
+        draft = json.loads(run.ok('show', session, drafting=False))['now']
+        assert draft['stage'] == 'draft', draft
+        spec = (Path(session) / 'tink.md').read_text()
+        assert draft['text'] == spec and draft['sha256'] == hashlib.sha256(spec.encode()).hexdigest()
+        assert f'## Goal\n\n{GOAL}\n' in spec, spec
+        assert '- Probe: pre-mortem: A refusal leaks the words.\n' in spec, spec
+        assert '- Refusals never show private text.\n' in spec and '- Must not: Run agents.\n' in spec, spec
+        assert not (Path(session) / 'seed-checks.json').exists(), 'A distilled Tink wrote checks'
         assert len(run.calls()) == 1, run.calls()
-        run.ok('step', session, 'confirm', draft['now']['sha256'], drafting=False)
-        status = json.loads(run.ok('status', '--json', session, drafting=False))
-        assert status['handoff']['verified'] is True, status['handoff']
-        print('seed command distilled passed: 1 stub call, goal lines kept by code, confirmed and verified')
-
+        run.refused('This Tink is drafted', 'step', session, 'look')
+        run.refused('not the current draft', 'step', session, 'confirm', 'a' * 64, drafting=False)
+        run.ok('step', session, 'confirm', draft['sha256'], drafting=False)
+        assert json.loads(run.ok('show', session, drafting=False))['now']['stage'] == 'ready'
+        record = json.loads((Path(session) / 'tink-confirmation.json').read_text())
+        assert record['sha256'] == draft['sha256'] and record['source'].startswith('tinkery seed step confirm'), record
+        assert len(run.calls()) == 1, 'Showing or confirming called a model'
+        print('seed command distilled passed: 1 stub call, tink.md keeps the goal, answers and lines, confirmed by SHA')
 
 if __name__ == '__main__':
     for agent in [False, True]:
