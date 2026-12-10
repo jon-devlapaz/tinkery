@@ -27,6 +27,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 pub(crate) mod ask;
 pub mod board;
+pub(crate) mod dream;
 mod filing;
 mod now;
 mod suggestion;

@@ -19,6 +19,10 @@
 //! and the text fetched from its link to Claude Code with no tools, and `read` attaches the summary
 //! the same way. `related` sends a garden's pages only to an embedding model on this Mac's loopback
 //! address and answers which are close in meaning; see [`super::related`]. It writes nothing.
+//! `note` keeps the exact bytes read from standard input as a note an agent adds, named by its
+//! writer and kind, in the garden's `notes` folder; see [`super::notes`]. `read` lists open notes
+//! apart from the pages, and how many the operator adopted and dismissed by each writer. `adopt`
+//! keeps a note's words as the operator's thought, and `dismiss` moves a note aside.
 //! In a project that opts in, each command that writes to the garden then commits what changed
 //! under `tink-wiki`, and only that, and starts a push it does not wait for; see
 //! [`ProjectWiki::commit`]. A commit that fails leaves the change on disk and names why in
@@ -40,7 +44,9 @@ pub const USAGE: &str = concat!(
     "tinkery garden fetchers [--yt-dlp PROGRAM] [--curl PROGRAM] | ",
     "tinkery garden research DIR GARDEN PAGE [--claude PROGRAM] | ",
     "tinkery garden summarize DIR GARDEN PAGE [--claude PROGRAM] | ",
-    "tinkery garden related DIR GARDEN [--ollama URL] [--curl PROGRAM]"
+    "tinkery garden related DIR GARDEN [--ollama URL] [--curl PROGRAM] | ",
+    "tinkery garden note DIR GARDEN --by AGENT --kind resource|finding|question|goal-guess [--about PAGE]... < WORDS | ",
+    "tinkery garden adopt DIR GARDEN NOTE | tinkery garden dismiss DIR GARDEN NOTE"
 );
 
 /// Run one `garden` command. `words` is read only by `save` and `add`.
@@ -52,6 +58,11 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
     };
     let mut claude = "claude".to_owned();
     let mut ollama = super::related::OLLAMA.to_owned();
+    let mut note = super::About {
+        by: String::new(),
+        kind: String::new(),
+        about: Vec::new(),
+    };
     let mut rest = Vec::new();
     let mut given = args.iter();
     while let Some(arg) = given.next() {
@@ -60,6 +71,9 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
             "--curl" => fetchers.curl = given.next().ok_or(USAGE)?.clone(),
             "--claude" => claude = given.next().ok_or(USAGE)?.clone(),
             "--ollama" => ollama = given.next().ok_or(USAGE)?.clone(),
+            "--by" => note.by = given.next().ok_or(USAGE)?.clone(),
+            "--kind" => note.kind = given.next().ok_or(USAGE)?.clone(),
+            "--about" => note.about.push(given.next().ok_or(USAGE)?.clone()),
             _ => rest.push(arg.clone()),
         }
     }
@@ -72,6 +86,9 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         || curling && !matches!(first, Some("fetch" | "fetchers" | "related"))
         || local && first != Some("related")
         || researching && !matches!(first, Some("research" | "summarize"))
+        || (first == Some("note"))
+            != (args.iter().any(|a| a == "--by") && args.iter().any(|a| a == "--kind"))
+        || first != Some("note") && args.iter().any(|a| a == "--about")
     {
         return Err(USAGE.into());
     }
@@ -84,7 +101,7 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         ProjectWiki::from_repo(&repo)
     };
     let asked: Vec<&str> = args.iter().map(String::as_str).collect();
-    let answer = answer(&asked, words, &wiki, &fetchers, &claude, &ollama)?;
+    let answer = answer(&asked, words, &wiki, &fetchers, &claude, &ollama, &note)?;
     // Each command that writes to the garden commits it, so the checkout is left clean.
     let why = match asked.as_slice() {
         ["save", _, garden] => format!("Gardens: keep a thought in {garden}"),
@@ -97,6 +114,11 @@ pub fn run(args: &[String], words: &mut dyn Read) -> Result<Value, String> {
         ["fetch", _, garden, page] => format!("Gardens: fetched text for {page} in {garden}"),
         ["research", _, garden, page] => format!("Gardens: research on {page} in {garden}"),
         ["summarize", _, garden, page] => format!("Gardens: a summary of {page} in {garden}"),
+        ["note", _, garden] => {
+            format!("Gardens: a {} note from {} in {garden}", note.kind, note.by)
+        }
+        ["adopt", _, garden, page] => format!("Gardens: adopt {page} in {garden}"),
+        ["dismiss", _, garden, page] => format!("Gardens: dismiss {page} in {garden}"),
         _ => return Ok(answer),
     };
     let mut answer = answer;
@@ -114,6 +136,7 @@ fn answer(
     fetchers: &super::source::Fetchers,
     claude: &str,
     ollama: &str,
+    note: &super::About,
 ) -> Result<Value, String> {
     match asked {
         ["list", directory] => {
@@ -166,7 +189,19 @@ fn answer(
                     }
                 })
                 .collect::<Vec<_>>();
-            Ok(json!({"garden": garden, "pages": pages, "unreadable": dated.unreadable}))
+            let notes: Vec<Value> = wiki
+                .agent_notes(garden)?
+                .into_iter()
+                .map(|n| json!({"page": n.page, "saved": n.saved.map(stamp), "by": n.about.by, "kind": n.about.kind, "about": n.about.about, "words": n.words}))
+                .collect();
+            let verdicts: Vec<Value> = wiki
+                .verdicts(garden)?
+                .into_iter()
+                .map(|(by, adopted, dismissed)| json!({"by": by, "adopted": adopted, "dismissed": dismissed}))
+                .collect();
+            Ok(
+                json!({"garden": garden, "pages": pages, "unreadable": dated.unreadable, "notes": notes, "verdicts": verdicts}),
+            )
         }
         ["save", directory, garden] => {
             let words = read_words(words)?;
@@ -216,6 +251,19 @@ fn answer(
         ["related", directory, garden] => wiki(directory)?.related(garden, &fetchers.curl, ollama),
         ["summarize", directory, garden, page] => {
             wiki(directory)?.run_research(super::Job::Summary, garden, page, claude)
+        }
+        ["note", directory, garden] => {
+            let words = read_words(words)?;
+            let (page, created) = wiki(directory)?.add_agent_note(garden, note, &words)?;
+            Ok(json!({"garden": garden, "page": page, "created": created}))
+        }
+        ["adopt", directory, garden, page] => {
+            let thought = wiki(directory)?.adopt(garden, page)?;
+            Ok(json!({"garden": garden, "note": page, "page": thought}))
+        }
+        ["dismiss", directory, garden, page] => {
+            wiki(directory)?.dismiss(garden, page)?;
+            Ok(json!({"garden": garden, "note": page}))
         }
         _ => Err(USAGE.into()),
     }

@@ -20,6 +20,8 @@ use std::{
 };
 
 pub mod command;
+mod notes;
+pub(crate) use notes::About;
 mod related;
 mod research;
 pub(crate) mod source;

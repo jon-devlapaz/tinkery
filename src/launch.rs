@@ -201,6 +201,7 @@ pub const THINK_USAGE: &str = "usage: tinkery think models | \
     (answer and confirm read the answer or the typed word from standard input) | \
     tinkery --operator human|agent [--shape-pi --harness H --model M] think ask DIR GARDEN | \
     tinkery --operator human|agent [--shape-pi --harness H --model M] think aim DIR GARDEN | \
+    tinkery --operator human|agent [--shape-pi --harness H --model M] think dream DIR GARDEN | \
     tinkery --operator human|agent think mark DIR GARDEN still|not|wrong|aim | \
     tinkery --operator human|agent think last DIR GARDEN \
     (aim and mark read the shown answer's JSON from standard input; an aim mark adds `picked` and may add `check`)";
@@ -786,6 +787,14 @@ impl Launch {
                 .as_deref()
                 .ok_or("No model is set up for Think. Nothing was sent.")?;
             return crate::think::brain_dump::ask::run(&wiki(directory)?.0, garden, host);
+        }
+        if let ["dream", directory, garden] = args.as_slice() {
+            let host = self
+                .think
+                .host
+                .as_deref()
+                .ok_or("No model is set up for Think. Nothing was sent.")?;
+            return crate::think::brain_dump::dream::run(&wiki(directory)?.0, garden, host);
         }
         if let ["aim", directory, garden] = args.as_slice() {
             let host = self
