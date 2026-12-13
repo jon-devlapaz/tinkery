@@ -14,6 +14,7 @@ Each record says when to revisit it.
 | [0004](0004-cron-agents-wait-for-budget.md) | No scheduled cleanup agents until a standing budget exists. |
 | [0005](0005-mobile-first-web-app.md) | Tinkery becomes a mobile-first web app, and the terminal UI goes. |
 | [0006](0006-garden-pages-move-and-turn.md) | (proposed) Garden pages can move and turn between thought and decision, but their words and stamp never change. |
+| [0007](0007-agent-drafts-you-confirm.md) | An agent may draft a goal from any page; only your Confirm makes it a goal. |
 
 ## Decisions with another home
 
