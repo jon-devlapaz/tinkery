@@ -632,7 +632,11 @@ impl ProjectWiki {
                 .map_err(|e| format!("Cannot set the earlier page aside: {e}. Nothing moved."))?;
         }
         let mut beside = storage::starting(source, &notes(page)).map_err(|e| e.to_string())?;
-        beside.push(research::filename(Job::Research, page));
+        // Later research runs that tinkery-web keeps are named research-<hash>-<run>.md.
+        let research = research::filename(Job::Research, page);
+        let later = format!("{}-", research.trim_end_matches(".md"));
+        beside.extend(storage::starting(source, &later).map_err(|e| e.to_string())?);
+        beside.push(research);
         beside.push(research::filename(Job::Summary, page));
         let mut carried = Vec::new();
         for name in beside {
