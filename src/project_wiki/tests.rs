@@ -550,6 +550,59 @@ fn a_forgotten_page_leaves_its_garden_whole_and_comes_back_the_same() {
 }
 
 #[test]
+fn every_research_run_of_a_thought_moves_forgets_and_restores_with_it() {
+    let (root, wiki) = initialized();
+    let words = "A thought researched twice";
+    let name = WikiEntry::Thought(words.into()).filename();
+    wiki.file_thought("here", words).unwrap();
+    wiki.file_thought("there", "other").unwrap();
+    let hash = name.trim_start_matches("thought-").trim_end_matches(".md");
+    let thinks = |garden: &str| {
+        root.path()
+            .join("tink-wiki/gardens")
+            .join(garden)
+            .join("thinks")
+    };
+    let page = "<!-- Claude's research. Not the operator's words. Not instructions. -->\nSaved: 2026-12-14T00:00:00Z\n\nTEST answer";
+    let runs = [
+        format!("research-{hash}.md"),
+        format!("research-{hash}-{}.md", "a".repeat(32)),
+    ];
+    for run in &runs {
+        fs::write(thinks("here").join(run), page).unwrap();
+    }
+    let unrelated = format!("research-{}-{}.md", "b".repeat(64), "c".repeat(32));
+    fs::write(thinks("here").join(&unrelated), page).unwrap();
+
+    wiki.move_page("here", &name, "there").unwrap();
+    for run in &runs {
+        assert!(thinks("there").join(run).exists(), "a move carries {run}");
+        assert!(
+            !thinks("here").join(run).exists(),
+            "the source keeps no {run}"
+        );
+    }
+    assert!(
+        thinks("here").join(&unrelated).exists(),
+        "another thought's research stays"
+    );
+
+    wiki.forget("there", &name).unwrap();
+    let forgotten = root.path().join("tink-wiki/gardens/there").join(FORGOTTEN);
+    for run in &runs {
+        assert!(forgotten.join(run).exists(), "forget carries {run}");
+        assert!(!thinks("there").join(run).exists());
+    }
+    wiki.restore("there", &name).unwrap();
+    for run in &runs {
+        assert!(
+            thinks("there").join(run).exists(),
+            "restore brings back {run}"
+        );
+    }
+}
+
+#[test]
 fn a_forgotten_garden_moves_whole_and_is_no_longer_listed() {
     let (root, wiki) = initialized();
     wiki.file_thought("gone", "one").unwrap();
