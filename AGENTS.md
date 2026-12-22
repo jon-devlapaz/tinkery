@@ -69,8 +69,8 @@ Write in plain technical English, modelled on
   Use active voice and simple tenses.
 - Write "must" for a requirement and "can" for a possibility, never "should", "may" or "might".
   Put a condition before its instruction: "If CI fails, read the log."
-- Keep one name for one thing. Write complete sentences with articles. No contractions,
-  semicolons, arrow chains or filler that states no fact.
+- Keep one name for one thing. Write complete sentences with articles. No semicolons,
+  arrow chains or filler that states no fact.
 - Never change code, commands, identifiers or quoted errors.
 
 ## Layout and design entry points
@@ -103,7 +103,8 @@ developer's files are needed.
 [The Rust test wrapper](scripts/rust-tests.py) runs the workspace in a fresh TEST HOME
 and refuses default application storage.
 
-Run `python3 scripts/full-check.py` from the repository root after setup. Its shared
+When the change is finished, run `python3 scripts/full-check.py` once from the repository root.
+While working, run only the tests that cover your change. The full check's shared
 launch guard gives the exact block below a temporary TEST HOME; do not run binary
 verification against the operator's HOME. Cold-clone CI runs the block when setup may change. [CI routing](scripts/ci-scope.py) and its
 [regressions](tests/test_ci_scope.py) define prose-only exceptions and fail-closed gates;
